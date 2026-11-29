@@ -5366,6 +5366,7 @@ html.motion-ready .reveal.is-in .reveal {
   display: flex;
   gap: 2px;
   padding: 3px;
+  border: 0;
   border-radius: 9px;
   background: rgba(23, 24, 19, 0.055);
 }
@@ -7815,7 +7816,7 @@ html.motion-ready .reveal.is-in .reveal {
     padding: 4px;
   }
 
-  .module-btn {
+  [data-theme] .app .module-btn {
     width: 100%;
     min-width: 0;
     padding: 9px 4px;
@@ -7884,11 +7885,13 @@ html.motion-ready .reveal.is-in .reveal {
   }
 
   .screen[data-page="home"] > .theme-salon {
+    grid-row: 5;
     grid-column: 1 / -1;
     margin-top: 28px;
   }
 
   .screen[data-page="home"] > .home-footer {
+    grid-row: 6;
     grid-column: 1 / -1;
   }
 
@@ -8737,7 +8740,6 @@ html.motion-ready .reveal.is-in .reveal {
   .btn:hover,
   .chip:hover,
   .recent-chip:hover,
-  .module-btn:hover,
   .translator-mode-btn:hover,
   .translator-style-chip:hover,
   .translator-example-btn:hover,
@@ -8762,7 +8764,6 @@ html.motion-ready .reveal.is-in .reveal {
 .btn:active,
 .chip:active,
 .recent-chip:active,
-.module-btn:active,
 .translator-mode-btn:active,
 .translator-style-chip:active,
 .translator-example-btn:active,
@@ -8784,7 +8785,6 @@ html.motion-ready .reveal.is-in .reveal {
   .icon-btn:active,
   .btn:active,
   .chip:active,
-  .module-btn:active,
   .search-submit:active {
     translate: none;
   }
@@ -9863,13 +9863,14 @@ html.motion-ready .reveal.reveal-soft.is-in {
 }
 
 @media (orientation: landscape) and (min-width: 720px) {
-  /* Give the home grid explicit rows: hero, manifesto, then search + daily. */
+  /* Give the home grid explicit rows: topbar, hero, manifesto, search + daily, salon, footer. */
   .screen[data-page="home"] > .topbar { grid-row: 1; grid-column: 1 / -1; }
   .screen[data-page="home"] .home-hero { grid-row: 2; grid-column: 1 / -1; }
   .screen[data-page="home"] .theme-manifesto { grid-row: 3; grid-column: 1 / -1; }
   .screen[data-page="home"] .search-wrap { grid-row: 4; grid-column: 1; }
   .screen[data-page="home"] .daily-section { grid-row: 4; grid-column: 2; }
-  .screen[data-page="home"] .home-footer { grid-row: 5; grid-column: 1 / -1; }
+  .screen[data-page="home"] .theme-salon { grid-row: 5; grid-column: 1 / -1; }
+  .screen[data-page="home"] .home-footer { grid-row: 6; grid-column: 1 / -1; }
 
   /* The action bar should not become a 2000px black slab. */
   .screen .page-actions,

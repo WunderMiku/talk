@@ -915,4 +915,96 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(checked).toBe(true);
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("all 7 themes keep wide-screen salon below search/daily and keep 3-mode indicator behind text with zero drift", async (state, t) => {
+    const themes = ["paper", "still", "constructivist", "swiss-lab", "topo-acid", "archive-grid", "retro-stub"];
+
+    // 1. Desktop (1280x800): salon stays strictly between search/daily and footer; indicator aligns & stays behind active text.
+    const desktop = await state.env.newPage({ viewport: { width: 1280, height: 800 } });
+    await desktop.open("/");
+    await desktop.waitForSelector(".module-switch.has-indicator");
+    for (const theme of themes) {
+      await desktop.evaluate((id) => window.TALK_THEME.apply(id), theme);
+      await desktop.waitForTimeout(120);
+      const res = await desktop.evaluate(() => {
+        const sw = document.querySelector(".module-switch");
+        const ind = document.querySelector(".module-indicator");
+        const btn = document.querySelector(".module-btn.active");
+        const swR = sw.getBoundingClientRect();
+        const indR = ind.getBoundingClientRect();
+        const btnR = btn.getBoundingClientRect();
+        const swCs = getComputedStyle(sw);
+        const indCs = getComputedStyle(ind);
+        const btnCs = getComputedStyle(btn);
+        const searchR = document.querySelector(".search-wrap")?.getBoundingClientRect();
+        const dailyR = document.querySelector(".daily-section")?.getBoundingClientRect();
+        const salonR = document.querySelector(".theme-salon")?.getBoundingClientRect();
+        const footerR = document.querySelector(".home-footer")?.getBoundingClientRect();
+        return {
+          dx: Math.abs(indR.left - btnR.left),
+          dy: Math.abs(indR.top - btnR.top),
+          dw: Math.abs(indR.width - btnR.width),
+          dh: Math.abs(indR.height - btnR.height),
+          insideSwitch: btnR.right <= swR.right + 0.5,
+          isolated: swCs.isolation === "isolate",
+          behindText: Number(indCs.zIndex) < Number(btnCs.zIndex),
+          readableContrast: indCs.backgroundColor !== btnCs.color,
+          radiusMatched: indCs.borderRadius === btnCs.borderRadius,
+          salonBelowSearch: Boolean(searchR && dailyR && salonR && footerR && salonR.top > searchR.top && salonR.top > dailyR.top && footerR.top > salonR.top)
+        };
+      });
+      t.expect(res.dx <= 0.5, `${theme} desktop dx=${res.dx}`).toBe(true);
+      t.expect(res.dy <= 0.5, `${theme} desktop dy=${res.dy}`).toBe(true);
+      t.expect(res.dw <= 0.5, `${theme} desktop dw=${res.dw}`).toBe(true);
+      t.expect(res.dh <= 0.5, `${theme} desktop dh=${res.dh}`).toBe(true);
+      t.expect(res.insideSwitch, `${theme} desktop button inside switch`).toBe(true);
+      t.expect(res.isolated && res.behindText, `${theme} indicator isolated behind text`).toBe(true);
+      t.expect(res.readableContrast, `${theme} active text contrast vs indicator`).toBe(true);
+      t.expect(res.radiusMatched, `${theme} indicator radius matches button`).toBe(true);
+      t.expect(res.salonBelowSearch, `${theme} desktop salon below search/daily and above footer`).toBe(true);
+    }
+
+    // Switching modes in Constructivist stays aligned without hover/click drift.
+    await desktop.evaluate(() => window.TALK_THEME.apply("constructivist"));
+    await desktop.waitForTimeout(80);
+    for (const mod of ["translator", "reader", "dictionary"]) {
+      await desktop.click(`.module-btn[data-module="${mod}"]`);
+      await desktop.waitForTimeout(80);
+      const drift = await desktop.evaluate(() => {
+        const indR = document.querySelector(".module-indicator").getBoundingClientRect();
+        const btnR = document.querySelector(".module-btn.active").getBoundingClientRect();
+        return {
+          dx: Math.abs(indR.left - btnR.left),
+          dy: Math.abs(indR.top - btnR.top),
+          dw: Math.abs(indR.width - btnR.width),
+          dh: Math.abs(indR.height - btnR.height)
+        };
+      });
+      t.expect(drift.dx <= 0.5 && drift.dy <= 0.5 && drift.dw <= 0.5 && drift.dh <= 0.5, `constructivist ${mod} drift=${JSON.stringify(drift)}`).toBe(true);
+    }
+    t.expect(desktop.errors).toEqual([]);
+    await desktop.close();
+
+    // 2. Mobile (390x844): switching through all 7 themes keeps indicator aligned within 0.5px.
+    const mobile = await state.env.newPage({ viewport: { width: 390, height: 844 } });
+    await mobile.open("/");
+    await mobile.waitForSelector(".module-switch.has-indicator");
+    for (const theme of themes) {
+      await mobile.evaluate((id) => window.TALK_THEME.apply(id), theme);
+      await mobile.waitForTimeout(120);
+      const drift = await mobile.evaluate(() => {
+        const indR = document.querySelector(".module-indicator").getBoundingClientRect();
+        const btnR = document.querySelector(".module-btn.active").getBoundingClientRect();
+        return {
+          dx: Math.abs(indR.left - btnR.left),
+          dy: Math.abs(indR.top - btnR.top),
+          dw: Math.abs(indR.width - btnR.width),
+          dh: Math.abs(indR.height - btnR.height)
+        };
+      });
+      t.expect(drift.dx <= 0.5 && drift.dy <= 0.5 && drift.dw <= 0.5 && drift.dh <= 0.5, `mobile ${theme} drift=${JSON.stringify(drift)}`).toBe(true);
+    }
+    t.expect(mobile.errors).toEqual([]);
+    await mobile.close();
+  });
 });

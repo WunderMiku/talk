@@ -1120,6 +1120,12 @@
   margin: 34px -22px 0;
 }
 
+@media (orientation: landscape) and (min-width: 720px) {
+  [data-theme="constructivist"] .theme-salon {
+    margin: 28px 0 0;
+  }
+}
+
 [data-theme="constructivist"] .theme-poster {
   padding: 18px 22px 14px;
   border: 3px solid #171512;

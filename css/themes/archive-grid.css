@@ -473,6 +473,17 @@
   color: var(--paper);
 }
 
+@media (orientation: landscape) and (min-width: 720px) {
+  [data-theme="archive-grid"] .module-btn {
+    border-right: 0;
+    border-bottom: 1px solid var(--ink);
+  }
+
+  [data-theme="archive-grid"] .module-btn:last-child {
+    border-bottom: 0;
+  }
+}
+
 [data-theme="archive-grid"] .cache-state-pill,
 [data-theme="archive-grid"] .source-pill,
 [data-theme="archive-grid"] .status-pill {

@@ -69,7 +69,6 @@
   background: var(--ink);
   color: var(--paper);
 }
-[data-theme="still"] .module-btn:active { transform: scale(0.97); }
 [data-theme="still"] .module-version { color: var(--muted-2); }
 
 /* ---------- Surfaces: shadow instead of a hard border ---------- */

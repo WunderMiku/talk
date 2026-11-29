@@ -84,7 +84,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "309"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "310"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -1322,9 +1322,28 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       const value = contentValue(element.dataset.copy);
       if (value) element.textContent = value;
     });
+    if (root === document || root === app) scheduleInstantIndicatorSync();
   }
 
   let modIndRaf = 0;
+  let modIndInstantRaf = 0;
+  let modIndSettleRaf = 0;
+
+  function scheduleInstantIndicatorSync() {
+    if (modIndSettleRaf) {
+      window.cancelAnimationFrame(modIndSettleRaf);
+      modIndSettleRaf = 0;
+    }
+    if (modIndInstantRaf) return;
+    modIndInstantRaf = window.requestAnimationFrame(() => {
+      modIndInstantRaf = 0;
+      syncModuleIndicator({ instant: true });
+      modIndSettleRaf = window.requestAnimationFrame(() => {
+        modIndSettleRaf = 0;
+        syncModuleIndicator({ instant: true });
+      });
+    });
+  }
 
   function syncModuleIndicator({ instant = false } = {}) {
     const sw = $(".module-switch", app);
@@ -1338,37 +1357,28 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }
     const activeBtn = $(".module-btn.active", sw);
     if (!activeBtn) return;
-    // Use offset geometry (immune to :active scale transforms) when offsetParent matches.
-    let x = 0;
-    let y = 0;
-    let w = 0;
-    let h = 0;
-    if (activeBtn.offsetParent === sw) {
-      x = activeBtn.offsetLeft;
-      y = activeBtn.offsetTop;
-      w = activeBtn.offsetWidth;
-      h = activeBtn.offsetHeight;
-    } else {
-      const swRect = sw.getBoundingClientRect();
-      const btnRect = activeBtn.getBoundingClientRect();
-      x = btnRect.left - swRect.left;
-      y = btnRect.top - swRect.top;
-      w = btnRect.width;
-      h = btnRect.height;
-    }
+    // Measure subpixel geometry relative to .module-switch's padding box (absolute origin),
+    // subtracting border widths (clientLeft / clientTop) so bordered themes like retro-stub
+    // and constructivist never drift by 1-2px.
+    const swRect = sw.getBoundingClientRect();
+    const btnRect = activeBtn.getBoundingClientRect();
+    const x = btnRect.left - swRect.left - sw.clientLeft;
+    const y = btnRect.top - swRect.top - sw.clientTop;
+    const w = btnRect.width;
+    const h = btnRect.height;
     if (!w || !h) return;
     if (instant) {
       const prev = ind.style.transition;
       ind.style.transition = "none";
       ind.style.width = `${w}px`;
       ind.style.height = `${h}px`;
-      ind.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      ind.style.transform = `translate(${x}px, ${y}px)`;
       void ind.offsetWidth;
       ind.style.transition = prev;
     } else {
       ind.style.width = `${w}px`;
       ind.style.height = `${h}px`;
-      ind.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      ind.style.transform = `translate(${x}px, ${y}px)`;
     }
     sw.classList.add("has-indicator");
   }
@@ -1396,6 +1406,24 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   window.addEventListener("resize", () => syncModuleIndicator({ instant: true }));
+  if (typeof MutationObserver !== "undefined") {
+    new MutationObserver(() => {
+      syncModuleIndicator({ instant: true });
+      scheduleInstantIndicatorSync();
+    }).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "lang"]
+    });
+  }
+  if (typeof ResizeObserver !== "undefined") {
+    const swEl = $(".module-switch", app);
+    if (swEl) {
+      const ro = new ResizeObserver(() => scheduleInstantIndicatorSync());
+      ro.observe(swEl);
+      $$(".module-btn", swEl).forEach((btn) => ro.observe(btn));
+    }
+  }
+  document.fonts?.ready?.then(() => scheduleInstantIndicatorSync());
 
   function homeTopbar() {
     return `
