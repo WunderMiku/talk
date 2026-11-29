@@ -167,9 +167,6 @@ export function createWordView({
     return `
         <section class="block word-example-block reveal" data-block-no="${attr(no)}" style="--d:2.4">
           ${blockHead(no, "例句", `${themedExamples.length} 条`)}
-          <div class="example-toolbar">
-            <button class="link-btn" type="button" data-action="regen-examples" data-word="${attr(word.word)}">换一批</button>
-          </div>
           ${themedExamples.map((example) => `
             <div class="example-card">
               <span class="example-quote">“</span>
@@ -178,8 +175,9 @@ export function createWordView({
               <div class="example-foot${example.source ? "" : " is-solo"}">
                 ${example.source ? `<span class="example-source">${esc(example.source)}</span>` : ""}
                 <div class="example-actions">
-                  <button class="example-speak" type="button" data-action="speak" data-text="${attr(example.en)}" aria-label="朗读例句">${icon("volume")}</button>
-                  <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy="${attr(`${example.en}${example.zh ? `\n${example.zh}` : ""}`)}" aria-label="复制例句">${icon("copy")}</button>
+                  <button class="example-speak" type="button" data-action="speak" data-text="${attr(example.en)}" aria-label="朗读例句" title="朗读例句">${icon("volume")}</button>
+                  <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy="${attr(`${example.en}${example.zh ? `\n${example.zh}` : ""}`)}" aria-label="复制例句" title="复制例句">${icon("copy")}</button>
+                  <button class="example-speak example-regen" type="button" data-action="regen-examples" data-word="${attr(word.word)}" aria-label="换一批例句" title="换一批例句">${icon("refresh")}</button>
                 </div>
               </div>
             </div>`).join("")}
@@ -410,7 +408,7 @@ export function createWordView({
       event.preventDefault();
       moveWordPos(wordPagerForTarget(target), 1);
     },
-    async "regen-examples"({ event }) {
+    async "regen-examples"({ event, target }) {
       event.preventDefault();
       const active = activeWordData();
       if (!active) return;
@@ -418,10 +416,23 @@ export function createWordView({
         toast("先连接模型，才能按主题换例句。");
         return;
       }
-      const themeId = window.TALK_THEME?.current?.().id || "paper";
-      const needed = [themeId, ...themesMissingExamples(active).filter((id) => id !== themeId)];
-      await fillThemeExamples(active, needed).catch(() => {});
-      toast("已按当前主题换了一批例句");
+      const btn = target?.closest?.(".example-regen") || target;
+      if (btn?.disabled) return;
+      if (btn) {
+        btn.disabled = true;
+        btn.classList.add("is-spinning");
+      }
+      try {
+        const themeId = window.TALK_THEME?.current?.().id || "paper";
+        const needed = [themeId, ...themesMissingExamples(active).filter((id) => id !== themeId)];
+        await fillThemeExamples(active, needed).catch(() => {});
+        toast("已按当前主题换了一批例句");
+      } finally {
+        if (btn && btn.isConnected) {
+          btn.disabled = false;
+          btn.classList.remove("is-spinning");
+        }
+      }
     },
     async "regenerate-word"({ event }) {
       event.preventDefault();

@@ -33,6 +33,8 @@
     "返回设置": "Settings",
     "关闭": "Close",
     "查一查": "Look up",
+    "查词与拆句": "Search & parse",
+    "词 · 意群 · 句子 · 语境": "Word · Chunk · Sentence · Context",
     "搜索": "Search",
     "清空": "Clear",
     "自动": "Auto",

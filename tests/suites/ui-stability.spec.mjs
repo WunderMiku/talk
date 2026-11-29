@@ -937,7 +937,10 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
         const indCs = getComputedStyle(ind);
         const btnCs = getComputedStyle(btn);
         const searchR = document.querySelector(".search-wrap")?.getBoundingClientRect();
+        const searchCardR = document.querySelector(".search-card")?.getBoundingClientRect();
         const dailyR = document.querySelector(".daily-section")?.getBoundingClientRect();
+        const dailyCardR = document.querySelector(".daily")?.getBoundingClientRect();
+        const recentR = document.querySelector(".home-recent")?.getBoundingClientRect();
         const salonR = document.querySelector(".theme-salon")?.getBoundingClientRect();
         const footerR = document.querySelector(".home-footer")?.getBoundingClientRect();
         return {
@@ -950,6 +953,12 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
           behindText: Number(indCs.zIndex) < Number(btnCs.zIndex),
           readableContrast: indCs.backgroundColor !== btnCs.color,
           radiusMatched: indCs.borderRadius === btnCs.borderRadius,
+          cardsAligned: Boolean(
+            searchCardR && dailyCardR
+            && Math.abs(searchCardR.top - dailyCardR.top) <= 1.5
+            && Math.abs(searchCardR.bottom - dailyCardR.bottom) <= 1.5
+          ),
+          recentVisible: Boolean(recentR && recentR.height >= 16 && searchCardR && recentR.top >= searchCardR.bottom - 1),
           salonBelowSearch: Boolean(searchR && dailyR && salonR && footerR && salonR.top > searchR.top && salonR.top > dailyR.top && footerR.top > salonR.top)
         };
       });
@@ -961,8 +970,42 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
       t.expect(res.isolated && res.behindText, `${theme} indicator isolated behind text`).toBe(true);
       t.expect(res.readableContrast, `${theme} active text contrast vs indicator`).toBe(true);
       t.expect(res.radiusMatched, `${theme} indicator radius matches button`).toBe(true);
+      t.expect(res.cardsAligned, `${theme} desktop search & daily cards aligned top & bottom`).toBe(true);
+      t.expect(res.recentVisible, `${theme} desktop recent chips visible below cards`).toBe(true);
       t.expect(res.salonBelowSearch, `${theme} desktop salon below search/daily and above footer`).toBe(true);
     }
+
+    // Verify Still monochrome word page, compact sense micro-tags, and 3 circular example action buttons (no top toolbar).
+    await desktop.evaluate(() => window.TALK_THEME.apply("still"));
+    await desktop.open("/#/word/serendipity");
+    await desktop.waitForSelector(".word-title");
+    const stillWord = await desktop.evaluate(() => {
+      const tag = document.querySelector(".sense-body > .micro-tag");
+      const body = document.querySelector(".sense-body");
+      const actions = document.querySelector(".example-card .example-actions");
+      return {
+        tagCompact: Boolean(tag && body && tag.getBoundingClientRect().width < body.getBoundingClientRect().width * 0.5),
+        hasToolbar: Boolean(document.querySelector(".example-toolbar")),
+        exampleButtons: actions ? actions.querySelectorAll("button").length : 0,
+        hasInlineRegen: Boolean(actions?.querySelector('[data-action="regen-examples"]')),
+        synBgImg: getComputedStyle(document.querySelector(".relation-card.syn")).backgroundImage,
+        antBgImg: getComputedStyle(document.querySelector(".relation-card.ant")).backgroundImage,
+        memBgImg: getComputedStyle(document.querySelector(".memory-card")).backgroundImage,
+        oriBgImg: getComputedStyle(document.querySelector(".origin-card")).backgroundImage
+      };
+    });
+    t.expect(stillWord).toEqual({
+      tagCompact: true,
+      hasToolbar: false,
+      exampleButtons: 3,
+      hasInlineRegen: true,
+      synBgImg: "none",
+      antBgImg: "none",
+      memBgImg: "none",
+      oriBgImg: "none"
+    });
+    await desktop.open("/");
+    await desktop.waitForSelector(".module-switch.has-indicator");
 
     // Switching modes in Constructivist stays aligned without hover/click drift.
     await desktop.evaluate(() => window.TALK_THEME.apply("constructivist"));

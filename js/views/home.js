@@ -91,6 +91,13 @@ export function createHomeView({
       ${copy.manifesto ? `<div class="theme-manifesto reveal" style="--d:1.2"><span class="manifesto-ru">${esc(copy.manifesto.ru)}</span><span class="manifesto-zh">${esc(copy.manifesto.zh)}</span></div>` : ""}
 
       <div class="search-wrap reveal" style="--d:1.5">
+        <div class="section-head search-section-head">
+          <div>
+            <span class="section-kicker">${esc(copy.searchSectionKicker || "词 · 意群 · 句子 · 语境")}</span>
+            <h2>${esc(copy.searchSectionTitle || "查词与拆句")}</h2>
+          </div>
+          <span class="side-note">${esc(copy.searchSectionNote || "AUTO")}</span>
+        </div>
         <form class="search-card" id="search-form" novalidate>
           <div class="search-top">
             <span class="mono">${esc(copy.searchKicker)}</span>
@@ -110,14 +117,15 @@ export function createHomeView({
             <span class="search-kbd"><span>↵</span> to search</span>
           </div>
         </form>
-        <div class="recent-row" aria-label="最近查询">
-          <span class="recent-label">${esc(copy.recentLabel)}</span>
-          ${recent.map((item) => `
-            <button class="chip" type="button" data-action="lookup" data-query="${attr(item.query)}" data-type="${attr(item.type)}">
-              ${item.type === "sentence" ? `<span class="quote-dot"></span>` : ""}
-              ${esc(shorten(item.query, 34))}
-            </button>`).join("")}
-        </div>
+      </div>
+
+      <div class="recent-row home-recent reveal" style="--d:1.75" aria-label="最近查询">
+        <span class="recent-label">${esc(copy.recentLabel)}</span>
+        ${recent.map((item) => `
+          <button class="chip" type="button" data-action="lookup" data-query="${attr(item.query)}" data-type="${attr(item.type)}">
+            ${item.type === "sentence" ? `<span class="quote-dot"></span>` : ""}
+            ${esc(shorten(item.query, 34))}
+          </button>`).join("")}
       </div>
 
       <section class="section daily-section reveal" style="--d:2">
