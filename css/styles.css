@@ -8803,6 +8803,8 @@ html.motion-ready .reveal.is-in .reveal {
 .app [contenteditable="true"] {
   -webkit-user-select: text;
   user-select: text;
+  -webkit-touch-callout: default;
+  touch-action: auto;
 }
 
 .copy-inline {

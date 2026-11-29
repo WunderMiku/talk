@@ -199,7 +199,7 @@
   };
 
   const EN_TO_ZH = Object.fromEntries(Object.entries(DICT).map(([zh, en]) => [en, zh]));
-  const SKIP = ".reverse-markdown, .sentence-stage, .translation-text, .example-zh, .word-gloss, .word-short, .meaning-card, .example-card, .hero-note, .insight, .summary-card, .word-title, .chunk-title, .model-raw";
+  const SKIP = "input, textarea, select, option, [contenteditable], .reverse-markdown, .sentence-stage, .translation-text, .example-zh, .word-gloss, .word-short, .meaning-card, .example-card, .hero-note, .insight, .summary-card, .word-title, .chunk-title, .model-raw";
 
   let lang = DEFAULT_LANG;
   let observer = null;
@@ -240,11 +240,13 @@
     if (node.nodeType === Node.TEXT_NODE) {
       const parent = node.parentElement;
       if (!parent || parent.closest(SKIP)) return;
-      node.nodeValue = swap(node.nodeValue);
+      const next = swap(node.nodeValue);
+      if (next !== node.nodeValue) node.nodeValue = next;
       return;
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     if (node.closest("script, style")) return;
+    if (node === document.activeElement && node.matches("input, textarea, [contenteditable]")) return;
     ["placeholder", "title", "aria-label"].forEach((name) => {
       const value = node.getAttribute(name);
       if (!value) return;

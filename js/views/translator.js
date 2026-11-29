@@ -189,31 +189,39 @@ export function createTranslatorView({
     return state.translatorMode === "zh";
   }
 
-  function updateTranslatorLanguage() {
+  function updateTranslatorLanguage({ syncInputMode = false } = {}) {
     const input = $("#translator-input");
+    const workspaceInput = $("#workspace-translator-input");
     const value = input?.value.trim() || "";
+    const shown = workspaceInput ? workspaceInput.value : (input?.value || "");
+    const activeSample = shown.trim() || value;
     const text = state.translatorMode === "zh"
       ? "中 → 英"
       : state.translatorMode === "en"
         ? "英 → 英"
-        : value
-          ? detectSourceLanguage(value) === "zh" ? "自动 · 中 → 英" : "自动 · 英 → 英"
+        : activeSample
+          ? detectSourceLanguage(activeSample) === "zh" ? "自动 · 中 → 英" : "自动 · 英 → 英"
           : "自动识别";
-    $$(".translator-language").forEach((label) => { label.textContent = text; });
-    const typingLang = translatorTargetIsChinese() ? "zh" : "en";
-    applyInputMode(input, typingLang);
-    applyInputMode($("#workspace-translator-input"), typingLang);
-    const workspaceValue = $("#workspace-translator-input")?.value ?? value;
-    const shown = $("#workspace-translator-input") ? workspaceValue : value;
+    $$(".translator-language").forEach((label) => {
+      if (label.textContent !== text) label.textContent = text;
+    });
+    if (syncInputMode) {
+      const typingLang = translatorTargetIsChinese() ? "zh" : "en";
+      applyInputMode(input, typingLang);
+      applyInputMode(workspaceInput, typingLang);
+    }
+    const charLabel = `${shown.length} 字`;
     $$(".translator-char-count").forEach((label) => {
-      label.textContent = `${shown.length} 字`;
+      if (label.textContent !== charLabel) label.textContent = charLabel;
     });
   }
 
   function syncTranslatorInputsFromWorkspace() {
     const workspaceInput = $("#workspace-translator-input");
     const landingInput = $("#translator-input");
-    if (workspaceInput && landingInput) landingInput.value = workspaceInput.value;
+    if (workspaceInput && landingInput && landingInput !== document.activeElement && landingInput.value !== workspaceInput.value) {
+      landingInput.value = workspaceInput.value;
+    }
     updateTranslatorLanguage();
   }
 
@@ -475,7 +483,7 @@ export function createTranslatorView({
       panel?.classList.add("show");
       // Do not auto-focus the textarea: opening the result view should not
       // summon the on-screen keyboard every time.
-      updateTranslatorLanguage();
+      updateTranslatorLanguage({ syncInputMode: true });
       updateTranslatorStyleControls();
     });
     runTranslation(value);
@@ -515,7 +523,7 @@ export function createTranslatorView({
         button.classList.toggle("active", active);
         button.setAttribute("aria-pressed", String(active));
       });
-      updateTranslatorLanguage();
+      updateTranslatorLanguage({ syncInputMode: true });
     },
     "close-workspace": ({ event }) => {
       event.preventDefault();

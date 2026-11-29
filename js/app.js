@@ -83,7 +83,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "304"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "305"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -650,7 +650,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         button.classList.toggle("active", active);
         button.setAttribute("aria-pressed", String(active));
       });
-      updateSearchMeta();
+      updateSearchMeta({ syncPlaceholder: true });
     },
     lookup({ event, target }) {
       event.preventDefault();
@@ -1104,7 +1104,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         if (screen.scrollTop > 0) scrollScreenTo(screen.scrollTop, true);
       }
       if (route.name === "translator") {
-        updateTranslatorLanguage();
+        updateTranslatorLanguage({ syncInputMode: true });
         updateTranslatorStyleControls();
         if (route.text) {
           const field = $("#translator-input");
@@ -1603,8 +1603,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       return;
     }
     if (target.id === "search-input") {
-      autoGrow(target);
-      updateSearchMeta();
+      autoGrow(target, { isComposing: Boolean(event.isComposing) });
+      updateSearchMeta({ syncPlaceholder: false });
       return;
     }
     if (target.matches("[data-profile-option]") && state.draft) {
@@ -1711,27 +1711,54 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     if (input) runSearch(input.value, state.mode);
   }
 
-  function autoGrow(input) {
-    input.style.height = "auto";
-    input.style.height = `${Math.min(input.scrollHeight, 130)}px`;
+  const autoGrowLastLen = new WeakMap();
+
+  function autoGrow(input, { isComposing = false } = {}) {
+    if (!input || isComposing) return;
+    const val = String(input.value || "");
+    const prevLen = autoGrowLastLen.get(input) ?? 0;
+    autoGrowLastLen.set(input, val.length);
+    if (!val) {
+      if (input.style.height) input.style.height = "";
+      return;
+    }
+    const maxH = 130;
+    // Grow directly without collapsing to "auto" so caret & scrollTop never jump mid-edit.
+    if (input.scrollHeight > input.clientHeight + 1) {
+      const next = `${Math.min(input.scrollHeight, maxH)}px`;
+      if (input.style.height !== next) input.style.height = next;
+      return;
+    }
+    // Only re-measure with height:auto when text actually shrank (deletion/cut) or unfocused programmatic fill.
+    if (val.length < prevLen || document.activeElement !== input) {
+      const prevScroll = input.scrollTop;
+      input.style.height = "auto";
+      const next = `${Math.min(input.scrollHeight, maxH)}px`;
+      input.style.height = next;
+      if (input.scrollTop !== prevScroll) input.scrollTop = prevScroll;
+    }
   }
 
-  function updateSearchMeta() {
+  function updateSearchMeta({ syncPlaceholder = false } = {}) {
     const input = $("#search-input");
     const label = $("#detect-label");
     if (!input || !label) return;
     const paradigmLabels = { word: "单词", chunk: "意群", sentence: "句子", reverse: "语境寻词" };
     const detected = state.mode === "auto" ? detectParadigm(input.value) : state.mode;
-    label.textContent = state.mode === "auto"
+    const nextLabel = state.mode === "auto"
       ? `自动 · ${paradigmLabels[detected] || "单词"}`
       : `${paradigmLabels[state.mode] || "单词"}模式`;
-    input.placeholder = state.mode === "sentence"
-      ? "粘贴一句想读懂的英文…"
-      : state.mode === "word"
-        ? "输入一个想查的单词…"
-        : state.mode === "chunk"
-          ? "输入一个搭配或短语，例如 take off…"
-          : "输入一个单词、一个搭配，或一句中文…";
+    if (label.textContent !== nextLabel) label.textContent = nextLabel;
+    if (syncPlaceholder) {
+      const nextPlaceholder = state.mode === "sentence"
+        ? "粘贴一句想读懂的英文…"
+        : state.mode === "word"
+          ? "输入一个想查的单词…"
+          : state.mode === "chunk"
+            ? "输入一个搭配或短语，例如 take off…"
+            : "输入一个单词、一个搭配，或一句中文…";
+      if (input.placeholder !== nextPlaceholder) input.placeholder = nextPlaceholder;
+    }
   }
 
   function openWordRoute(word) {
@@ -1905,6 +1932,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }
 
     if (event.key === "Enter" && !event.shiftKey && event.target?.id === "search-input") {
+      if (event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       event.target.form?.requestSubmit();
     }
@@ -1989,9 +2017,18 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       if (!field) return false;
       const clean = String(text || "").replace(/\s+/g, " ").trim();
       if (!clean) return false;
-      field.value = field.value.trim() ? `${field.value.trim()} ${clean}` : clean;
+      const current = field.value;
+      const start = typeof field.selectionStart === "number" ? field.selectionStart : current.length;
+      const end = typeof field.selectionEnd === "number" ? field.selectionEnd : start;
+      const before = current.slice(0, start);
+      const after = current.slice(end);
+      const padLeft = before && !/\s$/.test(before) ? " " : "";
+      const padRight = after && !/^\s/.test(after) ? " " : "";
+      const inserted = `${padLeft}${clean}${padRight}`;
+      field.value = `${before}${inserted}${after}`;
+      const nextCaret = before.length + inserted.length;
       field.focus();
-      field.setSelectionRange(field.value.length, field.value.length);
+      field.setSelectionRange(nextCaret, nextCaret);
       toast("已加入输入框");
       return true;
     }
@@ -2004,6 +2041,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       const start = pressStart;
       pressStart = null;
       if (!start || Date.now() - start.at < 450) return;
+      if (start.target instanceof Element && start.target.closest("input, textarea, [contenteditable]")) return;
       if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 14) return;
       if (!$("#reverse-input")) return;
       const anchor = start.target instanceof Element ? start.target.closest(".rev-anchor") : null;
@@ -2036,12 +2074,18 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         return;
       }
       if (event.key !== "Enter" || event.target?.id !== "reverse-input") return;
-      if (event.isComposing) return;
+      if (event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       submitReverseComposer();
     });
     app.addEventListener("input", handleInput);
     app.addEventListener("change", handleInput);
+    app.addEventListener("compositionend", (event) => {
+      if (event.target?.id === "search-input") {
+        autoGrow(event.target, { isComposing: false });
+        updateSearchMeta({ syncPlaceholder: false });
+      }
+    });
     app.addEventListener("submit", handleSubmit);
     document.addEventListener("keydown", handleKeydown);
 

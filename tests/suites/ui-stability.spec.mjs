@@ -639,4 +639,98 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(await page.textContent(".reverse-markdown")).toContain("IndexedDB");
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("mid-text cursor insertion works without mutating active input attributes across search, translator, and reverse inputs", async (state, t) => {
+    const page = await state.env.newPage();
+    await page.open("/");
+    await page.waitForSelector("#search-input");
+
+    // 1. Dictionary home #search-input: valid inputmode="text", zero attribute mutations on mid-text typing.
+    const searchCheck = await page.evaluate(async () => {
+      const el = document.querySelector("#search-input");
+      el.value = "hello world";
+      el.focus();
+      el.setSelectionRange(6, 6);
+      const mutations = [];
+      const obs = new MutationObserver((list) => {
+        for (const m of list) mutations.push(m.attributeName);
+      });
+      obs.observe(el, { attributes: true });
+      window.__searchObs = obs;
+      window.__searchMut = mutations;
+      return { inputmode: el.getAttribute("inputmode") };
+    });
+    t.expect(searchCheck.inputmode).toBe("text");
+
+    await page.keyboard.type("dear ");
+    const searchAfter = await page.evaluate(() => {
+      window.__searchObs?.disconnect();
+      const el = document.querySelector("#search-input");
+      return {
+        value: el.value,
+        caret: el.selectionStart,
+        mutations: window.__searchMut
+      };
+    });
+    t.expect(searchAfter).toEqual({
+      value: "hello dear world",
+      caret: 11,
+      mutations: []
+    });
+
+    // 2. Translator #translator-input: mid-text typing triggers zero attribute mutations (no Android IME restart).
+    await page.click('[data-action="module"][data-module="translator"]');
+    await page.waitForSelector("#translator-input");
+    const transCheck = await page.evaluate(() => {
+      const el = document.querySelector("#translator-input");
+      el.value = "今天天气不错";
+      el.focus();
+      el.setSelectionRange(2, 2);
+      const mutations = [];
+      const obs = new MutationObserver((list) => {
+        for (const m of list) mutations.push(m.attributeName);
+      });
+      obs.observe(el, { attributes: true });
+      window.__transObs = obs;
+      window.__transMut = mutations;
+      return { inputmode: el.getAttribute("inputmode") };
+    });
+    t.expect(transCheck.inputmode).toBe("text");
+
+    await page.keyboard.type("北京的");
+    const transAfter = await page.evaluate(() => {
+      window.__transObs?.disconnect();
+      const el = document.querySelector("#translator-input");
+      return {
+        value: el.value,
+        caret: el.selectionStart,
+        mutations: window.__transMut
+      };
+    });
+    t.expect(transAfter).toEqual({
+      value: "今天北京的天气不错",
+      caret: 5,
+      mutations: []
+    });
+
+    // 3. Reverse composer #reverse-input: mid-text typing works cleanly and preserves caret.
+    await page.click('[data-action="module"][data-module="dictionary"]');
+    await page.waitForSelector("#search-input");
+    await page.fill("#search-input", "有点讽刺但又很无奈");
+    await page.click(".search-submit");
+    await page.waitForSelector("#reverse-input");
+    await page.evaluate(() => {
+      const el = document.querySelector("#reverse-input");
+      el.value = "请用它造句";
+      el.focus();
+      el.setSelectionRange(3, 3);
+    });
+    await page.keyboard.type("口语");
+    const revAfter = await page.evaluate(() => {
+      const el = document.querySelector("#reverse-input");
+      return { value: el.value, caret: el.selectionStart };
+    });
+    t.expect(revAfter).toEqual({ value: "请用它口语造句", caret: 5 });
+    t.expect(page.errors).toEqual([]);
+  });
 });

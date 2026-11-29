@@ -10,20 +10,22 @@ export function dayNumber(date = new Date()) {
   return Math.floor((date - start) / 86400000);
 }
 
-/* Phones pick a keyboard from inputmode. A word search wants a Latin
-   keyboard; translating from Chinese wants the Chinese one. Keep this in one
-   place so a future language pair only needs a mapping entry. */
+/* Phones pick a keyboard from inputmode. Use standard inputmode="text"
+   (non-standard "latin" confuses Android WebView IMEs) and never mutate
+   attributes on an actively focused input, which forces Chromium/Android
+   ImeAdapter to restart input and breaks mid-text cursor insertion. */
 export function inputModeFor(lang) {
   if (lang === "zh") return { inputmode: "text", lang: "zh-CN", autocapitalize: "off" };
-  return { inputmode: "latin", lang: "en", autocapitalize: "none" };
+  return { inputmode: "text", lang: "en", autocapitalize: "none" };
 }
 
-export function applyInputMode(target, lang) {
+export function applyInputMode(target, lang, { force = false } = {}) {
   if (!target) return;
+  if (!force && document.activeElement === target) return;
   const mode = inputModeFor(lang);
-  target.setAttribute("inputmode", mode.inputmode);
-  target.setAttribute("lang", mode.lang);
-  target.setAttribute("autocapitalize", mode.autocapitalize);
+  if (target.getAttribute("inputmode") !== mode.inputmode) target.setAttribute("inputmode", mode.inputmode);
+  if (target.getAttribute("lang") !== mode.lang) target.setAttribute("lang", mode.lang);
+  if (target.getAttribute("autocapitalize") !== mode.autocapitalize) target.setAttribute("autocapitalize", mode.autocapitalize);
 }
 
 export function createHomeView({
