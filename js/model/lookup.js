@@ -650,6 +650,8 @@ export function createLookupService({
       updateReverseStream(preview.narrative || "");
       return;
     }
+    // In L2-first mode, suppress streaming preview so raw Chinese glosses do not spoil before the masked page renders.
+    if (state.settings?.l2First) return;
     const host = $("#live-preview");
     if (!host) return;
     if (preview.kind === "discard") {

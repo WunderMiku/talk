@@ -825,6 +825,19 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(fb.sub).toContain("1 次");
 
     // Reloading preserves both L2-first setting and the saved output diagnosis from IndexedDB.
+    await page.waitForFunction(() => new Promise((resolve) => {
+      const req = indexedDB.open("talk.kv.v1");
+      req.onsuccess = () => {
+        const db = req.result;
+        try {
+          const tx = db.transaction("kv", "readonly");
+          const get = tx.objectStore("kv").get("talk.practice.v1");
+          get.onsuccess = () => { db.close(); resolve(Boolean(get.result?.value?.["word:serendipity"]?.last)); };
+          get.onerror = () => { db.close(); resolve(false); };
+        } catch (_) { db.close(); resolve(false); }
+      };
+      req.onerror = () => resolve(false);
+    }));
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector(".practice-result");
     const afterReload = await page.evaluate(() => ({
@@ -860,6 +873,38 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
       translationBlurred: true,
       keyContextBlurred: true
     });
+
+    // 4. In L2-first mode, streaming a new word suppresses #live-preview so Chinese never spoils before render.
+    state.env.server.mock.on(
+      { task: "word" },
+      {
+        content: {
+          word: "perspicacious",
+          phonetic: "/ˌpɜː.spɪˈkeɪ.ʃəs/",
+          pos: "adj.",
+          translation: "洞察力敏锐的",
+          short: "quick to notice and understand subtle things",
+          senses: [{ zh: "洞察力敏锐的", en: "quick to notice and understand subtle things", label: "核心义" }],
+          examples: [{ en: "Her perspicacious critique changed the entire draft.", zh: "她敏锐的点评改变了整篇草稿。" }]
+        },
+        chunks: "words",
+        delayMs: 25
+      }
+    );
+    await page.open("/");
+    await page.waitForSelector("#search-input");
+    await page.fill("#search-input", "perspicacious");
+    await page.click(".search-submit");
+    await page.waitForSelector('.screen[data-page="loading"]');
+    await page.waitForTimeout(160);
+    const previewHidden = await page.evaluate(() => {
+      const host = document.querySelector("#live-preview");
+      return !host || host.hidden || !host.textContent.trim();
+    });
+    t.expect(previewHidden).toBe(true);
+    await page.waitForSelector(".word-title");
+    const streamedWord = await page.evaluate(() => document.querySelector(".word-title")?.textContent?.trim() || "");
+    t.expect(streamedWord).toBe("perspicacious");
 
     // Settings -> Reading tab reflects persisted l2First checkbox state.
     await page.click('[data-action="settings"]');

@@ -84,7 +84,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "308"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "309"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -444,7 +444,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     hydrateChunkLayer: (...args) => layers.hydrateChunkLayer(...args),
     runSearch,
     practiceBlockHtml,
+    refreshCacheBorders,
     closeTopWordLayer: () => layers.popWordLayer(),
+    goBack,
     toast
   });
   const { chunkPage } = chunkView;
@@ -1827,14 +1829,20 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   function openWordRoute(word) {
-    const key = normalizeWord(word);
+    const raw = String(word || "").trim();
+    if (raw.toLowerCase().startsWith("chunk:")) {
+      const phrase = raw.slice(6).replace(/::en$/i, "").replace(/-/g, " ").trim();
+      if (phrase) runSearch(phrase, "chunk");
+      return;
+    }
+    const key = normalizeWord(raw);
     const entry = DATA.words[key];
     if (entry) {
       addHistory("word", key);
       navigate({ name: "word", word: key, result: entry });
       return;
     }
-    runSearch(word, "word");
+    runSearch(raw, "word");
   }
 
   /**

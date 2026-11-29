@@ -314,10 +314,15 @@ export function createSheetController({
           <span class="mono">${words.count} 条</span>
         </div>
         ${recent.length ? `<div class="cache-word-list">
-          ${recent.map((entry) => `<button class="cache-word-item" type="button" data-action="word" data-word="${attr(entry.key)}">
-            <span><strong>${esc(entry.word)}</strong><small>${esc(entry.detail)} · ${formatBytes(entry.bytes)}</small></span>
-            <span class="cache-word-date">${entry.at ? new Date(entry.at).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }) : "—"}</span>
-          </button>`).join("")}
+          ${recent.map((entry) => entry.kind === "chunk"
+            ? `<button class="cache-word-item" type="button" data-action="lookup" data-type="chunk" data-query="${attr(entry.word)}">
+                <span><strong>${esc(entry.word)}</strong><small>意群 · ${esc(entry.detail)} · ${formatBytes(entry.bytes)}</small></span>
+                <span class="cache-word-date">${entry.at ? new Date(entry.at).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }) : "—"}</span>
+              </button>`
+            : `<button class="cache-word-item" type="button" data-action="word" data-word="${attr(entry.word)}">
+                <span><strong>${esc(entry.word)}</strong><small>${esc(entry.detail)} · ${formatBytes(entry.bytes)}</small></span>
+                <span class="cache-word-date">${entry.at ? new Date(entry.at).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }) : "—"}</span>
+              </button>`).join("")}
         </div>` : `<p class="field-hint">还没有缓存词条。查一个模型词条后，它会出现在这里。</p>`}
         ${words.count > recent.length ? `<p class="field-hint">只显示最近 ${recent.length} 条，共 ${words.count} 条。</p>` : ""}
         <div class="cache-actions">

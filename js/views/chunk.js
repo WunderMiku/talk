@@ -20,7 +20,9 @@ export function createChunkView({
   hydrateChunkLayer,
   runSearch,
   practiceBlockHtml,
+  refreshCacheBorders,
   closeTopWordLayer,
+  goBack,
   toast
 }) {
   function currentLookupText() {
@@ -174,7 +176,7 @@ export function createChunkView({
           ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="ask-ai-about" data-kind="chunk" data-subject="${attr(chunk.chunk)}">${icon("sparkle")} 向 AI 提问</button>` : ""}
           <button class="btn btn-secondary" type="button" data-action="copy">${icon("copy")} ${esc(copy.copy || "复制")}</button>
           ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="regenerate-chunk">${icon("refresh")} 重新生成意群</button>` : ""}
-          ${chunk.cached ? `<button class="btn btn-secondary word-delete" type="button" data-action="delete-chunk-cache">${icon("trash")} 删除缓存</button>` : ""}
+          ${chunk.source !== "demo" ? `<button class="btn btn-secondary word-delete" type="button" data-action="delete-chunk-cache">${icon("trash")} 删除缓存</button>` : ""}
         </div>
       </main>`;
   }
@@ -192,6 +194,7 @@ export function createChunkView({
       const surface = getActiveSurface();
       if (surface.kind !== "chunk" || !surface.query) return;
       await removeWordRecord(chunkCacheKey(surface.query));
+      refreshCacheBorders?.();
       if (surface.isLayer) await hydrateChunkLayer(surface.record, surface.query);
       else runSearch(surface.query, "chunk", { skipCache: true });
     },
@@ -200,8 +203,10 @@ export function createChunkView({
       const surface = getActiveSurface();
       if (surface.kind !== "chunk" || !surface.query) return;
       await removeWordRecord(chunkCacheKey(surface.query));
+      refreshCacheBorders?.();
       toast("已删除这份意群缓存");
       if (surface.isLayer) closeTopWordLayer();
+      else goBack?.();
     },
     "example-lookup"({ event, target }) {
       event.preventDefault();
