@@ -4,6 +4,7 @@
 
 import { $, esc, attr, shorten, posLabel } from "../core/utils.js";
 import { icon } from "../core/icons.js";
+import { pickDailyWord } from "../features/daily-word.js";
 
 export function dayNumber(date = new Date()) {
   const start = new Date(date.getFullYear(), 0, 0);
@@ -35,14 +36,18 @@ export function createHomeView({
   sanitizeHistory,
   homeTopbar,
   themeSalonMarkup,
-  currentThemeDeck
+  currentThemeDeck,
+  cachedWordRecords = () => [],
+  getWordbookTerms = () => []
 }) {
-  function dailyEntry() {
-    const keys = Array.isArray(DATA.dailyWords) && DATA.dailyWords.length
-      ? DATA.dailyWords
-      : Object.keys(DATA.words);
-    const key = keys[dayNumber() % keys.length];
-    return DATA.words[key] || DATA.words[keys[0]] || null;
+  function dailyEntry(date = new Date()) {
+    return pickDailyWord({
+      date,
+      wordbookTerms: getWordbookTerms(),
+      cachedWords: cachedWordRecords(),
+      builtinWords: DATA.words || {},
+      builtinDailyKeys: Array.isArray(DATA.dailyWords) ? DATA.dailyWords : []
+    });
   }
 
   function visibleMoods() {
@@ -80,7 +85,13 @@ export function createHomeView({
     const daily = dailyEntry();
     const copy = copyFor("home");
     const registerLabels = { common: "日常", formal: "正式", literary: "文学", informal: "口语", technical: "技术" };
-    const dailyKicker = daily ? `${String(dayNumber()).padStart(3, "0")} · ${registerLabels[daily.register] || "每日"}` : "每日";
+    const dailyKickerTag = daily?.dailyKickerLabel || (daily && registerLabels[daily.register]) || "每日";
+    const dailyKicker = daily ? `${String(dayNumber()).padStart(3, "0")} · ${dailyKickerTag}` : "每日";
+    const dailyBadge = daily?.dailyBadge || "今日词条";
+    const dailyMeta = daily
+      ? ([daily.phonetic || "", daily.pos ? posLabel(daily.pos) : ""].filter(Boolean).join(" · ")
+        || (daily.dailySource === "wordbook" ? "词册收藏" : ""))
+      : "";
     return `
       ${homeTopbar()}
       <section class="home-hero">
@@ -136,14 +147,14 @@ export function createHomeView({
           </div>
           <span class="side-note">N° ${String(dayNumber()).padStart(3, "0")}</span>
         </div>
-        ${daily ? `<button class="daily" type="button" data-action="word" data-word="${attr(daily.word)}" aria-label="打开 ${attr(daily.word)}">
+        ${daily ? `<button class="daily${daily.isFestival ? " is-festival" : ""}" type="button" data-action="word" data-word="${attr(daily.word)}" aria-label="打开 ${attr(daily.word)}">
           <div class="daily-top">
             <span class="mono">${esc(dailyKicker)}</span>
-            <span class="daily-badge"><i></i>今日词条</span>
+            <span class="daily-badge"><i></i>${esc(dailyBadge)}</span>
           </div>
           <div class="daily-main">
             <p class="daily-word">${esc(daily.word)}</p>
-            <div class="daily-phonetic">${esc(daily.phonetic || "")} · ${esc(posLabel(daily.pos))}</div>
+            <div class="daily-phonetic">${esc(dailyMeta)}</div>
           </div>
           <div class="daily-bottom">
             <p class="daily-meaning">${esc(daily.translation || daily.short || "")}</p>

@@ -22,6 +22,15 @@ import {
   ensureChunk,
   normalizeModelWord
 } from "../../js/model/normalize.js";
+import {
+  isEligibleDailyWord,
+  easterSunday,
+  thanksgivingDay,
+  qingmingDay,
+  winterSolsticeDay,
+  festivalDailyWord,
+  pickDailyWord
+} from "../../js/features/daily-word.js";
 
 suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s) => {
   s.test("detectParadigm, sanitizeQuery, posAbbr and slug helpers handle edge inputs", async (_state, t) => {
@@ -125,5 +134,115 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     }, "lucent");
     t.expect(normalizeWord(normalizedWord.word)).toBe("lucent");
     t.expect(normalizedWord.translation).toBe("透亮的");
+  });
+
+  s.test("daily word filters to single 3-14 char words and picks stably from personal wordbooks & cache", async (_state, t) => {
+    // Eligibility filter: single ASCII English word, 3–14 chars, optional single hyphen.
+    t.expect(isEligibleDailyWord("lucid")).toBe(true);
+    t.expect(isEligibleDailyWord("well-worn")).toBe(true);
+    t.expect(isEligibleDailyWord("on")).toBe(false); // too short (<3)
+    t.expect(isEligibleDailyWord("incomprehensibility")).toBe(false); // too long (>14)
+    t.expect(isEligibleDailyWord("take off")).toBe(false); // phrase / chunk
+    t.expect(isEligibleDailyWord("by and large")).toBe(false);
+    t.expect(isEligibleDailyWord("荒诞里的微光")).toBe(false);
+    t.expect(isEligibleDailyWord("web3")).toBe(false);
+
+    // Ordinary non-festival day: 2026-07-15
+    const ordinaryDay = new Date(2026, 6, 15, 12, 0, 0);
+    const nextDay = new Date(2026, 6, 16, 12, 0, 0);
+
+    const cached = [
+      { word: "take off", data: { kind: "chunk", chunk: "take off", translation: "起飞" } },
+      { word: "incomprehensibility", data: { word: "incomprehensibility", translation: "难以理解" } },
+      { word: "halcyon", data: { word: "halcyon", phonetic: "/ˈhæl.si.ən/", pos: "adj.", translation: "宁静祥和的" } },
+      { word: "ephemeral", data: { word: "ephemeral", phonetic: "/ɪˈfem.ər.əl/", pos: "adj.", translation: "转瞬即逝的" } }
+    ];
+    const wordbook = ["by and large", "ephemeral", "petrichor"];
+
+    const picked = pickDailyWord({
+      date: ordinaryDay,
+      wordbookTerms: wordbook,
+      cachedWords: cached,
+      builtinWords: { serendipity: { word: "serendipity", translation: "机缘巧合" } },
+      builtinDailyKeys: ["serendipity"]
+    });
+    t.expect(["halcyon", "ephemeral", "petrichor"].includes(picked.word)).toBe(true);
+    t.expect(picked.isFestival).toBe(false);
+
+    // Same day must be deterministic.
+    const pickedAgain = pickDailyWord({
+      date: ordinaryDay,
+      wordbookTerms: wordbook,
+      cachedWords: cached,
+      builtinWords: { serendipity: { word: "serendipity", translation: "机缘巧合" } },
+      builtinDailyKeys: ["serendipity"]
+    });
+    t.expect(pickedAgain.word).toBe(picked.word);
+
+    // Wordbook-only word gets graceful fallback copy; wordbook+cache upgrades badge to "词册回顾".
+    const wbOnly = pickDailyWord({
+      date: ordinaryDay,
+      wordbookTerms: ["petrichor"],
+      cachedWords: [],
+      builtinWords: {},
+      builtinDailyKeys: []
+    });
+    t.expect(wbOnly.word).toBe("petrichor");
+    t.expect(wbOnly.dailyBadge).toBe("词册回顾");
+    t.expect(wbOnly.translation).toContain("词汇书库");
+
+    // Empty personal pool falls back cleanly to built-in dailyWords.
+    const fallback = pickDailyWord({
+      date: nextDay,
+      wordbookTerms: ["take off", "ok"],
+      cachedWords: [{ word: "take off", data: { kind: "chunk", chunk: "take off" } }],
+      builtinWords: { serendipity: { word: "serendipity", translation: "机缘巧合" } },
+      builtinDailyKeys: ["serendipity"]
+    });
+    t.expect(fallback.word).toBe("serendipity");
+    t.expect(fallback.dailySource).toBe("builtin");
+  });
+
+  s.test("daily word triggers East (lunar & solar-term) and West (fixed & movable) festival Easter eggs", async (_state, t) => {
+    // Lunar festivals (2026): Eve 2/16, Spring 2/17, Lantern 3/3, Dragon Boat 6/19, Mid-Autumn 9/25, Double Ninth 10/18.
+    t.expect(festivalDailyWord(new Date(2026, 1, 16))?.word).toBe("hearth");
+    t.expect(festivalDailyWord(new Date(2026, 1, 17))?.word).toBe("auspicious");
+    t.expect(festivalDailyWord(new Date(2026, 2, 3))?.word).toBe("lantern");
+    t.expect(festivalDailyWord(new Date(2026, 5, 19))?.word).toBe("fragrant");
+    t.expect(festivalDailyWord(new Date(2026, 8, 25))?.word).toBe("luminous");
+    t.expect(festivalDailyWord(new Date(2026, 9, 18))?.word).toBe("autumnal");
+
+    // Western fixed & movable festivals.
+    t.expect(easterSunday(2025)).toEqual({ month: 4, day: 20 });
+    t.expect(easterSunday(2027)).toEqual({ month: 3, day: 28 });
+    t.expect(thanksgivingDay(2026)).toBe(26);
+    t.expect(festivalDailyWord(new Date(2025, 3, 20))?.word).toBe("renewal");
+    t.expect(festivalDailyWord(new Date(2026, 0, 1))?.word).toBe("threshold");
+    t.expect(festivalDailyWord(new Date(2026, 1, 14))?.word).toBe("ardor");
+    t.expect(festivalDailyWord(new Date(2026, 3, 23))?.word).toBe("marginalia");
+    t.expect(festivalDailyWord(new Date(2026, 9, 24))?.word).toBe("elegance");
+    t.expect(festivalDailyWord(new Date(2026, 9, 31))?.word).toBe("eerie");
+    t.expect(festivalDailyWord(new Date(2026, 10, 26))?.word).toBe("abundance");
+    t.expect(festivalDailyWord(new Date(2026, 11, 24))?.word).toBe("stillness");
+    t.expect(festivalDailyWord(new Date(2026, 11, 25))?.word).toBe("yule");
+    t.expect(festivalDailyWord(new Date(2026, 11, 31))?.word).toBe("epilogue");
+
+    // Solar terms: Qingming (2025-04-04) & Winter Solstice (2026-12-22).
+    t.expect(qingmingDay(2025)).toBe(4);
+    t.expect(winterSolsticeDay(2026)).toBe(22);
+    t.expect(festivalDailyWord(new Date(2025, 3, 4))?.word).toBe("verdant");
+    t.expect(festivalDailyWord(new Date(2026, 11, 22))?.word).toBe("solstice");
+
+    // Festival Easter egg takes priority over personal wordbook pool.
+    const xmas = pickDailyWord({
+      date: new Date(2026, 11, 25),
+      wordbookTerms: ["halcyon", "petrichor"],
+      cachedWords: [],
+      builtinWords: {},
+      builtinDailyKeys: []
+    });
+    t.expect(xmas.word).toBe("yule");
+    t.expect(xmas.isFestival).toBe(true);
+    t.expect(xmas.dailyBadge).toContain("圣诞");
   });
 });

@@ -32,6 +32,7 @@ js/
 │   ├── tts.js             系统原生 + Qwen 语音合成与音频缓存（talk.audio.v1）
 │   ├── theme-salon.js     首页主题沙龙策展与版本库（talk.themeDecks.v1）
 │   ├── practice.js        词条/意群「试写一句」微输出诊脉与持久化（talk.practice.v1）
+│   ├── daily-word.js      每日一词个人词册/缓存筛选（单词与长度限制）及东西方节日彩蛋日历
 │   └── share.js           分享图段落选择与 1080px PNG 合成
 └── views/
     ├── home.js            首页、每日词条与词单
@@ -264,7 +265,7 @@ python3 -m http.server 8080     # 或任意静态服务器
 
 ## 自动化测试
 
-`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **15 组 70 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini）、核心工具与数据归一化、SW 外壳与文档/Android IME 配置校验、查词、意群、语境寻词多轮追问与重试、句子三视角切分、长文精读、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何、全 7 主题宽屏沙龙与三模式滑块对齐/层级对比、输入框中段插入与先英后中/试写一句输出诊脉回归。细节见 [TESTING.md](TESTING.md)。
+`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **15 组 72 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini）、核心工具与数据归一化、每日一词个人词池与东西方节日彩蛋、SW 外壳与文档/Android IME 配置校验、查词、意群、语境寻词多轮追问与重试、句子三视角切分、长文精读、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何、全 7 主题宽屏沙龙与三模式滑块对齐/层级对比、输入框中段插入与先英后中/试写一句输出诊脉回归。细节见 [TESTING.md](TESTING.md)。
 
 ## 手工验收清单
 

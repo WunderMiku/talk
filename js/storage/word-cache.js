@@ -477,6 +477,18 @@ export function createWordCacheStore({
     return { average, bytes: summary.bytes, label: formatBytes(summary.bytes) };
   }
 
+  function cachedWordRecords() {
+    const out = [];
+    for (const entry of wordCache.values()) {
+      if (!entry?.key || !entry?.data) continue;
+      if (entry.data.kind === "chunk" || String(entry.key).startsWith(CHUNK_CACHE_PREFIX)) continue;
+      const word = String(entry.data.word || "").trim();
+      if (!word) continue;
+      out.push({ word, data: entry.data });
+    }
+    return out;
+  }
+
   return {
     sentenceCache,
     initWordStore,
@@ -498,6 +510,7 @@ export function createWordCacheStore({
     wordCacheSummary,
     wordCacheStats,
     wordCacheEstimate,
+    cachedWordRecords,
     isWordCached,
     applyCacheDisplay,
     refreshCacheBorders,

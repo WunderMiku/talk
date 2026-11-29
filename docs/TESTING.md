@@ -49,11 +49,11 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 
 加一个场景 = 加一个 fixture，或在套件里用 `{ content: "..." }` 直接给字符串。
 
-## 套件（共 15 组 70 例）
+## 套件（共 15 组 72 例）
 
 | 套件 | 类型 | 覆盖 |
 | --- | --- | --- |
-| `core-and-normalize.spec.mjs` | 单元 | 工具函数、日志脱敏、action 分发、流式预览与数据归一化防幻觉 |
+| `core-and-normalize.spec.mjs` | 单元 | 工具函数、日志脱敏、action 分发、流式预览、数据归一化防幻觉，以及每日一词个人词池筛选与东西方节日彩蛋 |
 | `llm-client.spec.mjs` | 单元 | OpenAI 兼容 / Anthropic (Claude) / Google Gemini 协议、SSE 流式、重试与扩展思考 |
 | `reader-parser.spec.mjs` | 单元 | 长文解析、标题提取、SHA-1 hash 与 `registerParser` 扩展点 |
 | `wordbooks.spec.mjs` | 单元 | 多书库迁移、导入导出与 AI 零丢失分册不变式 |
