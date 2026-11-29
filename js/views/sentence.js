@@ -151,7 +151,7 @@ export function createSentenceView({
           </div>
           ${gloss ? `<div class="insight-row">
             <span class="insight-label">大意</span>
-            <p class="insight-value">${esc(gloss)}</p>
+            <p class="insight-value" data-l2-mask>${esc(gloss)}</p>
           </div>` : ""}
         </div>
         ${chunk ? `<button class="segment-open-chunk" type="button" data-action="chunk-jump" data-chunk="${attr(chunk)}">
@@ -309,11 +309,11 @@ export function createSentenceView({
               <span class="flow-role">${segmentRole(segment.role)}</span>
               <span class="flow-text">${esc(segment.text.trim())}</span>
             </div>
-            ${segment.gloss ? `<p class="flow-gloss">${esc(segment.gloss)}</p>` : ""}
+            ${segment.gloss ? `<p class="flow-gloss" data-l2-mask>${esc(segment.gloss)}</p>` : ""}
           </div>
         </li>`).join("")}
     </ol>
-    ${part.orderNote ? `<p class="flow-note">${esc(part.orderNote)}</p>` : ""}`;
+    ${part.orderNote ? `<p class="flow-note" data-l2-mask>${esc(part.orderNote)}</p>` : ""}`;
   }
 
   function sentenceConstructions(part) {
@@ -324,7 +324,7 @@ export function createSentenceView({
         <button class="construction-row" type="button" data-action="chunk-jump" data-chunk="${attr(segment.chunk)}">
           <span class="construction-text">
             <span class="construction-chunk">${esc(segment.chunk)}</span>
-            <span class="construction-gloss">${esc(segment.gloss || "看意群卡片")}</span>
+            <span class="construction-gloss" data-l2-mask>${esc(segment.gloss || "看意群卡片")}</span>
           </span>
           <span class="construction-go" aria-hidden="true">↗</span>
         </button>`).join("")}
@@ -337,7 +337,7 @@ export function createSentenceView({
     return `<div class="contrast-card">
       <span class="contrast-label">${esc(contrast.label || "结构对照")}</span>
       <p class="contrast-en">${esc(contrast.text)}</p>
-      ${contrast.zh ? `<p class="contrast-zh">${esc(contrast.zh)}</p>` : ""}
+      ${contrast.zh ? `<p class="contrast-zh" data-l2-mask>${esc(contrast.zh)}</p>` : ""}
     </div>`;
   }
 
@@ -358,16 +358,16 @@ export function createSentenceView({
               <span class="key-ipa">${esc(keyWord.phonetic || "")}</span>
               <span class="key-pos">${esc(posLabel(keyWord.pos))}</span>
             </span>
-            <span class="key-context">${esc(keyWord.meaningZh || keyWord.meaning || "")}</span>
+            <span class="key-context" data-l2-mask>${esc(keyWord.meaningZh || keyWord.meaning || "")}</span>
           </span>
           <span class="key-chevron">${icon("chevronDown")}</span>
         </button>
         <div class="key-body" id="key-body-${index}">
           <div class="key-body-inner">
             <div class="key-content">
-              <div class="key-meaning"><strong>在本句中</strong> · ${esc(keyWord.meaningZh || keyWord.meaning || "")}</div>
+              <div class="key-meaning" data-l2-mask><strong>在本句中</strong> · ${esc(keyWord.meaningZh || keyWord.meaning || "")}</div>
               ${keyWord.meaningZh && keyWord.meaning ? `<p class="key-meaning-en">${esc(keyWord.meaning)}</p>` : ""}
-              ${keyWord.why ? `<p class="key-why"><b>为什么重要：</b> ${esc(keyWord.why)}</p>` : ""}
+              ${keyWord.why ? `<p class="key-why" data-l2-mask><b>为什么重要：</b> ${esc(keyWord.why)}</p>` : ""}
               ${relations.length ? `
               <div class="mini-relations">
                 ${relations.map((item) => `
@@ -379,7 +379,7 @@ export function createSentenceView({
               ${keyWord.example?.en ? `
               <div class="key-example">
                 ${highlightPlain(keyWord.example.en, keyWord.word)}
-                ${keyWord.example.zh ? `<span>${esc(keyWord.example.zh)}</span>` : ""}
+                ${keyWord.example.zh ? `<span data-l2-mask>${esc(keyWord.example.zh)}</span>` : ""}
               </div>` : ""}
               <button class="key-open" type="button" data-action="word-layer" data-word="${attr(keyWord.word)}" data-relation="重点词">
                 查看完整词条 ${icon("arrowUpRight")}
@@ -394,7 +394,7 @@ export function createSentenceView({
     return `<section class="block sentence-part reveal">
       ${blockHead(nextNo(), `句子 ${index + 1}`, part.segments?.length ? "意群" : "分析")}
       <div class="sentence-stage part-stage">${segmentLine(part, keyWords)}</div>
-      ${part.translation ? `<p class="sentence-part-zh">${esc(part.translation)}</p>` : ""}
+      ${part.translation ? `<p class="sentence-part-zh" data-l2-mask>${esc(part.translation)}</p>` : ""}
       ${sentenceFlow(part)}
       ${sentenceConstructions(part)}
       ${contrastCard(part)}
@@ -406,6 +406,7 @@ export function createSentenceView({
   function sentencePage(sentence, layer = null) {
     let blockNo = 0;
     const nextNo = () => String(++blockNo).padStart(2, "0");
+    const l2First = Boolean(state.settings?.l2First);
     const parts = Array.isArray(sentence.sentences) && sentence.sentences.length
       ? sentence.sentences
       : [{
@@ -449,6 +450,7 @@ export function createSentenceView({
           <div class="result-kicker reveal" style="--d:0">
             <span class="kicker-pill accent">句子</span>
             <span class="kicker-pill">${multi ? `${renderParts.length} 句` : `${topKeyWords.length} 个重点词`}</span>
+            <button class="l2-toggle-pill${l2First ? " is-active" : ""}" type="button" data-action="toggle-l2-first" aria-pressed="${l2First}" title="先英后中：隐藏全部中文译文与解析，轻点显露">先英后中</button>
           </div>
           ${single ? `<div class="sentence-stage reveal" style="--d:0.4">${segmentLine(primary, primaryKeyWords)}</div>
           ${primary.segments?.length ? `<div class="reveal" style="--d:0.55">${sentenceViewSwitch()}</div>` : ""}` : ""}
@@ -465,18 +467,18 @@ export function createSentenceView({
           ${blockHead(nextNo(), multi ? "整段意译" : "整句意译", "中文翻译")}
           <div class="translation-card">
             <span class="translation-label">${icon("quote")} ${multi ? "整段理解" : "整句理解"}</span>
-            <p class="translation-text">${esc(wholeTranslation || "连接模型后生成翻译。")}</p>
-            ${sentence.tone ? `<span class="translation-tone">${esc(sentence.tone)}</span>` : ""}
+            <p class="translation-text" data-l2-mask>${esc(wholeTranslation || "连接模型后生成翻译。")}</p>
+            ${sentence.tone ? `<span class="translation-tone" data-l2-mask>${esc(sentence.tone)}</span>` : ""}
           </div>
           ${(sentence.tone || sentence.syntax || sentence.structure) ? `
           <div class="insight-grid">
             <div class="insight">
               <span class="mono">语气</span>
-              <p>${esc(sentence.tone || "—")}</p>
+              <p data-l2-mask>${esc(sentence.tone || "—")}</p>
             </div>
             <div class="insight">
               <span class="mono">句式</span>
-              <p>${esc(sentence.syntax || sentence.structure || "—")}</p>
+              <p data-l2-mask>${esc(sentence.syntax || sentence.structure || "—")}</p>
             </div>
           </div>` : ""}
         </section>
@@ -484,7 +486,7 @@ export function createSentenceView({
         ${single && primary.segments?.length ? `
         <section class="block reveal" style="--d:1.4">
           ${blockHead(nextNo(), "信息推进", "从起点到焦点")}
-          ${sentence.summary ? `<p class="flow-lead">${esc(sentence.summary)}</p>` : ""}
+          ${sentence.summary ? `<p class="flow-lead" data-l2-mask>${esc(sentence.summary)}</p>` : ""}
           ${sentenceFlow(primary)}
         </section>` : ""}
 

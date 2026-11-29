@@ -198,7 +198,7 @@
     "票根拼贴：米纸、墨线、检票章与一条虚线路线": "Ticket collage: cream, ink rules, stamps, one dashed route",
     "先英后中": "L2 first",
     "先英后中 · 概念直连": "L2 first · Direct concept",
-    "词条与意群优先呈现英文释义，中文译文默认轻模糊，轻点即可掀开": "Lead with English definitions; softly veil L1 glosses until tapped",
+    "词条、意群与句子页优先呈现英文，全部中文释义与解析默认遮盖，轻点即可掀开": "Lead with English across words, chunks & sentences; veil all L1 glosses until tapped",
     "试写一句": "Try a line",
     "输出诊脉": "Output coach",
     "诊脉": "Review",

@@ -11292,15 +11292,37 @@ html[lang="en"] .translator-title em {
 }
 
 .app.is-l2-first [data-l2-mask] {
-  filter: blur(5.5px);
-  opacity: 0.44;
+  filter: blur(6.5px);
+  opacity: 0.36;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
   transition: filter 0.2s ease, opacity 0.2s ease;
 }
 
 .app.is-l2-first [data-l2-mask].is-l2-revealed {
   filter: none;
   opacity: 1;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.app.is-l2-first .key-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.app.is-l2-first .key-content .key-meaning-en {
+  order: -1;
+  margin-top: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.app.is-l2-first .sentence-text .kw[data-tip]:hover::before,
+.app.is-l2-first .sentence-text .kw[data-tip]:focus-visible::before {
+  display: none;
 }
 
 /* ============================================================

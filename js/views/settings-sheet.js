@@ -450,7 +450,7 @@ export function createSettingsSheet({
         <label class="pref-toggle inline-toggle">
           <span class="pref-copy">
             <strong>先英后中 · 概念直连</strong>
-            <span>词条与意群优先呈现英文释义，中文译文默认轻模糊，轻点即可掀开</span>
+            <span>词条、意群与句子页优先呈现英文，全部中文释义与解析默认遮盖，轻点即可掀开</span>
           </span>
           <span class="pref-switch">
             <input type="checkbox" data-setting="l2First" ${draft.l2First ? "checked" : ""} />

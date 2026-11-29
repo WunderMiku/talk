@@ -92,7 +92,7 @@ export function createChunkView({
             </div>
             ${chunk.short ? `<p class="word-short reveal" style="--d:1.2">${esc(chunk.short)}</p>` : ""}
           </div>
-          ${note ? `<div class="hero-note reveal" style="--d:1.5">${note}</div>` : ""}
+          ${note ? `<div class="hero-note reveal" style="--d:1.5" data-l2-mask>${note}</div>` : ""}
         </section>
 
         ${chunk.senses.length ? `
@@ -103,7 +103,7 @@ export function createChunkView({
               <article class="sense-card">
                 <p class="sense-zh"${sense.zh && sense.en ? " data-l2-mask" : ""}>${esc(sense.zh)}</p>
                 ${sense.en ? `<p class="sense-en">${esc(sense.en)}</p>` : ""}
-                ${sense.when ? `<p class="sense-when">${esc(sense.when)}</p>` : ""}
+                ${sense.when ? `<p class="sense-when" data-l2-mask>${esc(sense.when)}</p>` : ""}
               </article>`).join("")}
           </div>
         </section>` : ""}
@@ -118,7 +118,7 @@ export function createChunkView({
                 data-gloss="${attr(item.gloss)}" data-pos="${attr(item.pos)}" data-relation="词眼">
                 <span class="keyeye-word">${esc(item.word)}</span>
                 <span class="keyeye-pos">${esc(item.pos || "—")}</span>
-                <span class="keyeye-gloss">${esc(item.gloss)}</span>
+                <span class="keyeye-gloss" data-l2-mask>${esc(item.gloss)}</span>
                 ${icon("arrowUpRight")}
               </button>`).join("")}
           </div>
@@ -131,7 +131,7 @@ export function createChunkView({
             ${chunk.slots.map((slot) => `
               <div class="slot-row">
                 <code class="slot-code">${esc(slot.slot)}</code>
-                <span class="slot-role">${esc(slot.role)}</span>
+                <span class="slot-role" data-l2-mask>${esc(slot.role)}</span>
                 ${slot.example ? `<p class="slot-example"><span>${esc(slot.example.en)}</span><em data-l2-mask>${esc(slot.example.zh)}</em></p>` : ""}
               </div>`).join("")}
           </div>
@@ -152,7 +152,7 @@ export function createChunkView({
         ${chunk.origin ? `
         <section class="block chunk-origin reveal" style="--d:2.6">
           ${blockHead(nextNo(), sections.origin?.[0] || "来历", sections.origin?.[1] || "")}
-          <div class="origin-story">
+          <div class="origin-story" data-l2-mask>
             ${chunk.origin.era ? `<span class="origin-era">${esc(chunk.origin.era)}</span>` : ""}
             <p>${esc(chunk.origin.story)}</p>
           </div>

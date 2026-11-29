@@ -166,7 +166,7 @@ export function createSheetController({
         <div class="sheet-rel-row">
           ${items.map((item) => `
             <button class="sheet-rel" type="button" data-action="sheet-word" data-word="${attr(item.word)}" data-gloss="${attr(relationGloss(item, DATA))}" data-pos="${attr(posAbbr(item.pos))}">
-              ${esc(item.word)} ${item.gloss ? `<small>${esc(item.gloss)}</small>` : ""}
+              ${esc(item.word)} ${item.gloss ? `<small data-l2-mask>${esc(item.gloss)}</small>` : ""}
             </button>`).join("")}
         </div>
       </div>` : "";
@@ -184,14 +184,14 @@ export function createSheetController({
           </div>
           <button class="speak-btn" type="button" data-action="speak" data-text="${attr(word)}">${icon("volume")}</button>
         </div>
-        ${context ? "" : `<p class="sheet-definition">${esc(translation || short)}</p>`}
+        ${context ? "" : `<p class="sheet-definition"${translation && short ? " data-l2-mask" : ""}>${esc(translation || short)}</p>`}
         ${translation && short && !context ? `<p class="sheet-translation">${esc(short)}</p>` : ""}
         ${context ? `
           <div class="sheet-context">
             <span class="mono">在本句中</span>
-            <p>${esc(context.meaningZh || context.meaning || short)}</p>
+            <p data-l2-mask>${esc(context.meaningZh || context.meaning || short)}</p>
             ${context.meaningZh && context.meaning ? `<span class="sheet-context-en">${esc(context.meaning)}</span>` : ""}
-            ${context.why ? `<span class="sheet-context-why">${esc(context.why)}</span>` : ""}
+            ${context.why ? `<span class="sheet-context-why" data-l2-mask>${esc(context.why)}</span>` : ""}
           </div>` : ""}
         ${relGroup("同根词", family)}
         ${relGroup("近义词", synonyms)}
@@ -201,11 +201,11 @@ export function createSheetController({
             <span class="sheet-section-label">例句</span>
             <div class="sheet-example">
               <p>${highlightPlain(example.en, word)}</p>
-              ${example.zh ? `<span>${esc(example.zh)}</span>` : ""}
+              ${example.zh ? `<span data-l2-mask>${esc(example.zh)}</span>` : ""}
             </div>
           </div>` : ""}
         ${isStub ? `<div class="sheet-note">${icon("info")}<span>演示词条。连接模型后可补全。</span></div>` : ""}
-        ${entry?.note && !context ? `<div class="sheet-note">${icon("sparkle")}<span>${rich(entry.note)}</span></div>` : ""}
+        ${entry?.note && !context ? `<div class="sheet-note" data-l2-mask>${icon("sparkle")}<span>${rich(entry.note)}</span></div>` : ""}
         <div class="sheet-actions">
           <button class="btn btn-primary" type="button" data-action="full-entry" data-word="${attr(word)}">${icon("arrowUpRight")} ${canOpen ? "查看完整词条" : "去查这个词"}</button>
           <button class="btn btn-secondary" type="button" data-action="close-sheet">关闭</button>

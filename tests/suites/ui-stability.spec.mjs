@@ -754,31 +754,59 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.waitForSelector(".word-title");
     await page.waitForSelector(".practice-form");
 
-    // 1. Toggle L2-first mode via on-page pill: English definition leads above blurred Chinese gloss.
+    // 1. Toggle L2-first mode via on-page pill: English definition leads above blurred Chinese gloss,
+    //    and every Chinese explanatory block (note, family, synonyms/antonyms, memory, origin) is veiled.
     await page.click('[data-action="toggle-l2-first"]');
     const l2On = await page.evaluate(() => {
       const appEl = document.querySelector("#app");
       const shortRect = document.querySelector(".word-short")?.getBoundingClientRect();
       const glossRowRect = document.querySelector(".word-gloss-row")?.getBoundingClientRect();
-      const glossEl = document.querySelector(".word-gloss[data-l2-mask]");
+      const blurred = (sel) => {
+        const el = document.querySelector(sel);
+        return el ? getComputedStyle(el).filter.includes("blur") : false;
+      };
       return {
         hasClass: Boolean(appEl?.classList.contains("is-l2-first")),
         shortAboveGloss: Boolean(shortRect && glossRowRect && shortRect.top < glossRowRect.top),
-        filter: glossEl ? getComputedStyle(glossEl).filter : ""
+        glossBlurred: blurred(".word-gloss[data-l2-mask]"),
+        noteBlurred: blurred(".hero-note[data-l2-mask]"),
+        familyBlurred: blurred(".family-gloss[data-l2-mask]"),
+        relBlurred: blurred(".rel-gloss[data-l2-mask]"),
+        memoryBlurred: blurred(".memory-text[data-l2-mask]"),
+        originBlurred: blurred(".origin-card[data-l2-mask]")
       };
     });
-    t.expect(l2On.hasClass).toBe(true);
-    t.expect(l2On.shortAboveGloss).toBe(true);
-    t.expect(l2On.filter).toContain("blur");
-
-    // Tapping a veiled Chinese gloss reveals it individually.
-    await page.click(".word-gloss[data-l2-mask]");
-    const revealedFilter = await page.evaluate(() => {
-      const el = document.querySelector(".word-gloss[data-l2-mask]");
-      return { revealed: el?.classList.contains("is-l2-revealed"), filter: el ? getComputedStyle(el).filter : "" };
+    t.expect(l2On).toEqual({
+      hasClass: true,
+      shortAboveGloss: true,
+      glossBlurred: true,
+      noteBlurred: true,
+      familyBlurred: true,
+      relBlurred: true,
+      memoryBlurred: true,
+      originBlurred: true
     });
-    t.expect(revealedFilter.revealed).toBe(true);
-    t.expect(revealedFilter.filter).toBe("none");
+
+    // Tapping a veiled Chinese gloss reveals it individually (and tapping a veiled gloss inside a relation chip
+    // reveals it in place without navigating away into a nested layer).
+    await page.click(".word-gloss[data-l2-mask]");
+    await page.click(".rel-gloss[data-l2-mask]");
+    const revealedState = await page.evaluate(() => {
+      const gloss = document.querySelector(".word-gloss[data-l2-mask]");
+      const rel = document.querySelector(".rel-gloss[data-l2-mask]");
+      return {
+        glossRevealed: gloss?.classList.contains("is-l2-revealed"),
+        glossFilter: gloss ? getComputedStyle(gloss).filter : "",
+        relRevealed: rel?.classList.contains("is-l2-revealed"),
+        layersOpened: document.querySelectorAll("#layer-root .word-layer").length
+      };
+    });
+    t.expect(revealedState).toEqual({
+      glossRevealed: true,
+      glossFilter: "none",
+      relRevealed: true,
+      layersOpened: 0
+    });
 
     // 2. Submit a sentence in the Pushed Output practice box and verify structured Swain feedback + persistence.
     await page.fill(".practice-input", "Finding that bookshop happened a serendipity.");
@@ -812,6 +840,26 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="practice-again"]');
     const prefilled = await page.evaluate(() => document.querySelector(".practice-input")?.value || "");
     t.expect(prefilled).toBe("Finding that bookshop happened a serendipity.");
+
+    // 3. Sentence page also carries the L2-first toggle and veils its Chinese translation & segmented flow glosses.
+    await page.open("/#/sentence/science-serendipity");
+    await page.waitForSelector(".sentence-page .translation-text");
+    const sentMasked = await page.evaluate(() => {
+      const blurred = (sel) => {
+        const el = document.querySelector(sel);
+        return el ? getComputedStyle(el).filter.includes("blur") : false;
+      };
+      return {
+        hasPill: Boolean(document.querySelector('.sentence-hero [data-action="toggle-l2-first"].is-active')),
+        translationBlurred: blurred(".translation-text[data-l2-mask]"),
+        keyContextBlurred: blurred(".key-context[data-l2-mask]")
+      };
+    });
+    t.expect(sentMasked).toEqual({
+      hasPill: true,
+      translationBlurred: true,
+      keyContextBlurred: true
+    });
 
     // Settings -> Reading tab reflects persisted l2First checkbox state.
     await page.click('[data-action="settings"]');

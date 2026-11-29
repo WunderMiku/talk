@@ -84,7 +84,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "307"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "308"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -1613,15 +1613,24 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       event.stopPropagation();
       return;
     }
+    if (app?.classList.contains("is-l2-first")) {
+      const veiled = event.target.closest?.("[data-l2-mask]:not(.is-l2-revealed)");
+      if (veiled) {
+        event.preventDefault();
+        event.stopPropagation();
+        veiled.classList.add("is-l2-revealed");
+        return;
+      }
+    }
     const target = event.target.closest("[data-action]");
     if (target) {
       await actions.dispatch(target.dataset.action, { event, target });
       return;
     }
     if (app?.classList.contains("is-l2-first")) {
-      const mask = event.target.closest?.("[data-l2-mask]");
-      if (mask) {
-        mask.classList.toggle("is-l2-revealed");
+      const revealed = event.target.closest?.("[data-l2-mask].is-l2-revealed");
+      if (revealed) {
+        revealed.classList.remove("is-l2-revealed");
       }
     }
   }

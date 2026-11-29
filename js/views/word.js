@@ -265,15 +265,15 @@ export function createWordView({
             </div>
             ${word.translation && word.short ? `<p class="word-short reveal" style="--d:1.2">${esc(word.short)}</p>` : ""}
           </div>
-          ${heroNote ? `<div class="hero-note reveal" style="--d:1.5">
+          ${heroNote ? `<div class="hero-note reveal" style="--d:1.5" data-l2-mask>
             ${icon("sparkle")}
             <span>${heroNote}</span>
           </div>` : ""}
           ${word.context ? `<div class="context-note reveal" style="--d:1.7">
             <span class="mono">在本句中</span>
-            <p>${esc(word.context.meaningZh || word.context.meaning || "")}</p>
+            <p data-l2-mask>${esc(word.context.meaningZh || word.context.meaning || "")}</p>
             ${word.context.meaningZh && word.context.meaning ? `<span class="context-note-en">${esc(word.context.meaning)}</span>` : ""}
-            ${word.context.why ? `<span class="context-note-why">${esc(word.context.why)}</span>` : ""}
+            ${word.context.why ? `<span class="context-note-why" data-l2-mask>${esc(word.context.why)}</span>` : ""}
           </div>` : ""}
         </section>
 
@@ -296,7 +296,7 @@ export function createWordView({
                   ${icon("arrowUpRight", "family-arrow")}
                 </span>
                 <strong class="family-word">${esc(item.word)}</strong>
-                <span class="family-gloss">${esc(glossOf(item))}</span>
+                <span class="family-gloss" data-l2-mask>${esc(glossOf(item))}</span>
               </button>`).join("")}
           </div>
         </section>` : ""}
@@ -311,7 +311,7 @@ export function createWordView({
                 ${word.synonyms.map((item) => `
                   <button class="rel-chip" type="button" data-action="word-layer" data-word="${attr(item.word)}" data-cache-word="${attr(item.word)}" data-gloss="${attr(glossOf(item))}" data-pos="${attr(item.pos)}" data-relation="近义词">
                     <span class="rel-word">${esc(item.word)}</span>
-                    <span class="rel-gloss">${esc(glossOf(item))}</span>
+                    <span class="rel-gloss" data-l2-mask>${esc(glossOf(item))}</span>
                   </button>`).join("")}
               </div>
             </div>
@@ -321,7 +321,7 @@ export function createWordView({
                 ${word.antonyms.map((item) => `
                   <button class="rel-chip" type="button" data-action="word-layer" data-word="${attr(item.word)}" data-cache-word="${attr(item.word)}" data-gloss="${attr(glossOf(item))}" data-pos="${attr(item.pos)}" data-relation="反义词">
                     <span class="rel-word">${esc(item.word)}</span>
-                    <span class="rel-gloss">${esc(glossOf(item))}</span>
+                    <span class="rel-gloss" data-l2-mask>${esc(glossOf(item))}</span>
                   </button>`).join("")}
               </div>
             </div>
@@ -343,14 +343,14 @@ export function createWordView({
           ${blockHead(nextNo(), "记法", "一个记忆钩子")}
           <div class="memory-card">
             <span class="memory-label">顺着这根线</span>
-            <p class="memory-text">${rich(word.memory)}</p>
+            <p class="memory-text" data-l2-mask>${rich(word.memory)}</p>
           </div>
         </section>` : ""}
 
         ${word.origin ? `
         <section class="block word-origin-block reveal" style="--d:3">
           ${blockHead(nextNo(), "词源与演变", "从词根看")}
-          <div class="origin-card">
+          <div class="origin-card" data-l2-mask>
             <span class="origin-root">${esc(word.origin.root)}</span>
             <p class="origin-story">${rich(word.origin.story)}</p>
             ${word.origin.original ? `<p class="origin-original"><b>最初的意思</b> ${esc(word.origin.original)}</p>` : ""}
@@ -358,7 +358,7 @@ export function createWordView({
           ${word.origin.stages.length ? `
           <div class="origin-timeline">
             ${word.origin.stages.map((stage) => `
-              <div class="origin-stage">
+              <div class="origin-stage" data-l2-mask>
                 <span class="origin-when">${esc(stage.when)}</span>
                 <div>
                   <strong class="origin-label">${esc(stage.label)}</strong>
