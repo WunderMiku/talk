@@ -136,4 +136,15 @@ suite("shell · build versions, SW precache & static integrity (unit)", { timeou
     const missingSuites = suiteFiles.filter((name) => !testing.includes(name));
     t.expect(missingSuites).toEqual([]);
   });
+
+  s.test("Android APK config keeps native WebView IME (captureInput=false) and IME keyboard insets", async (_state, t) => {
+    const capCfg = JSON.parse(fs.readFileSync(path.join(ROOT, "capacitor.config.json"), "utf8"));
+    // captureInput:true replaces Chromium's real InputConnection with Capacitor's stub BaseInputConnection,
+    // which hard-appends Chinese ACTION_MULTIPLE text to the end of activeElement.value and breaks mid-text insertion.
+    t.expect(Boolean(capCfg?.android?.captureInput)).toBe(false);
+
+    const nativeSetup = fs.readFileSync(path.join(ROOT, "scripts/setup-android-native.mjs"), "utf8");
+    t.expect(nativeSetup.includes("WindowInsetsCompat.Type.ime()")).toBe(true);
+    t.expect(nativeSetup.includes("adjustResize")).toBe(true);
+  });
 });

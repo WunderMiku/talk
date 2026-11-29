@@ -175,12 +175,12 @@ html.is-native-app .sheet-footer {
   padding-bottom: calc(14px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
 }
 
-/* Fixed elements must clear the gesture bar too. */
+/* Fixed elements must clear the gesture bar and soft keyboard too. */
 html.is-native-app .reverse-composer {
-  bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+  bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)) + var(--kb-inset, 0px));
 }
 html.is-native-app .toast {
-  bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+  bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)) + var(--kb-inset, 0px));
 }
 
 /* ============================================================
@@ -384,7 +384,7 @@ html.is-native-app .toast {
   align-items: center;
   border-radius: 16px;
   padding: 6px 6px 6px 14px;
-  bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+  bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)) + var(--kb-inset, 0px));
 }
 
 .reverse-composer input {

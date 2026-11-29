@@ -11076,7 +11076,7 @@ html.motion-ready .reveal.reveal-soft.is-in {
 
 .screen[data-page="reverse"] .reverse-composer {
   position: fixed;
-  bottom: 14px;
+  bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)) + var(--kb-inset, 0px));
   z-index: 9;
   width: min(700px, calc(100% - 28px));
   padding: 7px;

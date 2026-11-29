@@ -34,7 +34,16 @@ if (!manifest.includes("usesCleartextTraffic")) {
   console.log("Patched AndroidManifest.xml (usesCleartextTraffic=true)");
 }
 
-// 2. MainActivity.java — transparent bottom gesture bar + safe-area insets + PrintManager bridge
+if (!manifest.includes("windowSoftInputMode")) {
+  manifest = manifest.replace(
+    /(<activity\b[^>]*MainActivity[^>]*)(>)/,
+    '$1\n            android:windowSoftInputMode="adjustResize"$2'
+  );
+  await writeFile(manifestPath, manifest, "utf8");
+  console.log("Patched AndroidManifest.xml (windowSoftInputMode=adjustResize)");
+}
+
+// 2. MainActivity.java — transparent bottom gesture bar + IME-aware safe-area insets + PrintManager bridge
 const mainActPath = path.join(ANDROID, "app/src/main/java/app/wundermiku/talk/MainActivity.java");
 if (existsSync(mainActPath)) {
   const javaCode = `package app.wundermiku.talk;
@@ -60,7 +69,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
-    private int lastBottomDp = 0;
+    private int lastBottomDp = -1;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -79,11 +88,22 @@ public class MainActivity extends BridgeActivity {
                 Insets bars = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                 );
-                // Keep top safely below status bar / punch-hole, let canvas bleed behind bottom gesture bar.
-                view.setPadding(bars.left, bars.top, bars.right, 0);
+                Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+                boolean imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime()) && ime.bottom > 0;
+                // Keep top safely below status bar / punch-hole.
+                // When keyboard is closed, keep bottom padding 0 so canvas bleeds behind the gesture bar.
+                // When keyboard is open, pad by ime.bottom so WebView shrinks above the IME and fixed composers ride on top.
+                int bottomPad = imeVisible ? ime.bottom : 0;
+                if (view.getPaddingLeft() != bars.left || view.getPaddingTop() != bars.top
+                        || view.getPaddingRight() != bars.right || view.getPaddingBottom() != bottomPad) {
+                    view.setPadding(bars.left, bars.top, bars.right, bottomPad);
+                }
                 float density = getResources().getDisplayMetrics().density;
-                lastBottomDp = Math.round(bars.bottom / Math.max(density, 1f));
-                pushSafeBottom();
+                int nextBottomDp = imeVisible ? 0 : Math.round(bars.bottom / Math.max(density, 1f));
+                if (nextBottomDp != lastBottomDp) {
+                    lastBottomDp = nextBottomDp;
+                    pushSafeBottom();
+                }
                 return WindowInsetsCompat.CONSUMED;
             });
             ViewCompat.requestApplyInsets(content);
@@ -123,7 +143,7 @@ public class MainActivity extends BridgeActivity {
 
     private void pushSafeBottom() {
         WebView webView = bridge != null ? bridge.getWebView() : null;
-        if (webView == null) return;
+        if (webView == null || lastBottomDp < 0) return;
         final String js = "document.documentElement.style.setProperty('--native-safe-bottom','" + lastBottomDp + "px');";
         webView.post(() -> webView.evaluateJavascript(js, null));
     }

@@ -83,7 +83,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "305"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "306"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -1966,6 +1966,38 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     });
   }
 
+  function setupViewportKeyboardSync() {
+    const vv = window.visualViewport;
+    let lastKb = -1;
+    let lastHeight = window.innerHeight;
+    const sync = () => {
+      const kb = vv
+        ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))
+        : 0;
+      const effectiveKb = kb > 40 ? kb : 0;
+      if (effectiveKb !== lastKb) {
+        lastKb = effectiveKb;
+        document.documentElement.style.setProperty("--kb-inset", `${effectiveKb}px`);
+      }
+      const nextHeight = vv ? Math.round(vv.height) : window.innerHeight;
+      const shrank = nextHeight < lastHeight - 60;
+      lastHeight = nextHeight;
+      if (shrank) {
+        const active = document.activeElement;
+        if (active instanceof Element && active.matches("input, textarea") && active.id !== "reverse-input") {
+          window.requestAnimationFrame(() => {
+            try { active.scrollIntoView({ block: "nearest" }); } catch (_) { /* ignore */ }
+          });
+        }
+      }
+    };
+    if (vv) {
+      vv.addEventListener("resize", sync, { passive: true });
+      vv.addEventListener("scroll", sync, { passive: true });
+    }
+    window.addEventListener("resize", sync, { passive: true });
+  }
+
   const KV_LEGACY_KEYS = [
     "talk.reverse.threads.v1",
     "talk.reverse.threads.v1.en",
@@ -1979,6 +2011,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     await unlockStoredKeys();
     if (hadPlainKeys()) persistSettings(state.settings);
     setupInstallPrompt();
+    setupViewportKeyboardSync();
     await initKvStore(KV_LEGACY_KEYS);
     await window.TALK_WORDBOOKS?.initStore?.(state.saved);
     syncSavedFromWordbooks();
