@@ -49,7 +49,7 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 
 加一个场景 = 加一个 fixture，或在套件里用 `{ content: "..." }` 直接给字符串。
 
-## 套件（共 15 组 67 例）
+## 套件（共 15 组 68 例）
 
 | 套件 | 类型 | 覆盖 |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 | `share.spec.mjs` | E2E | 1080px 宽分享图合成 |
 | `offline.spec.mjs` | E2E | 无 key 时的离线未收录页与改判行（不发请求） |
 | `theme.spec.mjs` | E2E | Retro Stub 主题 token 生效与直角卡片 |
-| `ui-stability.spec.mjs` | E2E | 设置四页签与死设置清除、设置按钮幂等性、500 词条缓存性能、词头下伸间距、输入框中段插入零属性抖动、嵌套抽屉、Android 返回键、三模式切换与 IDB 迁移 |
+| `ui-stability.spec.mjs` | E2E | 设置四页签与死设置清除、设置按钮幂等性、500 词条缓存性能、词头下伸间距、输入框中段插入零属性抖动、先英后中直连与试写一句诊脉持久化、嵌套抽屉、Android 返回键、三模式切换与 IDB 迁移 |
 
 ## 加用例
 

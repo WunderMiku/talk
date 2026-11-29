@@ -64,6 +64,7 @@ import {
 } from "./features/tts.js";
 import { createShareController } from "./features/share.js";
 import { createThemeSalon } from "./features/theme-salon.js";
+import { createPracticeFeature } from "./features/practice.js";
 import { createTranslatorView } from "./views/translator.js";
 import { createStatusViews } from "./views/status.js";
 import { createWordView } from "./views/word.js";
@@ -83,7 +84,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "306"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "307"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -388,6 +389,17 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   });
   const { loadingBody, loadingPage, missPage, errorPage } = statusViews;
 
+  const practiceFeature = createPracticeFeature({
+    state,
+    llm: LLM,
+    kvGet,
+    kvSet,
+    hasModelConfig,
+    englishDirective,
+    toast
+  });
+  const { practiceBlockHtml, submitPracticeForm } = practiceFeature;
+
   const wordView = createWordView({
     state,
     screen,
@@ -411,6 +423,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     refreshCacheBorders,
     persistSettings,
     refreshThemedPage,
+    practiceBlockHtml,
     closeTopWordLayer: () => layers.popWordLayer(),
     goBack,
     toast
@@ -430,6 +443,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     removeWordRecord,
     hydrateChunkLayer: (...args) => layers.hydrateChunkLayer(...args),
     runSearch,
+    practiceBlockHtml,
     closeTopWordLayer: () => layers.popWordLayer(),
     toast
   });
@@ -604,11 +618,24 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   });
   const { renderMoods, homePage } = homeView;
 
+  function applyL2FirstMode() {
+    const on = Boolean(state.settings?.l2First);
+    app?.classList.toggle("is-l2-first", on);
+    $$('[data-action="toggle-l2-first"]').forEach((btn) => {
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+    if (!on) {
+      $$("[data-l2-mask].is-l2-revealed").forEach((el) => el.classList.remove("is-l2-revealed"));
+    }
+  }
+
   actions.register({
     ...tts.actions,
     ...sheets.actions,
     ...share.actions,
     ...themeSalon.actions,
+    ...practiceFeature.actions,
     ...translator.actions,
     ...statusViews.actions,
     ...wordView.actions,
@@ -618,6 +645,16 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     ...layers.actions,
     ...settingsSheet.actions,
     ...historySheet.actions,
+    "toggle-l2-first"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      const next = !Boolean(state.settings?.l2First);
+      state.settings = { ...(state.settings || {}), l2First: next };
+      if (state.draft) state.draft.l2First = next;
+      persistSettings(state.settings);
+      applyL2FirstMode();
+      toast(next ? "已开启先英后中 · 轻点中文可掀开" : "已恢复常规双语显示");
+    },
     home({ event }) {
       event.preventDefault();
       tapFeedback();
@@ -786,7 +823,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }
     const origin = blocks.find((block) => block.classList.contains("word-origin-block"));
     const related = blocks.find((block) => block.classList.contains("word-related-block"));
-    const columns = blocks.filter((block) => block !== origin && block !== related);
+    const practice = blocks.find((block) => block.classList.contains("practice-block"));
+    const columns = blocks.filter((block) => block !== origin && block !== related && block !== practice);
     let wrapper = null;
     if (columns.length) {
       wrapper = document.createElement("div");
@@ -794,9 +832,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       anchor.after(wrapper);
       columns.forEach((block) => wrapper.append(block));
     }
-    const tailAnchor = wrapper || anchor;
-    if (origin) tailAnchor.after(origin);
-    if (related) (origin || tailAnchor).after(related);
+    let tailAnchor = wrapper || anchor;
+    if (origin) { tailAnchor.after(origin); tailAnchor = origin; }
+    if (related) { tailAnchor.after(related); tailAnchor = related; }
+    if (practice) tailAnchor.after(practice);
   }
 
   /* ============================================================
@@ -1575,8 +1614,16 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       return;
     }
     const target = event.target.closest("[data-action]");
-    if (!target) return;
-    await actions.dispatch(target.dataset.action, { event, target });
+    if (target) {
+      await actions.dispatch(target.dataset.action, { event, target });
+      return;
+    }
+    if (app?.classList.contains("is-l2-first")) {
+      const mask = event.target.closest?.("[data-l2-mask]");
+      if (mask) {
+        mask.classList.toggle("is-l2-revealed");
+      }
+    }
   }
 
   function handleInput(event) {
@@ -1641,6 +1688,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     if (target.matches("[data-setting]") && state.draft) {
       const key = target.dataset.setting;
       state.draft[key] = target.type === "checkbox" ? target.checked : target.value;
+      if (key === "l2First") {
+        state.settings = { ...(state.settings || {}), l2First: Boolean(state.draft.l2First) };
+        applyL2FirstMode();
+      }
       if (key === "reverseMaxTokens") {
         let value = Number(target.value) || 1500;
         for (const stop of [1000, 2000]) {
@@ -1685,6 +1736,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   function handleSubmit(event) {
+    if (event.target.classList?.contains("practice-form")) {
+      event.preventDefault();
+      void submitPracticeForm(event.target);
+      return;
+    }
     if (event.target.classList?.contains("reverse-composer")) {
       event.preventDefault();
       submitReverseComposer();
@@ -1931,7 +1987,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       }
     }
 
-    if (event.key === "Enter" && !event.shiftKey && event.target?.id === "search-input") {
+    if (event.key === "Enter" && !event.shiftKey && (event.target?.id === "search-input" || event.target?.classList?.contains("practice-input"))) {
       if (event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       event.target.form?.requestSubmit();
@@ -2017,6 +2073,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     syncSavedFromWordbooks();
     await initThemeStore();
     applyCacheDisplay();
+    applyL2FirstMode();
     applyContentCopy();
     $$("[data-app-version]").forEach((element) => { element.textContent = `v${APP_VERSION}`; });
     await initWordStore();

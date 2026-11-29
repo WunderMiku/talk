@@ -195,11 +195,23 @@
     "安静的实验室：细线、刻度与观察记录": "Quiet lab: hairlines, scales, observation notes",
     "工业终端：纸白底、切角与唯一一种信号黄": "Industrial terminal: paper, cut corners, one signal yellow",
     "实验记录终端：纸白、细线窗口与唯一一种酸性绿": "Lab terminal: paper, hairline windows, one acid green",
-    "票根拼贴：米纸、墨线、检票章与一条虚线路线": "Ticket collage: cream, ink rules, stamps, one dashed route"
+    "票根拼贴：米纸、墨线、检票章与一条虚线路线": "Ticket collage: cream, ink rules, stamps, one dashed route",
+    "先英后中": "L2 first",
+    "先英后中 · 概念直连": "L2 first · Direct concept",
+    "词条与意群优先呈现英文释义，中文译文默认轻模糊，轻点即可掀开": "Lead with English definitions; softly veil L1 glosses until tapped",
+    "试写一句": "Try a line",
+    "输出诊脉": "Output coach",
+    "诊脉": "Review",
+    "继续打磨": "Refine",
+    "你的句子": "Your line",
+    "用对了": "Landed",
+    "语境缝隙": "Gap",
+    "母语顺手说": "Native recast",
+    "母语编辑视角 · 校验搭配、语域与中式直译": "Native editor review · collocation, register & phrasing"
   };
 
   const EN_TO_ZH = Object.fromEntries(Object.entries(DICT).map(([zh, en]) => [en, zh]));
-  const SKIP = "input, textarea, select, option, [contenteditable], .reverse-markdown, .sentence-stage, .translation-text, .example-zh, .word-gloss, .word-short, .meaning-card, .example-card, .hero-note, .insight, .summary-card, .word-title, .chunk-title, .model-raw";
+  const SKIP = "input, textarea, select, option, [contenteditable], .reverse-markdown, .sentence-stage, .translation-text, .example-zh, .word-gloss, .word-short, .meaning-card, .example-card, .hero-note, .insight, .summary-card, .word-title, .chunk-title, .model-raw, .practice-natural-en, .practice-alt-en, .practice-your-line";
 
   let lang = DEFAULT_LANG;
   let observer = null;

@@ -11221,3 +11221,312 @@ html[lang="en"] .translator-title em {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
+
+/* ============================================================
+   L2-first conceptual lookup (Kroll & Stewart: L2 <-> Concept)
+   ============================================================ */
+
+.l2-toggle-pill {
+  margin-left: auto;
+  padding: 3px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 550;
+  line-height: var(--lh-ui-single, 1.38);
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.l2-toggle-pill.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.word-lead-stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.sense-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app.is-l2-first .word-lead-stack .word-short {
+  order: -1;
+  margin-top: 14px;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.55;
+}
+
+.app.is-l2-first .word-lead-stack .word-gloss-row {
+  order: 1;
+  margin-top: 8px;
+}
+
+.app.is-l2-first .sense-body .sense-en,
+.app.is-l2-first .sense-card .sense-en {
+  order: -1;
+  margin-top: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.app.is-l2-first .sense-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.app.is-l2-first .sense-body .sense-zh[data-l2-mask],
+.app.is-l2-first .sense-card .sense-zh[data-l2-mask] {
+  margin-top: 5px;
+  font-size: 12.5px;
+}
+
+.app.is-l2-first [data-l2-mask] {
+  filter: blur(5.5px);
+  opacity: 0.44;
+  cursor: pointer;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+.app.is-l2-first [data-l2-mask].is-l2-revealed {
+  filter: none;
+  opacity: 1;
+}
+
+/* ============================================================
+   Pushed-output sentence practice & micro-diagnosis (Swain)
+   ============================================================ */
+
+.practice-card {
+  padding: 14px 15px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+
+.practice-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.practice-input {
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--paper) 65%, var(--card));
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.16s ease;
+}
+
+.practice-input:focus {
+  border-color: var(--ink);
+}
+
+.practice-input::placeholder {
+  color: var(--muted-2);
+}
+
+.practice-form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.practice-hint {
+  font-size: 11px;
+  color: var(--muted-2);
+  line-height: 1.4;
+}
+
+.practice-submit {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+}
+
+.practice-feedback:empty {
+  display: none;
+}
+
+.practice-feedback {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.practice-loading,
+.practice-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.practice-error {
+  color: var(--coral);
+}
+
+.practice-result {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.practice-result-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.practice-verdict-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: var(--lh-ui-single, 1.38);
+}
+
+.practice-verdict-pill.is-natural {
+  background: var(--accent-wash);
+  border: 1px solid var(--lime-deep);
+  color: var(--ink);
+}
+
+.practice-verdict-pill.is-almost {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+}
+
+.practice-verdict-pill.is-off {
+  background: color-mix(in srgb, var(--coral) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--coral) 45%, transparent);
+  color: var(--coral);
+}
+
+.practice-demo-tag {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted-2);
+}
+
+.practice-refine-btn {
+  margin-left: auto;
+  font-size: 11.5px;
+}
+
+.practice-your-line,
+.practice-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.practice-your-line {
+  color: var(--muted);
+}
+
+.practice-row-tag {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.practice-row-tag.is-ok {
+  border-color: var(--lime-deep);
+  background: var(--accent-wash);
+  color: var(--ink);
+}
+
+.practice-row-tag.is-gap {
+  border-color: color-mix(in srgb, var(--coral) 38%, transparent);
+  color: var(--coral);
+}
+
+.practice-row-tag.is-native {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.practice-natural-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 70%, var(--card));
+}
+
+.practice-natural-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.practice-natural-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.practice-natural-en {
+  margin: 7px 0 0;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.practice-alt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.practice-alt-en {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink);
+}
+
+@media (min-width: 960px) {
+  [data-page="word"] .result-page > .practice-block {
+    grid-column: 1 / -1;
+  }
+}
+

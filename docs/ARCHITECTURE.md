@@ -31,6 +31,7 @@ js/
 ├── features/
 │   ├── tts.js             系统原生 + Qwen 语音合成与音频缓存（talk.audio.v1）
 │   ├── theme-salon.js     首页主题沙龙策展与版本库（talk.themeDecks.v1）
+│   ├── practice.js        词条/意群「试写一句」微输出诊脉与持久化（talk.practice.v1）
 │   └── share.js           分享图段落选择与 1080px PNG 合成
 └── views/
     ├── home.js            首页、每日词条与词单
@@ -129,14 +130,14 @@ memory                                   记法
 | 位置 | 库 / 键 | 内容 | 策略 |
 | --- | --- | --- | --- |
 | IndexedDB | `talk.words.v1`（`entries` + `sentences`） | 完整词条与意群 JSON（意群键前缀 `chunk:`）及句子分析（`sha1(text\|level\|detail\|lang)`） | 永久保留；写入预存 `bytes`，`wordCacheSummary()` `O(1)` 汇总 |
-| IndexedDB | `talk.kv.v1` | 语境寻词多轮线程（`talk.reverse.threads.v1` / `talk.reverse.v2`）与翻译结果（`talk.translations.v3`，含 `.en` 键） | 永久保留；启动时自动从旧 `localStorage` 无损迁移 |
+| IndexedDB | `talk.kv.v1` | 语境寻词多轮线程（`talk.reverse.threads.v1` / `talk.reverse.v2`）、翻译结果（`talk.translations.v3`，含 `.en` 键）与词条/意群造句诊脉记录（`talk.practice.v1`） | 永久保留；启动时自动从旧 `localStorage` 无损迁移 |
 | IndexedDB | `talk.wordbooks.v1` | 多词汇书库（默认「密集书库」与自定义分册） | 永久保留；支持 AI 零丢失分册审计 |
 | IndexedDB | `talk.docs.v1` | 长文精读本（解析结果与分段精读缓存） | 保留最近 20 篇，支持手动删除 |
 | IndexedDB | `talk.audio.v1` | Qwen 语音音频 Blob | 复用单连接 + 内存统计缓存，可一键清空 |
 | IndexedDB | `talk.themeDecks.v1` | 主题沙龙版本库 | 全量保留；首页展示队列（`talk.themeDisplay.v1`）最多 8 版 |
 | IndexedDB | `talk.vault.v1` | 解封 API key 的 AES-256-GCM `CryptoKey` | 不可导出（`extractable: false`） |
 | session / localStorage | `talk.model.v1` | 模型渠道配置与密文 API key | 默认仅会话保存，勾选「记住密钥」才写 `localStorage` |
-| localStorage | `talk.prefs.v1` | 生成深度、学习阶段、寻词长度、发音引擎、缓存提示等偏好 | 自动保存 |
+| localStorage | `talk.prefs.v1` | 生成深度、学习阶段、先英后中直连、寻词长度、发音引擎、缓存提示等偏好 | 自动保存 |
 | localStorage | `talk.theme.v1` / `talk.lang.v1` | 当前主题 id / 界面语言（`zh` / `en`） | 启动前同步读取 |
 | localStorage | `talk.history.v1` / `talk.saved.v1` | 最近查词历史 / 收藏快照 | 与书库保持同步 |
 | localStorage | `talk.share.v1` / `talk.exampleStyles.v1` / `talk.diagnostics.v1` | 分享图勾选 / 各主题例句风格 / 脱敏诊断日志 | 轻量配置 |
@@ -263,7 +264,7 @@ python3 -m http.server 8080     # 或任意静态服务器
 
 ## 自动化测试
 
-`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **15 组 67 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini）、核心工具与数据归一化、SW 外壳与文档/Android IME 配置校验、查词、意群、语境寻词多轮追问与重试、句子三视角切分、长文精读、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与输入框中段插入回归。细节见 [TESTING.md](TESTING.md)。
+`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **15 组 68 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini）、核心工具与数据归一化、SW 外壳与文档/Android IME 配置校验、查词、意群、语境寻词多轮追问与重试、句子三视角切分、长文精读、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何、输入框中段插入与先英后中/试写一句输出诊脉回归。细节见 [TESTING.md](TESTING.md)。
 
 ## 手工验收清单
 

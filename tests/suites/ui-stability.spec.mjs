@@ -733,4 +733,93 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(revAfter).toEqual({ value: "请用它口语造句", caret: 5 });
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("L2-first mode promotes English definitions with tap-to-reveal Chinese, and Pushed Output practice diagnoses & persists attempts", async (state, t) => {
+    state.env.server.mock.on(
+      { task: "practice" },
+      {
+        content: {
+          verdict: "almost",
+          verdictLabel: "意思通 · 搭配略生",
+          worked: "准确抓住了 serendipity 的“意外之喜”语境。",
+          gap: "英文里通常不说 happen a serendipity，更自然是 pure serendipity 或 by serendipity。",
+          natural: "Finding that little bookshop in the rain was pure serendipity.",
+          alt: { label: "更口语", en: "Honestly, stumbling onto that bookshop was total serendipity." }
+        }
+      }
+    );
+
+    const page = await state.env.newPage();
+    await page.open("/#/word/serendipity");
+    await page.waitForSelector(".word-title");
+    await page.waitForSelector(".practice-form");
+
+    // 1. Toggle L2-first mode via on-page pill: English definition leads above blurred Chinese gloss.
+    await page.click('[data-action="toggle-l2-first"]');
+    const l2On = await page.evaluate(() => {
+      const appEl = document.querySelector("#app");
+      const shortRect = document.querySelector(".word-short")?.getBoundingClientRect();
+      const glossRowRect = document.querySelector(".word-gloss-row")?.getBoundingClientRect();
+      const glossEl = document.querySelector(".word-gloss[data-l2-mask]");
+      return {
+        hasClass: Boolean(appEl?.classList.contains("is-l2-first")),
+        shortAboveGloss: Boolean(shortRect && glossRowRect && shortRect.top < glossRowRect.top),
+        filter: glossEl ? getComputedStyle(glossEl).filter : ""
+      };
+    });
+    t.expect(l2On.hasClass).toBe(true);
+    t.expect(l2On.shortAboveGloss).toBe(true);
+    t.expect(l2On.filter).toContain("blur");
+
+    // Tapping a veiled Chinese gloss reveals it individually.
+    await page.click(".word-gloss[data-l2-mask]");
+    const revealedFilter = await page.evaluate(() => {
+      const el = document.querySelector(".word-gloss[data-l2-mask]");
+      return { revealed: el?.classList.contains("is-l2-revealed"), filter: el ? getComputedStyle(el).filter : "" };
+    });
+    t.expect(revealedFilter.revealed).toBe(true);
+    t.expect(revealedFilter.filter).toBe("none");
+
+    // 2. Submit a sentence in the Pushed Output practice box and verify structured Swain feedback + persistence.
+    await page.fill(".practice-input", "Finding that bookshop happened a serendipity.");
+    await page.click(".practice-submit");
+    await page.waitForSelector(".practice-result");
+
+    const fb = await page.evaluate(() => ({
+      verdict: document.querySelector(".practice-verdict-pill")?.textContent?.trim() || "",
+      natural: document.querySelector(".practice-natural-en")?.textContent?.trim() || "",
+      alt: document.querySelector(".practice-alt-en")?.textContent?.trim() || "",
+      sub: document.querySelector(".practice-block .block-note")?.textContent?.trim() || ""
+    }));
+    t.expect(fb.verdict).toBe("意思通 · 搭配略生");
+    t.expect(fb.natural).toContain("pure serendipity");
+    t.expect(fb.alt).toContain("total serendipity");
+    t.expect(fb.sub).toContain("1 次");
+
+    // Reloading preserves both L2-first setting and the saved output diagnosis from IndexedDB.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".practice-result");
+    const afterReload = await page.evaluate(() => ({
+      l2Persisted: document.querySelector("#app")?.classList.contains("is-l2-first"),
+      natural: document.querySelector(".practice-natural-en")?.textContent?.trim() || "",
+      sub: document.querySelector(".practice-block .block-note")?.textContent?.trim() || ""
+    }));
+    t.expect(afterReload.l2Persisted).toBe(true);
+    t.expect(afterReload.natural).toContain("pure serendipity");
+    t.expect(afterReload.sub).toContain("1 次");
+
+    // Clicking "继续打磨" pre-fills the prior attempt for iterative refinement.
+    await page.click('[data-action="practice-again"]');
+    const prefilled = await page.evaluate(() => document.querySelector(".practice-input")?.value || "");
+    t.expect(prefilled).toBe("Finding that bookshop happened a serendipity.");
+
+    // Settings -> Reading tab reflects persisted l2First checkbox state.
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="reading"]');
+    await page.waitForSelector('[data-setting="l2First"]');
+    const checked = await page.evaluate(() => Boolean(document.querySelector('[data-setting="l2First"]')?.checked));
+    t.expect(checked).toBe(true);
+    t.expect(page.errors).toEqual([]);
+  });
 });

@@ -87,6 +87,7 @@ export function createWordView({
   refreshCacheBorders,
   persistSettings,
   refreshThemedPage,
+  practiceBlockHtml,
   closeTopWordLayer,
   goBack,
   toast
@@ -104,8 +105,8 @@ export function createWordView({
           ${group.senses.map((sense, senseIndex) => `
             <div class="sense">
               <span class="sense-num">${String(senseIndex + 1).padStart(2, "0")}</span>
-              <div>
-                <p class="sense-zh">${esc(sense.zh || sense.en)}</p>
+              <div class="sense-body">
+                <p class="sense-zh"${sense.zh && sense.en ? " data-l2-mask" : ""}>${esc(sense.zh || sense.en)}</p>
                 ${sense.zh && sense.en ? `<p class="sense-en">${esc(sense.en)}</p>` : ""}
                 ${sense.tag ? `<span class="micro-tag">${esc(tagLabel(sense.tag))}</span>` : ""}
               </div>
@@ -173,7 +174,7 @@ export function createWordView({
             <div class="example-card">
               <span class="example-quote">“</span>
               <p class="example-en">${highlightPlain(example.en, word.word)}</p>
-              ${example.zh ? `<p class="example-zh">${esc(example.zh)}</p>` : ""}
+              ${example.zh ? `<p class="example-zh" data-l2-mask>${esc(example.zh)}</p>` : ""}
               <div class="example-foot${example.source ? "" : " is-solo"}">
                 ${example.source ? `<span class="example-source">${esc(example.source)}</span>` : ""}
                 <div class="example-actions">
@@ -217,6 +218,7 @@ export function createWordView({
 
   function wordPage(word, layer = null) {
     const showGen = state.settings?.showGenMeta !== false;
+    const l2First = Boolean(state.settings?.l2First);
     const gen = word.gen || null;
     const genChip = showGen && gen && !word.cached ? genMetaChipHtml(gen) : "";
     const genFooter = showGen && gen && word.cached ? `<p class="page-gen-note">By ${esc(gen.model || "—")}</p>` : "";
@@ -245,6 +247,7 @@ export function createWordView({
             <span class="kicker-pill">${esc(registerLabel(word.register))}</span>
             <span class="cache-state-pill ${word.source === "demo" ? "is-builtin" : word.cached ? "is-cached" : "is-generated"}">${word.source === "demo" ? "内置词条" : word.cached ? "本机缓存" : "本次生成"}</span>${genChip ? `
             ${genChip}` : ""}
+            <button class="l2-toggle-pill${l2First ? " is-active" : ""}" type="button" data-action="toggle-l2-first" aria-pressed="${l2First}" title="先英后中：优先看英文概念，轻点显露中文">先英后中</button>
           </div>
           <h1 class="word-title" aria-label="${attr(word.word)}">${letterTitle(word.word)}</h1>
           <div class="word-subrow reveal" style="--d:1">
@@ -255,11 +258,13 @@ export function createWordView({
             <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(word.word)}" title="跳过语音缓存，重新生成">${icon("refresh")}</button>
             <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy="${attr(word.word)}" aria-label="复制单词" title="复制单词">${icon("copy")}</button>
           </div>
-          <div class="word-gloss-row reveal" style="--d:1.1">
-            <p class="word-gloss">${esc(word.translation || word.short)}</p>
-            <span class="word-gloss-tag">核心义</span>
+          <div class="word-lead-stack">
+            <div class="word-gloss-row reveal" style="--d:1.1">
+              <p class="word-gloss"${word.translation && word.short ? " data-l2-mask" : ""}>${esc(word.translation || word.short)}</p>
+              <span class="word-gloss-tag">核心义</span>
+            </div>
+            ${word.translation && word.short ? `<p class="word-short reveal" style="--d:1.2">${esc(word.short)}</p>` : ""}
           </div>
-          ${word.translation && word.short ? `<p class="word-short reveal" style="--d:1.2">${esc(word.short)}</p>` : ""}
           ${heroNote ? `<div class="hero-note reveal" style="--d:1.5">
             ${icon("sparkle")}
             <span>${heroNote}</span>
@@ -365,7 +370,7 @@ export function createWordView({
 
         ${word.related.length ? `
         <section class="block word-related-block reveal" style="--d:3.2">
-          ${blockHead(word.origin ? "08" : "07", "继续漫游", "下一组词")}
+          ${blockHead(nextNo(), "继续漫游", "下一组词")}
           <div class="related-row">
             ${word.related.map((item) => `
               <button class="related-pill" type="button" data-action="word-layer" data-word="${attr(item)}" data-cache-word="${attr(item)}" data-relation="相关词">
@@ -374,7 +379,7 @@ export function createWordView({
           </div>
         </section>` : ""}
 
-
+        ${practiceBlockHtml ? practiceBlockHtml({ kind: "word", term: word.word, gloss: word.translation || "", short: word.short || "", blockNo: nextNo() }) : ""}
 
         ${reclassifyRow("word")}
         <div class="page-actions reveal" style="--d:3.2">

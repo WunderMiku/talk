@@ -19,6 +19,7 @@ export function createChunkView({
   removeWordRecord,
   hydrateChunkLayer,
   runSearch,
+  practiceBlockHtml,
   closeTopWordLayer,
   toast
 }) {
@@ -39,6 +40,7 @@ export function createChunkView({
     const formLabel = copy.forms?.[chunk.form] || "固定搭配";
     const bookmark = `chunk:${chunkSlug(chunk.chunk)}`;
     const note = chunk.note ? rich(chunk.note) : "";
+    const l2First = Boolean(state.settings?.l2First);
     const cachePill = chunk.source === "demo"
       ? "内置意群"
       : chunk.cached
@@ -50,7 +52,7 @@ export function createChunkView({
           <span class="chunk-example-index">${String(index + 1).padStart(2, "0")}</span>
           <p class="chunk-example-en"><span class="chunk-example-link" role="button" tabindex="0" data-action="example-lookup" data-text="${attr(item.en)}">${esc(item.en)}</span></p>
         </div>
-        ${item.zh ? `<p class="chunk-example-zh">${esc(item.zh)}</p>` : ""}
+        ${item.zh ? `<p class="chunk-example-zh" data-l2-mask>${esc(item.zh)}</p>` : ""}
         <div class="example-actions">
           <button class="example-speak" type="button" data-action="speak" data-text="${attr(item.en)}" aria-label="朗读例句">${icon("volume")}</button>
           <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy="${attr(`${item.en}${item.zh ? `\n${item.zh}` : ""}`)}" aria-label="复制例句">${icon("copy")}</button>
@@ -75,6 +77,7 @@ export function createChunkView({
             <span class="kicker-pill">${esc(formLabel)}</span>
             <span class="kicker-pill">${esc(registerLabel(chunk.register))}</span>
             <span class="cache-state-pill ${chunk.cached ? "is-cached" : "is-generated"}">${esc(cachePill)}</span>
+            <button class="l2-toggle-pill${l2First ? " is-active" : ""}" type="button" data-action="toggle-l2-first" aria-pressed="${l2First}" title="先英后中：优先看英文概念，轻点显露中文">先英后中</button>
           </div>
           <h1 class="chunk-title reveal" style="--d:0.4">${esc(chunk.chunk)}</h1>
           <div class="word-subrow reveal" style="--d:1">
@@ -83,10 +86,12 @@ export function createChunkView({
             <button class="speak-btn" type="button" data-action="speak" data-text="${attr(chunk.chunk)}">${icon("volume")} 发音</button>
             <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy="${attr(chunk.chunk)}" aria-label="复制意群" title="复制意群">${icon("copy")}</button>
           </div>
-          <div class="word-gloss-row reveal" style="--d:1.1">
-            <p class="word-gloss">${esc(chunk.translation || chunk.chunk)}</p>
+          <div class="word-lead-stack">
+            <div class="word-gloss-row reveal" style="--d:1.1">
+              <p class="word-gloss"${chunk.translation && chunk.short ? " data-l2-mask" : ""}>${esc(chunk.translation || chunk.chunk)}</p>
+            </div>
+            ${chunk.short ? `<p class="word-short reveal" style="--d:1.2">${esc(chunk.short)}</p>` : ""}
           </div>
-          ${chunk.short ? `<p class="word-short reveal" style="--d:1.2">${esc(chunk.short)}</p>` : ""}
           ${note ? `<div class="hero-note reveal" style="--d:1.5">${note}</div>` : ""}
         </section>
 
@@ -96,7 +101,7 @@ export function createChunkView({
           <div class="sense-list">
             ${chunk.senses.map((sense) => `
               <article class="sense-card">
-                <p class="sense-zh">${esc(sense.zh)}</p>
+                <p class="sense-zh"${sense.zh && sense.en ? " data-l2-mask" : ""}>${esc(sense.zh)}</p>
                 ${sense.en ? `<p class="sense-en">${esc(sense.en)}</p>` : ""}
                 ${sense.when ? `<p class="sense-when">${esc(sense.when)}</p>` : ""}
               </article>`).join("")}
@@ -127,7 +132,7 @@ export function createChunkView({
               <div class="slot-row">
                 <code class="slot-code">${esc(slot.slot)}</code>
                 <span class="slot-role">${esc(slot.role)}</span>
-                ${slot.example ? `<p class="slot-example"><span>${esc(slot.example.en)}</span><em>${esc(slot.example.zh)}</em></p>` : ""}
+                ${slot.example ? `<p class="slot-example"><span>${esc(slot.example.en)}</span><em data-l2-mask>${esc(slot.example.zh)}</em></p>` : ""}
               </div>`).join("")}
           </div>
         </section>` : ""}
@@ -139,7 +144,7 @@ export function createChunkView({
             ${chunk.variants.map((variant) => `
               <div class="variant-row">
                 <p class="variant-form">${esc(variant.form)}</p>
-                ${variant.example ? `<p class="variant-example"><span>${esc(variant.example.en)}</span><em>${esc(variant.example.zh)}</em></p>` : ""}
+                ${variant.example ? `<p class="variant-example"><span>${esc(variant.example.en)}</span><em data-l2-mask>${esc(variant.example.zh)}</em></p>` : ""}
               </div>`).join("")}
           </div>
         </section>` : ""}
@@ -160,6 +165,8 @@ export function createChunkView({
             ${chunk.examples.map(exampleRow).join("")}
           </div>
         </section>` : ""}
+
+        ${practiceBlockHtml ? practiceBlockHtml({ kind: "chunk", term: chunk.chunk, gloss: chunk.translation || "", short: chunk.short || "", blockNo: nextNo() }) : ""}
 
         ${reclassifyRow("chunk")}
         <div class="page-actions reveal" style="--d:3">

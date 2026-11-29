@@ -18,7 +18,8 @@ export const PREFERENCE_FIELDS = [
   "sentenceLevel",
   "foldMode",
   "showGenMeta",
-  "reverseMaxTokens"
+  "reverseMaxTokens",
+  "l2First"
 ];
 export const EXAMPLE_STYLE_KEY = "talk.exampleStyles.v1";
 export const HISTORY_KEY = "talk.history.v1";
@@ -53,7 +54,8 @@ export const DEFAULT_SETTINGS = {
   qwenTtsModel: "qwen-audio-3.1-tts-plus",
   qwenTtsVoice: "longanhuan_v3.1",
   showGenMeta: true,
-  reverseMaxTokens: 1500
+  reverseMaxTokens: 1500,
+  l2First: false
 };
 
 export const DETAIL_LEVELS = {

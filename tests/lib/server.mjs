@@ -131,6 +131,7 @@ function classify(body, url) {
   let task = payload?.task;
   if (!task && payload && Array.isArray(payload.styles)) task = "translator";
   if (!task && payload && payload.word && Array.isArray(payload.themes)) task = "themes";
+  if (!task && payload && payload.term && payload.attempt) task = "practice";
   return {
     task: task || "unknown",
     payload,

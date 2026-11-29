@@ -446,6 +446,17 @@ export function createSettingsSheet({
             <span style="left:100%">3000</span>
           </div>
         </div>
+        <div class="settings-card-divider"></div>
+        <label class="pref-toggle inline-toggle">
+          <span class="pref-copy">
+            <strong>先英后中 · 概念直连</strong>
+            <span>词条与意群优先呈现英文释义，中文译文默认轻模糊，轻点即可掀开</span>
+          </span>
+          <span class="pref-switch">
+            <input type="checkbox" data-setting="l2First" ${draft.l2First ? "checked" : ""} />
+            <span class="pref-slider" aria-hidden="true"></span>
+          </span>
+        </label>
       </section>
 
       <section class="settings-card" id="tts-settings-card">
