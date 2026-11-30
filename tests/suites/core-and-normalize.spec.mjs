@@ -33,7 +33,12 @@ import {
   pickDailyWord
 } from "../../js/features/daily-word.js";
 import { swipeDragOffset, shouldCommitSwipe } from "../../js/features/wordbook-deck.js";
-import { parseRssFeedXml, buildRssRequestUrl } from "../../js/features/rss.js";
+import {
+  parseRssFeedXml,
+  buildRssRequestUrl,
+  isSummaryOnlyArticle,
+  extractArticleFromHtml
+} from "../../js/features/rss.js";
 
 suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s) => {
   s.test("detectParadigm, sanitizeQuery, posAbbr and slug helpers handle edge inputs", async (_state, t) => {
@@ -375,5 +380,52 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(buildRssRequestUrl("https://a.com/rss", "")).toBe("https://a.com/rss");
     t.expect(buildRssRequestUrl("https://a.com/rss", "https://proxy.dev/?u=")).toBe("https://proxy.dev/?u=https%3A%2F%2Fa.com%2Frss");
     t.expect(buildRssRequestUrl("https://a.com/rss", "https://proxy.dev/get?url={url}&raw=1")).toBe("https://proxy.dev/get?url=https%3A%2F%2Fa.com%2Frss&raw=1");
+  });
+
+  s.test("RSS full-article detector & HTML extractor extract BBC blocks, JSON-LD body, and strip site chrome", async (_state, t) => {
+    // 1. Summary detection triggers for short 1-paragraph RSS teasers and skips already-full articles.
+    t.expect(isSummaryOnlyArticle({
+      link: "https://www.bbc.com/news/articles/c123",
+      content: "World leaders have gathered in Geneva to discuss climate adaptation."
+    })).toBe(true);
+    t.expect(isSummaryOnlyArticle({
+      link: "https://www.bbc.com/news/articles/c123",
+      content: "Short summary.",
+      fullContent: "A".repeat(320)
+    })).toBe(false);
+
+    // 2. BBC News component HTML extraction keeps text-blocks & subheadline-blocks, drops nav/footer/links-block.
+    const bbcHtml = `<html><head><title>Geneva Summit - BBC</title>
+      <script type="application/ld+json">{"@type":"NewsArticle","author":{"@type":"Person","name":"Nadia Patel"}}</script>
+      </head><body>
+      <header><nav><a href="/">News</a></nav></header>
+      <main><article>
+        <h1>World leaders meet in Geneva</h1>
+        <div data-component="text-block"><p>Delegates from forty nations opened talks in Geneva on Monday morning with an urgent agenda on flood resilience.</p></div>
+        <div data-component="subheadline-block"><h2>Funding remains the sticking point</h2></div>
+        <div data-component="text-block"><p>Negotiators spent the afternoon debating whether coastal cities should receive direct grants rather than loans.</p></div>
+        <div data-component="links-block"><p>More on this story: Climate</p></div>
+      </article></main>
+      <footer><p>Copyright © BBC News</p></footer></body></html>`;
+
+    const extracted = extractArticleFromHtml(bbcHtml, "https://www.bbc.com/news/articles/c123");
+    t.expect(extracted.author).toBe("Nadia Patel");
+    t.expect(extracted.content).toContain("Delegates from forty nations opened talks");
+    t.expect(extracted.content).toContain("## Funding remains the sticking point");
+    t.expect(extracted.content).toContain("Negotiators spent the afternoon debating");
+    t.expect(extracted.content.includes("Copyright")).toBe(false);
+    t.expect(extracted.content.includes("More on this story")).toBe(false);
+
+    // 3. JSON-LD articleBody fallback works when HTML body is sparse.
+    const ldHtml = `<html><head><script type="application/ld+json">${JSON.stringify({
+      "@type": "NewsArticle",
+      headline: "Sparse Shell Article",
+      author: [{ name: "Samira Khan" }],
+      articleBody: "First sentence of a detailed report on urban transit reform across northern cities. Second sentence explains how dedicated bus corridors cut commute times in half. Third sentence notes that smaller towns are copying the blueprint. Fourth sentence details the funding timeline through next autumn."
+    })}</script></head><body><main><p>Loading...</p></main></body></html>`;
+    const ldRes = extractArticleFromHtml(ldHtml, "https://news.example.com/transit");
+    t.expect(ldRes.author).toBe("Samira Khan");
+    t.expect(ldRes.content).toContain("dedicated bus corridors cut commute times in half");
+    t.expect(ldRes.paragraphs >= 2).toBe(true);
   });
 });

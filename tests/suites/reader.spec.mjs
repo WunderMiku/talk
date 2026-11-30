@@ -17,6 +17,9 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
   });
 
   s.beforeEach((state) => state.env.server.mock.reset());
+  s.afterEach(async (state) => {
+    await state.env?.closeContexts?.();
+  });
   s.afterAll(async (state) => {
     if (state.env) await state.env.close();
   });

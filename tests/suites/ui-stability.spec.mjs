@@ -1264,19 +1264,50 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
           <item>
             <title>The Architecture of Slow Reading</title>
             <dc:creator>Clara Vance</dc:creator>
-            <link>https://aeon.example.org/slow-reading</link>
+            <link>__ORIGIN__/__rss/article-slow.html</link>
             <pubDate>Sun, 29 Nov 2026 09:00:00 GMT</pubDate>
-            <description><![CDATA[<p>Reading slowly is not a retreat from modern life; it is the craft of noticing how sentences carry weight.</p><p>When a reader pauses over an unfamiliar verb, meaning takes root.</p>]]></description>
+            <description><![CDATA[<p>Reading slowly is not a retreat from modern life.</p>]]></description>
           </item>
           <item>
             <title>Notes on Everyday Metaphor</title>
-            <dc:creator>Julian Mercer</dc:creator>
-            <link>https://aeon.example.org/everyday-metaphor</link>
+            <link>__ORIGIN__/__rss/article-metaphor.html</link>
             <pubDate>Sat, 28 Nov 2026 08:00:00 GMT</pubDate>
-            <description><![CDATA[<p>Metaphors are quiet scaffolding inside ordinary speech, shaping what feels obvious before we argue.</p>]]></description>
+            <description><![CDATA[<p>A brief one-sentence RSS summary about everyday metaphor.</p>]]></description>
           </item>
         </channel>
       </rss>`;
+
+    const bbcStyleArticleHtml = `<!DOCTYPE html>
+      <html>
+        <head>
+          <title>Notes on Everyday Metaphor - BBC News</title>
+          <script type="application/ld+json">
+            {"@context":"https://schema.org","@type":"NewsArticle","headline":"Notes on Everyday Metaphor","author":{"@type":"Person","name":"Julian Mercer"}}
+          </script>
+        </head>
+        <body>
+          <header><nav><a href="/">Home</a><a href="/world">World</a></nav></header>
+          <main>
+            <article>
+              <h1>Notes on Everyday Metaphor</h1>
+              <div data-component="text-block">
+                <p>Metaphors are quiet scaffolding inside ordinary speech, shaping what feels obvious long before an argument even begins.</p>
+              </div>
+              <div data-component="subheadline-block">
+                <h2>Why hidden images steer public debate</h2>
+              </div>
+              <div data-component="text-block">
+                <p>When journalists describe an economic downturn as a storm rather than a policy choice, readers instinctively brace for weather instead of asking who built the roof.</p>
+                <p>Attentive readers learn to spot these load-bearing metaphors and test whether the comparison clarifies or conceals the underlying facts.</p>
+              </div>
+              <div data-component="links-block">
+                <p>Related topics: <a href="/t1">Language</a> <a href="/t2">Media</a></p>
+              </div>
+            </article>
+          </main>
+          <footer><p>Copyright © BBC. All rights reserved.</p></footer>
+        </body>
+      </html>`;
 
     const emptyXml = `<?xml version="1.0" encoding="UTF-8"?>
       <rss version="2.0">
@@ -1286,10 +1317,18 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
         </channel>
       </rss>`;
 
-    await page.route("**/__rss/essays.xml", (route) => route.fulfill({
+    await page.route("**/__rss/essays.xml", (route) => {
+      const origin = new URL(route.request().url()).origin;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/rss+xml; charset=utf-8",
+        body: essaysXml.replaceAll("__ORIGIN__", origin)
+      });
+    });
+    await page.route("**/__rss/article-metaphor.html", (route) => route.fulfill({
       status: 200,
-      contentType: "application/rss+xml; charset=utf-8",
-      body: essaysXml
+      contentType: "text/html; charset=utf-8",
+      body: bbcStyleArticleHtml
     }));
     await page.route("**/__rss/empty.xml", (route) => route.fulfill({
       status: 200,
@@ -1302,11 +1341,12 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.waitForSelector(".search-card");
     t.expect(await page.locator("#home-rss").count()).toBe(0);
 
-    // 2. Open Settings -> Reading: add both feeds (populated + empty).
+    // 2. Open Settings -> Reading: add both feeds (populated + empty) and verify auto-fetch defaults ON.
     await page.click('[data-action="settings"]');
     await page.waitForSelector(".settings-sheet");
     await page.click('[data-action="settings-tab"][data-tab="reading"]');
     await page.waitForSelector("#rss-settings-card");
+    t.expect(await page.evaluate(() => Boolean(document.querySelector('[data-action="rss-toggle-autofetch"]')?.checked))).toBe(true);
 
     const origin = new URL(page.url()).origin;
     await page.fill("#rss-url-input", `${origin}/__rss/empty.xml`);
@@ -1348,7 +1388,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(homeRss.byline).toContain("Clara Vance");
     t.expect(homeRss.betweenRecentAndSalon).toBe(true);
 
-    // 5. Switch to Intensive Reader -> verify RSS articles bar appears -> open modal -> see all articles -> click one to jump straight into Intensive Reading!
+    // 5. Switch to Intensive Reader -> open RSS drawer -> click summary-only article -> auto-fetches full BBC-style web body & strips footer/related noise!
     await page.click('.module-btn[data-module="reader"]');
     await page.waitForSelector(".reader-rss-entry");
     await page.click('[data-reader-action="rss-open-modal"]');
@@ -1363,11 +1403,24 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
 
     await page.locator('.reader-rss-article', { hasText: "Notes on Everyday Metaphor" }).click();
     await page.waitForSelector(".pdf-sheet .pdf-en-prose");
-    const readerDoc = await page.evaluate(() => ({
-      title: document.querySelector(".pdf-cover-en, .pdf-doc-title, .reader-doc-head, .pdf-sheet")?.textContent || "",
-      prose: document.querySelector(".pdf-en-prose")?.textContent || ""
-    }));
-    t.expect(readerDoc.prose).toContain("Metaphors are quiet scaffolding inside ordinary speech");
+    const readerDoc = await page.evaluate(() => {
+      const arts = window.__TALK_BRIDGE__?.getAllRssArticles?.() || [];
+      const meta = arts.find((a) => a.title === "Notes on Everyday Metaphor");
+      return {
+        allText: Array.from(document.querySelectorAll(".pdf-en-prose")).map((el) => el.textContent).join("\n"),
+        headings: Array.from(document.querySelectorAll(".pdf-heading")).map((el) => el.textContent.trim()),
+        cachedAuthor: meta?.author || "",
+        hasCachedFull: Boolean(meta?.fullContent && meta.fullContent.length > 250)
+      };
+    });
+    t.expect(readerDoc.allText).toContain("Metaphors are quiet scaffolding inside ordinary speech");
+    t.expect(readerDoc.allText).toContain("describe an economic downturn as a storm");
+    t.expect(readerDoc.allText).toContain("test whether the comparison clarifies or conceals");
+    t.expect(readerDoc.allText.includes("Copyright")).toBe(false);
+    t.expect(readerDoc.allText.includes("Related topics")).toBe(false);
+    t.expect(readerDoc.headings).toContain("Why hidden images steer public debate");
+    t.expect(readerDoc.cachedAuthor).toBe("Julian Mercer");
+    t.expect(readerDoc.hasCachedFull).toBe(true);
     t.expect(page.errors).toEqual([]);
     await page.close();
   });

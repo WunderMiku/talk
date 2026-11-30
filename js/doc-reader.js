@@ -600,6 +600,11 @@ A more mature generation of tools will learn when to get out of the way—and wh
                 ${visibleArticles.map((art) => {
                   const dateLabel = fmtDate(art.publishedAt);
                   const byline = [art.author ? `By ${art.author}` : "", art.feedHost || ""].filter(Boolean).join(" · ");
+                  const ctaLabel = art.fullContent
+                    ? "全文已就绪 · 进入精读 →"
+                    : (bridge()?.getRssAutoFetchFull?.() !== false && bridge()?.isRssSummaryOnly?.(art))
+                      ? "抓取全文并精读 →"
+                      : "进入精读 →";
                   return `
                     <button type="button" class="reader-rss-article" role="listitem" data-reader-action="rss-read-article" data-feed-id="${esc(art.feedId)}" data-article-id="${esc(art.id)}">
                       <span class="reader-rss-article-top">
@@ -609,7 +614,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
                       <span class="reader-rss-article-title notranslate" translate="no" lang="en">${esc(art.title)}</span>
                       ${byline ? `<span class="reader-rss-article-byline">${esc(byline)}</span>` : ""}
                       ${art.summary ? `<span class="reader-rss-article-summary notranslate" translate="no" lang="en">${esc(art.summary)}</span>` : ""}
-                      <span class="reader-rss-article-cta">进入精读 →</span>
+                      <span class="reader-rss-article-cta">${ctaLabel}</span>
                     </button>`;
                 }).join("")}
               </div>` : `
@@ -1178,8 +1183,32 @@ A more mature generation of tools will learn when to get out of the way—and wh
   async function openRssArticle(article) {
     if (!article || typeof article !== "object") return;
     const b = bridge();
-    const title = String(article.title || "Untitled Article").trim();
-    const body = String(article.content || article.summary || "").trim();
+    let active = article;
+
+    const shouldAutoFetch = Boolean(
+      b?.getRssAutoFetchFull?.() !== false
+      && b?.isRssSummaryOnly?.(active)
+      && active.feedId
+      && active.id
+      && active.link
+      && typeof b?.fetchRssArticleFull === "function"
+    );
+
+    if (shouldAutoFetch) {
+      b?.toast?.("正在自动抓取原文正文…");
+      const fetched = await b.fetchRssArticleFull(active.feedId, active.id);
+      if (fetched?.ok && fetched.article?.fullContent) {
+        active = fetched.article;
+        if (fetched.extracted) {
+          b?.toast?.("已抓取完整正文，正在进入精读…");
+        }
+      } else if (fetched?.error) {
+        b?.toast?.(`未抓到网页正文，已改用 RSS 摘要（${fetched.error}）`);
+      }
+    }
+
+    const title = String(active.title || "Untitled Article").trim();
+    const body = String(active.fullContent || active.content || active.summary || "").trim();
     const rawMd = body ? `# ${title}\n\n${body}` : `# ${title}\n\n${title}`;
     const level = b?.getSentenceLevel?.() || "cet6";
     let doc;
@@ -1205,14 +1234,14 @@ A more mature generation of tools will learn when to get out of the way—and wh
     readerState.doc = doc;
     readerState.view = "doc";
     readerState.docScrollTop = 0;
-    const byline = [article.author ? `By ${article.author}` : "", article.feedHost || ""].filter(Boolean).join(" · ");
+    const byline = [active.author ? `By ${active.author}` : "", active.feedHost || ""].filter(Boolean).join(" · ");
     readerState.overview = {
       kind: "docOverview",
-      titleZh: article.feedTitle ? `${article.feedTitle} · 原文精读` : "RSS 原文精读",
+      titleZh: active.feedTitle ? `${active.feedTitle} · 原文精读` : "RSS 原文精读",
       subtitle: byline || "点击任意单词或划选短语即可查词",
-      genre: article.feedTitle || "RSS 订阅",
-      tone: "原文直读 · 配置 API 可开启全篇 AI 译注",
-      summary: article.summary || "当前为原文直读模式：可直接点选正文中的单词、短语或长句进行解析；在设置中配置模型 API 后即可生成全篇导读、双语意译与边注。",
+      genre: active.feedTitle || "RSS 订阅",
+      tone: active.fullContent ? "网页全文直读 · 配置 API 可开启全篇 AI 译注" : "原文直读 · 配置 API 可开启全篇 AI 译注",
+      summary: active.summary || "当前为原文直读模式：可直接点选正文中的单词、短语或长句进行解析；在设置中配置模型 API 后即可生成全篇导读、双语意译与边注。",
       readingTips: [],
       glossary: []
     };

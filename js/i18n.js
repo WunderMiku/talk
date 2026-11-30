@@ -236,6 +236,9 @@
     "RSS 订阅文章": "RSS articles",
     "查看全部 →": "Browse all →",
     "去刷新 →": "Refresh →",
+    "自动抓取网页正文": "Auto-fetch full web article",
+    "全文已就绪 · 进入精读 →": "Full text ready · Read →",
+    "抓取全文并精读 →": "Fetch full text & read →",
     "网页 CORS 代理前缀（可选）": "Web CORS proxy prefix (optional)"
   };
 

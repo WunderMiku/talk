@@ -415,14 +415,346 @@ export function buildRssRequestUrl(feedUrl, proxyUrl = "") {
   return `${proxy}${encodeURIComponent(feedUrl)}`;
 }
 
-async function fetchRssXmlText(feedUrl, proxyUrl = "") {
+/* ---------- Full-Article Detection & HTML Readability Extractor ---------- */
+
+const SUMMARY_ELLIPSIS_RE = /(?:\[\.\.\.\]|…|\.\.\.|read more|continue reading)\s*$/i;
+
+export function isSummaryOnlyArticle(item) {
+  if (!item || !item.link) return false;
+  if (item.fullContent && String(item.fullContent).trim().length >= 250) return false;
+  const text = String(item.content || item.summary || "").trim();
+  if (!text) return true;
+  const paras = text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (paras.length < 3 || words < 140 || text.length < 800) return true;
+  if (SUMMARY_ELLIPSIS_RE.test(text) && words < 260) return true;
+  return false;
+}
+
+const BOILERPLATE_LINE_RE =
+  /^(?:share|save|copy link|subscribe|sign up|sign in|log in|read more|watch:?|listen:?|follow us|related topics|more on this story|top stories|most read|image source|image caption|media caption|getty images|reuters|associated press|copyright\s*©?|all rights reserved|advertisement|sponsored|newsletter|cookies?|privacy policy|terms of (?:use|service)|skip to (?:main )?content|back to top|comments?)\b/i;
+
+const POSITIVE_CONTAINER_RE =
+  /\b(?:article|story|post|entry|content|body|prose|essay|main|text|rich-text|markdown|editorial|longform)\b/i;
+
+const NEGATIVE_CONTAINER_RE =
+  /\b(?:nav|navbar|menu|sidebar|side-bar|aside|footer|header|comment|comments|related|recommend|recommended|promo|promotion|advert|ad-|ads|banner|share|social|cookie|consent|subscribe|newsletter|most-read|most_read|trending|popular|breadcrumb|tag-list|tags|links-block|card-list|rail|widget|modal|popup|paywall|signup|sign-up|copyright|meta-links|toolbar)\b/i;
+
+function isUsefulParagraph(text) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (clean.length < 24) return false;
+  if (BOILERPLATE_LINE_RE.test(clean) && clean.length < 90) return false;
+  // Require at least a few real words (not bare timestamps or pipe-separated nav links).
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length < 4 && !/[\u4e00-\u9fff]{12,}/.test(clean)) return false;
+  if ((clean.match(/\|/g) || []).length >= 3 && clean.length < 160) return false;
+  return true;
+}
+
+function normalizeJsonLdParagraphs(body) {
+  const raw = cleanRssText(body, { preserveParagraphs: true });
+  if (!raw) return "";
+  if (raw.includes("\n\n")) return raw;
+  // Many JSON-LD articleBody strings flatten paragraphs into a single block;
+  // group every ~3 sentences into clean readable paragraphs for Intensive Reading.
+  const sentences = raw.split(/(?<=[.!?]["”']?)\s+(?=[A-Z“"'(])/).filter(Boolean);
+  if (sentences.length <= 3) return raw;
+  const groups = [];
+  for (let i = 0; i < sentences.length; i += 3) {
+    groups.push(sentences.slice(i, i + 3).join(" "));
+  }
+  return groups.join("\n\n");
+}
+
+function collectJsonLdNodes(parsed, out = []) {
+  if (!parsed) return out;
+  if (Array.isArray(parsed)) {
+    for (const entry of parsed) collectJsonLdNodes(entry, out);
+    return out;
+  }
+  if (typeof parsed === "object") {
+    out.push(parsed);
+    if (Array.isArray(parsed["@graph"])) collectJsonLdNodes(parsed["@graph"], out);
+  }
+  return out;
+}
+
+function extractJsonLdMeta(html) {
+  const result = { title: "", author: "", articleBody: "" };
+  const matches = String(html || "").matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
+  for (const m of matches) {
+    const rawJson = String(m[1] || "").trim();
+    if (!rawJson) continue;
+    try {
+      const nodes = collectJsonLdNodes(JSON.parse(rawJson));
+      for (const node of nodes) {
+        const types = Array.isArray(node["@type"]) ? node["@type"] : [node["@type"]];
+        const isArticle = types.some((t) => /Article|NewsArticle|ReportageNewsArticle|BlogPosting|Posting/i.test(String(t || "")));
+        if (!isArticle && !node.articleBody) continue;
+        if (!result.title && (node.headline || node.name)) {
+          result.title = cleanRssText(node.headline || node.name);
+        }
+        if (!result.author && node.author) {
+          const authors = Array.isArray(node.author) ? node.author : [node.author];
+          const names = authors
+            .map((a) => (typeof a === "string" ? a : a?.name || ""))
+            .map((n) => cleanRssAuthor(n))
+            .filter(Boolean);
+          if (names.length) result.author = names.slice(0, 3).join(", ");
+        }
+        if (typeof node.articleBody === "string" && node.articleBody.trim().length > result.articleBody.length) {
+          result.articleBody = normalizeJsonLdParagraphs(node.articleBody);
+        }
+      }
+    } catch (_) {
+      // Ignore malformed JSON-LD blocks on third-party web pages.
+    }
+  }
+  return result;
+}
+
+function linkTextDensity(el) {
+  const total = String(el?.textContent || "").replace(/\s+/g, " ").trim().length;
+  if (!total) return 1;
+  let linkLen = 0;
+  for (const a of Array.from(el.querySelectorAll("a"))) {
+    linkLen += String(a.textContent || "").replace(/\s+/g, " ").trim().length;
+  }
+  return linkLen / total;
+}
+
+function extractBlocksFromContainer(container) {
+  if (!container) return [];
+  const blocks = [];
+  const seen = new Set();
+  const nodes = Array.from(container.querySelectorAll("h2, h3, p, blockquote"));
+  for (const node of nodes) {
+    // Skip nested <p> inside <blockquote> if we already capture the child <p>.
+    if (node.tagName === "BLOCKQUOTE" && node.querySelector("p")) continue;
+    const tag = node.tagName.toLowerCase();
+    const text = String(node.textContent || "").replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    if (tag === "h2" || tag === "h3") {
+      if (text.length < 3 || text.length > 140 || BOILERPLATE_LINE_RE.test(text)) continue;
+      const heading = `## ${text}`;
+      if (!seen.has(heading)) {
+        seen.add(heading);
+        blocks.push(heading);
+      }
+      continue;
+    }
+    if (!isUsefulParagraph(text)) continue;
+    if (linkTextDensity(node) > 0.65 && text.length < 180) continue;
+    if (seen.has(text)) continue;
+    seen.add(text);
+    blocks.push(text);
+  }
+  // Drop trailing headings that have no following prose paragraph.
+  while (blocks.length && blocks[blocks.length - 1].startsWith("## ")) {
+    blocks.pop();
+  }
+  return blocks;
+}
+
+function extractWithDomParser(html, jsonLd) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, "text/html");
+  if (!doc || !doc.body) return null;
+
+  const metaContent = (sel) => cleanRssText(doc.querySelector(sel)?.getAttribute("content") || "");
+  const title = cleanRssText(doc.querySelector("article h1, main h1, h1")?.textContent || "")
+    || metaContent('meta[property="og:title"]')
+    || jsonLd.title
+    || cleanRssText(doc.title || "");
+
+  const author = jsonLd.author
+    || cleanRssAuthor(metaContent('meta[name="author"]'))
+    || cleanRssAuthor(metaContent('meta[property="article:author"]'))
+    || cleanRssAuthor(doc.querySelector('[data-testid="byline"], [rel="author"], .byline-name, .byline')?.textContent || "");
+
+  // Strip non-content chrome before scoring.
+  doc.querySelectorAll(
+    "script, style, noscript, iframe, svg, canvas, template, form, button, input, select, textarea, nav, header, footer, aside, dialog, menu, figcaption, [aria-hidden='true']"
+  ).forEach((el) => el.remove());
+
+  // Strip known news-site related/promo/tag/share widgets (including BBC links-block & tag-list).
+  doc.querySelectorAll(
+    '[data-component="links-block"], [data-component="tag-list"], [data-component="related-internet-links"], [data-component="promo"], [data-component="advertisement"], [data-component="media-block"], [data-testid="links-block"], [data-testid="card-media"]'
+  ).forEach((el) => el.remove());
+
+  // Fast path 1: BBC News & component-block articles ([data-component="text-block"]).
+  const bbcBlocks = Array.from(
+    doc.querySelectorAll('[data-component="text-block"], [data-component="subheadline-block"]')
+  );
+  if (bbcBlocks.length >= 2) {
+    const out = [];
+    const seen = new Set();
+    for (const block of bbcBlocks) {
+      const isSub = block.getAttribute("data-component") === "subheadline-block";
+      const children = Array.from(block.querySelectorAll(isSub ? "h2, h3, p" : "p, h2, h3"));
+      for (const node of children) {
+        const text = String(node.textContent || "").replace(/\s+/g, " ").trim();
+        if (!text) continue;
+        if (isSub || node.tagName === "H2" || node.tagName === "H3") {
+          if (text.length >= 3 && text.length <= 140 && !BOILERPLATE_LINE_RE.test(text)) {
+            const h = `## ${text}`;
+            if (!seen.has(h)) { seen.add(h); out.push(h); }
+          }
+          continue;
+        }
+        if (!isUsefulParagraph(text)) continue;
+        if (linkTextDensity(node) > 0.7 && text.length < 160) continue;
+        if (!seen.has(text)) { seen.add(text); out.push(text); }
+      }
+    }
+    while (out.length && out[out.length - 1].startsWith("## ")) out.pop();
+    if (out.length >= 2) {
+      return { title, author, content: out.join("\n\n"), paragraphs: out.length };
+    }
+  }
+
+  // General Readability-style container scoring.
+  const candidates = new Set();
+  doc.querySelectorAll(
+    'article, main, [role="main"], [itemprop="articleBody"], .article-body, .article__body, .story-body, .entry-content, .post-content, .prose'
+  ).forEach((el) => candidates.add(el));
+  doc.querySelectorAll("p").forEach((p) => {
+    const len = String(p.textContent || "").trim().length;
+    if (len < 40) return;
+    if (p.parentElement) candidates.add(p.parentElement);
+    if (p.parentElement?.parentElement) candidates.add(p.parentElement.parentElement);
+  });
+
+  let bestNode = null;
+  let bestScore = 0;
+
+  for (const el of candidates) {
+    if (!el || el === doc.body || el === doc.documentElement) continue;
+    const hint = `${el.id || ""} ${typeof el.className === "string" ? el.className : ""} ${el.getAttribute?.("role") || ""} ${el.getAttribute?.("itemprop") || ""}`;
+    if (NEGATIVE_CONTAINER_RE.test(hint) && !POSITIVE_CONTAINER_RE.test(hint)) continue;
+
+    let score = 0;
+    let pCount = 0;
+    const ps = Array.from(el.querySelectorAll("p"));
+    for (const p of ps) {
+      const text = String(p.textContent || "").replace(/\s+/g, " ").trim();
+      if (!isUsefulParagraph(text)) continue;
+      const ld = linkTextDensity(p);
+      if (ld > 0.65 && text.length < 180) continue;
+      pCount += 1;
+      const punctBonus = (text.match(/[,.;:!?，。；：！？]/g) || []).length * 14;
+      score += Math.min(text.length, 600) * (1 - ld * 0.6) + punctBonus;
+    }
+    if (pCount < 2 && score < 260) continue;
+
+    const tag = el.tagName.toLowerCase();
+    if (tag === "article" || el.getAttribute?.("itemprop") === "articleBody") score *= 1.25;
+    else if (tag === "main" || el.getAttribute?.("role") === "main") score *= 1.15;
+    if (POSITIVE_CONTAINER_RE.test(hint)) score *= 1.15;
+    if (NEGATIVE_CONTAINER_RE.test(hint)) score *= 0.45;
+    // Slight preference for tighter containers over giant page wrappers.
+    const totalLinks = el.querySelectorAll("a").length;
+    if (totalLinks > pCount * 5 + 20) score *= 0.65;
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestNode = el;
+    }
+  }
+
+  const blocks = extractBlocksFromContainer(bestNode || doc.body);
+  return {
+    title,
+    author,
+    content: blocks.join("\n\n"),
+    paragraphs: blocks.length
+  };
+}
+
+function extractWithRegexFallback(html, jsonLd) {
+  let clean = String(html || "")
+    .replace(/<(script|style|noscript|svg|iframe|nav|header|footer|aside|form|menu|figcaption)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ");
+
+  const titleMatch = clean.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i) || clean.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+  const title = cleanRssText(titleMatch?.[1] || "") || jsonLd.title || "";
+  const authorMeta = String(html || "").match(/<meta\b[^>]*name\s*=\s*["']author["'][^>]*content\s*=\s*["']([^"']+)["']/i)
+    || String(html || "").match(/<meta\b[^>]*content\s*=\s*["']([^"']+)["'][^>]*name\s*=\s*["']author["']/i);
+  const author = jsonLd.author || cleanRssAuthor(authorMeta?.[1] || "");
+
+  // BBC component-block fallback in Node.
+  const bbcChunks = clean.match(/<div\b[^>]*data-component\s*=\s*["'](?:text-block|subheadline-block)["'][^>]*>[\s\S]*?<\/div>/gi) || [];
+  let scope = "";
+  if (bbcChunks.length >= 2) {
+    scope = bbcChunks.join("\n");
+  } else {
+    const articleMatch = clean.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)
+      || clean.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+    scope = articleMatch ? articleMatch[1] : clean;
+  }
+
+  const blocks = [];
+  const seen = new Set();
+  const tagRe = /<(h2|h3|p)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+  let m;
+  while ((m = tagRe.exec(scope)) !== null) {
+    const tag = m[1].toLowerCase();
+    const text = cleanRssText(m[2], { preserveParagraphs: false });
+    if (!text) continue;
+    if (tag === "h2" || tag === "h3") {
+      if (text.length >= 3 && text.length <= 140 && !BOILERPLATE_LINE_RE.test(text)) {
+        const h = `## ${text}`;
+        if (!seen.has(h)) { seen.add(h); blocks.push(h); }
+      }
+      continue;
+    }
+    if (!isUsefulParagraph(text)) continue;
+    if (!seen.has(text)) { seen.add(text); blocks.push(text); }
+  }
+  while (blocks.length && blocks[blocks.length - 1].startsWith("## ")) blocks.pop();
+
+  return {
+    title,
+    author,
+    content: blocks.join("\n\n"),
+    paragraphs: blocks.length
+  };
+}
+
+export function extractArticleFromHtml(html, pageUrl = "") {
+  const source = String(html || "").trim();
+  if (!source) return { title: "", author: "", content: "", paragraphs: 0 };
+  const jsonLd = extractJsonLdMeta(source);
+  const domRes = typeof DOMParser !== "undefined"
+    ? extractWithDomParser(source, jsonLd)
+    : extractWithRegexFallback(source, jsonLd);
+
+  const domText = String(domRes?.content || "").trim();
+  const ldText = String(jsonLd.articleBody || "").trim();
+  const preferLd = ldText.length >= 120 && (domText.length < 220 || domText.length < ldText.length * 0.45);
+  const content = preferLd ? ldText : domText;
+  const paragraphs = content ? content.split(/\n{2,}/).filter(Boolean).length : 0;
+
+  return {
+    title: domRes?.title || jsonLd.title || "",
+    author: domRes?.author || jsonLd.author || "",
+    content,
+    paragraphs,
+    url: pageUrl
+  };
+}
+
+async function fetchRemoteText(targetUrl, {
+  proxyUrl = "",
+  accept = "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"
+} = {}) {
   // Prefer native Capacitor HTTP on Android APK to bypass browser CORS restrictions.
   const capHttp = typeof window !== "undefined" ? window.Capacitor?.Plugins?.CapacitorHttp : null;
   if (capHttp?.get && !proxyUrl) {
     try {
       const res = await capHttp.get({
-        url: feedUrl,
-        headers: { Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, */*" },
+        url: targetUrl,
+        headers: { Accept: accept },
         connectTimeout: FETCH_TIMEOUT_MS,
         readTimeout: FETCH_TIMEOUT_MS
       });
@@ -435,13 +767,13 @@ async function fetchRssXmlText(feedUrl, proxyUrl = "") {
     }
   }
 
-  const requestUrl = buildRssRequestUrl(feedUrl, proxyUrl);
+  const requestUrl = buildRssRequestUrl(targetUrl, proxyUrl);
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS);
   try {
     const res = await fetch(requestUrl, {
       method: "GET",
-      headers: { Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, */*" },
+      headers: { Accept: accept },
       signal: ac.signal
     });
     if (!res.ok) {
@@ -453,9 +785,9 @@ async function fetchRssXmlText(feedUrl, proxyUrl = "") {
       throw new Error("请求超时（15s），请稍后重试");
     }
     if (err instanceof TypeError) {
-      throw new Error("无法直接拉取（可能受浏览器 CORS 限制，可在下方配置代理前缀或在 App 端使用）");
+      throw new Error("无法直接拉取（受浏览器 CORS 限制，可在设置中配置代理前缀或在 Android App 端直连）");
     }
-    throw new Error(err?.message || "拉取订阅源失败");
+    throw new Error(err?.message || "网络请求失败");
   } finally {
     clearTimeout(timer);
   }
@@ -466,6 +798,7 @@ function emptyStore() {
     version: 1,
     pinnedFeedId: "",
     proxyUrl: "",
+    autoFetchFull: true,
     feeds: []
   };
 }
@@ -494,7 +827,9 @@ function sanitizeStore(raw) {
               link: String(it.link || ""),
               publishedAt: Number(it.publishedAt) || 0,
               summary: String(it.summary || ""),
-              content: String(it.content || it.summary || "")
+              content: String(it.content || it.summary || ""),
+              fullContent: String(it.fullContent || ""),
+              fullFetchedAt: Number(it.fullFetchedAt) || 0
             }))
           : []
       }))
@@ -504,6 +839,7 @@ function sanitizeStore(raw) {
     version: 1,
     pinnedFeedId,
     proxyUrl: String(raw.proxyUrl || "").trim(),
+    autoFetchFull: raw.autoFetchFull !== false,
     feeds
   };
 }
@@ -581,6 +917,59 @@ export function createRssService({ kvGet, kvSet, onChange = () => {} } = {}) {
     return out;
   }
 
+  function attachFeedMeta(feed, item) {
+    return {
+      ...item,
+      feedId: feed.id,
+      feedTitle: displayFeedTitle(feed),
+      feedHost: feedHostOf(feed.siteUrl || feed.url),
+      feedUrl: feed.url
+    };
+  }
+
+  async function fetchArticleFullContent(feedId, articleId, { force = false } = {}) {
+    const feed = store.feeds.find((f) => f.id === feedId);
+    const item = feed?.items?.find((it) => it.id === articleId);
+    if (!feed || !item) {
+      return { ok: false, error: "未找到该篇文章", article: null };
+    }
+    if (!force && item.fullContent && item.fullContent.length >= 250) {
+      return { ok: true, fromCache: true, article: attachFeedMeta(feed, item) };
+    }
+    if (!item.link) {
+      return { ok: false, error: "该文章缺少原文链接", article: attachFeedMeta(feed, item) };
+    }
+    try {
+      const html = await fetchRemoteText(item.link, {
+        proxyUrl: store.proxyUrl,
+        accept: "text/html, application/xhtml+xml, application/xml;q=0.9, */*;q=0.8"
+      });
+      const extracted = extractArticleFromHtml(html, item.link);
+      const existingLen = String(item.content || "").trim().length;
+      if (!extracted.content || (extracted.content.length <= existingLen && extracted.paragraphs < 2)) {
+        return {
+          ok: false,
+          error: "网页未识别到更长的正文（可能是付费墙或动态渲染页面）",
+          article: attachFeedMeta(feed, item)
+        };
+      }
+      item.fullContent = extracted.content;
+      item.fullFetchedAt = Date.now();
+      if (!item.author && extracted.author) {
+        item.author = extracted.author;
+      }
+      persist();
+      notify();
+      return { ok: true, extracted: true, article: attachFeedMeta(feed, item) };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err?.message || "抓取网页正文失败",
+        article: attachFeedMeta(feed, item)
+      };
+    }
+  }
+
   async function refreshFeed(id) {
     const feed = store.feeds.find((f) => f.id === id);
     if (!feed) return { ok: false, error: "未找到该订阅源" };
@@ -588,11 +977,27 @@ export function createRssService({ kvGet, kvSet, onChange = () => {} } = {}) {
     refreshing.add(id);
     notify();
     try {
-      const xml = await fetchRssXmlText(feed.url, store.proxyUrl);
+      const xml = await fetchRemoteText(feed.url, { proxyUrl: store.proxyUrl });
       const parsed = parseRssFeedXml(xml, feed.url);
+      // Preserve previously fetched full web article bodies across RSS refreshes.
+      const prevByKey = new Map();
+      for (const oldItem of feed.items || []) {
+        if (oldItem.fullContent) {
+          if (oldItem.id) prevByKey.set(oldItem.id, oldItem);
+          if (oldItem.link) prevByKey.set(oldItem.link, oldItem);
+        }
+      }
       feed.title = parsed.title || feed.title;
       feed.siteUrl = parsed.siteUrl || feed.siteUrl;
-      feed.items = parsed.items;
+      feed.items = parsed.items.map((it) => {
+        const prev = prevByKey.get(it.id) || (it.link ? prevByKey.get(it.link) : null);
+        return {
+          ...it,
+          author: it.author || prev?.author || "",
+          fullContent: prev?.fullContent || "",
+          fullFetchedAt: prev?.fullFetchedAt || 0
+        };
+      });
       feed.fetchedAt = Date.now();
       feed.error = "";
       persist();
@@ -681,6 +1086,13 @@ export function createRssService({ kvGet, kvSet, onChange = () => {} } = {}) {
     return store.proxyUrl;
   }
 
+  function setAutoFetchFull(enabled) {
+    store.autoFetchFull = Boolean(enabled);
+    persist();
+    notify();
+    return store.autoFetchFull;
+  }
+
   async function refreshPinnedIfStale(maxAgeMs = 30 * 60 * 1000) {
     if (!store.pinnedFeedId) return null;
     const feed = store.feeds.find((f) => f.id === store.pinnedFeedId);
@@ -701,6 +1113,9 @@ export function createRssService({ kvGet, kvSet, onChange = () => {} } = {}) {
     removeFeed,
     togglePinFeed,
     setProxyUrl,
+    setAutoFetchFull,
+    fetchArticleFullContent,
+    isSummaryOnlyArticle,
     refreshFeed,
     refreshAllFeeds,
     refreshPinnedIfStale

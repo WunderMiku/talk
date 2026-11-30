@@ -437,6 +437,17 @@ export function createSettingsSheet({
               </div>`).join("")}
           </div>`
         : `<p class="rss-empty-note">尚未添加订阅源。未固定或源内暂无文章时，首页不会显示 RSS 栏目。</p>`}
+      <div class="settings-card-divider"></div>
+      <label class="pref-toggle inline-toggle">
+        <span class="pref-copy">
+          <strong>自动抓取网页正文</strong>
+          <span>当订阅源只给简短摘要（如 BBC / 外刊源）时，进入精读前自动抓取并提取网页完整正文</span>
+        </span>
+        <span class="pref-switch">
+          <input type="checkbox" data-action="rss-toggle-autofetch" ${rssState.autoFetchFull !== false ? "checked" : ""} />
+          <span class="pref-slider" aria-hidden="true"></span>
+        </span>
+      </label>
       <details class="settings-hint-disclosure rss-proxy-disclosure"${rssState.proxyUrl ? " open" : ""}>
         <summary>网页 CORS 代理前缀（可选）</summary>
         <p class="api-note">部分外刊源在浏览器端受 CORS 限制（Android App 端原生直连不受影响）。可填入自建代理前缀，例如 <code>https://your-proxy/?url=</code> 或使用 <code>{url}</code> 占位。</p>
@@ -1201,6 +1212,12 @@ export function createSettingsSheet({
       const val = String(input?.value || "").trim();
       rssService.setProxyUrl(val);
       toast(val ? "已保存 RSS 代理前缀" : "已清空 RSS 代理前缀");
+    },
+    "rss-toggle-autofetch"({ target }) {
+      if (!rssService) return;
+      const on = Boolean(target.checked);
+      rssService.setAutoFetchFull(on);
+      toast(on ? "已开启自动抓取网页正文" : "已关闭自动抓取，仅使用 RSS 原文/摘要");
     }
   };
 
