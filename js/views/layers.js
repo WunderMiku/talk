@@ -6,6 +6,7 @@ import {
   $,
   $$,
   esc,
+  attr,
   shorten,
   normalizeWord,
   chunkSlug,
@@ -13,6 +14,7 @@ import {
 } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { ensureWord, ensureChunk } from "../model/normalize.js";
+import { attachDeckSwipeGesture } from "../features/wordbook-deck.js";
 
 export function uniqueWords(items, exclude = "") {
   const skip = normalizeWord(exclude);
@@ -61,6 +63,7 @@ export function createLayerController({
   hasModelConfig,
   lookupWordDeduped,
   modelLookup,
+  parseSavedEntry,
   addHistory,
   closeSheet,
   enhanceWordColumns,
@@ -69,7 +72,8 @@ export function createLayerController({
   schedulePrefetch,
   updateCacheCorner,
   hideCacheCorner,
-  updateScrollLock
+  updateScrollLock,
+  toast
 }) {
   function currentLayerData() {
     if (state.wordLayers.length) return state.wordLayers[state.wordLayers.length - 1].data;
@@ -318,6 +322,7 @@ export function createLayerController({
 
   async function hydrateLayerWithModel(record) {
     if (!record || !record.el.isConnected) return;
+    const expectedToken = record.deck?.token;
     if (!hasModelConfig()) {
       replaceLayerContent(record, layerConnectPage(record.word, record.origin, record.relation, record.depth));
       return;
@@ -327,7 +332,7 @@ export function createLayerController({
     replaceLayerContent(record, layerLoadingPage(record.word, record.origin, record.relation, record.depth));
     try {
       const result = await lookupWordDeduped(record.word);
-      if (!record.el.isConnected) return;
+      if (!record.el.isConnected || record.deck?.token !== expectedToken) return;
       let data = ensureWord(result.data);
       if (!data) throw new Error("模型返回的词条为空。");
       if (record.options?.context) data = { ...data, context: record.options.context };
@@ -346,7 +351,7 @@ export function createLayerController({
       }));
       schedulePrefetch(data);
     } catch (error) {
-      if (!record.el.isConnected) return;
+      if (!record.el.isConnected || record.deck?.token !== expectedToken) return;
       const message = error?.name === "AbortError"
         ? `${modelTimeoutText}，已中断。`
         : String(error?.message || "模型请求失败。");
@@ -437,6 +442,7 @@ export function createLayerController({
 
   async function hydrateChunkLayer(record, phrase) {
     if (!record || !record.el?.isConnected) return;
+    const expectedToken = record.deck?.token;
     const cfg = applyProfileToSettings(state.settings, activeProfile(state.settings));
     if (!hasModelConfig(cfg)) {
       replaceLayerContent(record, layerConnectPage(phrase, record.origin, record.relation, record.depth));
@@ -446,7 +452,7 @@ export function createLayerController({
     replaceLayerContent(record, layerLoadingPage(phrase, record.origin, record.relation, record.depth));
     try {
       const result = await modelLookup(phrase, "chunk", cfg);
-      if (!state.wordLayers.includes(record)) return;
+      if (!state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
       const chunkData = ensureChunk(result.data);
       if (!chunkData) throw new Error("模型返回的意群为空");
       record.data = chunkData;
@@ -455,7 +461,7 @@ export function createLayerController({
       addHistory("chunk", chunkData.chunk);
       replaceLayerContent(record, chunkPage(chunkData, { origin: record.origin, relation: record.relation, depth: record.depth }));
     } catch (error) {
-      if (!state.wordLayers.includes(record)) return;
+      if (!state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
       record.loading = false;
       replaceLayerContent(record, layerErrorPage(phrase, record.origin, record.relation, record.depth, error?.message || "意群加载失败"));
     }
@@ -517,6 +523,7 @@ export function createLayerController({
 
   async function hydrateSentenceLayer(record, clean) {
     if (!record || !record.el?.isConnected) return;
+    const expectedToken = record.deck?.token;
     const titleShort = shorten(clean, 26);
     const cfg = applyProfileToSettings(state.settings, activeProfile(state.settings));
     if (!hasModelConfig(cfg)) {
@@ -527,7 +534,7 @@ export function createLayerController({
     replaceLayerContent(record, layerLoadingPage(titleShort, record.origin, record.relation, record.depth));
     try {
       const result = await modelLookup(clean, "sentence", cfg);
-      if (!state.wordLayers.includes(record)) return;
+      if (!state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
       const sentData = result.data;
       if (!sentData) throw new Error("模型返回的拆句为空");
       record.data = sentData;
@@ -536,7 +543,7 @@ export function createLayerController({
       addHistory("sentence", sentData?.text || clean);
       replaceLayerContent(record, sentencePage(sentData, { origin: record.origin, relation: record.relation, depth: record.depth }));
     } catch (error) {
-      if (!state.wordLayers.includes(record)) return;
+      if (!state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
       record.loading = false;
       replaceLayerContent(record, layerErrorPage(titleShort, record.origin, record.relation, record.depth, error?.message || "拆句加载失败"));
     }
@@ -664,9 +671,256 @@ export function createLayerController({
     });
   }
 
+  function resolveDeckEntry(rawTerm) {
+    const parsed = parseSavedEntry ? parseSavedEntry(rawTerm) : { kind: "word", text: String(rawTerm || "").trim(), label: String(rawTerm || "").trim() };
+    return {
+      kind: parsed.kind || "word",
+      text: String(parsed.text || "").trim(),
+      label: String(parsed.label || parsed.text || "").trim()
+    };
+  }
+
+  function updateDeckBar(record) {
+    if (!record?.deck || !record.el?.isConnected) return;
+    const bar = $(".wb-deck-bar", record.el);
+    if (!bar) return;
+    const { bookName, items, index } = record.deck;
+    const total = items.length;
+    const pct = total > 0 ? Math.round(((index + 1) / total) * 100) : 0;
+    const nameEl = $(".wb-deck-name", bar);
+    const countEl = $(".wb-deck-count", bar);
+    const fillEl = $(".wb-deck-progress-fill", bar);
+    const prevBtn = $('[data-action="deck-prev"]', bar);
+    const nextBtn = $('[data-action="deck-next"]', bar);
+    if (nameEl) nameEl.textContent = bookName || "词汇书库";
+    if (countEl) countEl.textContent = `${index + 1} / ${total}`;
+    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (prevBtn) {
+      prevBtn.disabled = index <= 0;
+      prevBtn.title = index > 0 ? `上一个：${resolveDeckEntry(items[index - 1]).label}` : "已是词册首词";
+    }
+    if (nextBtn) {
+      nextBtn.disabled = index >= total - 1;
+      nextBtn.title = index < total - 1 ? `下一个：${resolveDeckEntry(items[index + 1]).label}` : "已是词册末词";
+    }
+  }
+
+  async function renderDeckItemIntoRecord(record, rawTerm, { animate = false } = {}) {
+    if (!record?.el?.isConnected) return;
+    const entry = resolveDeckEntry(rawTerm);
+    if (!entry.text) return;
+    const depth = record.depth;
+    const origin = record.deck?.bookName || "词册速刷";
+    const relation = `${(record.deck?.index ?? 0) + 1} / ${record.deck?.items?.length || 1}`;
+    const expectedToken = record.deck?.token;
+
+    record.kind = entry.kind;
+    record.origin = origin;
+    record.relation = relation;
+    record.query = entry.text;
+    record.word = entry.kind === "sentence" ? shorten(entry.text, 26) : entry.text;
+    record.data = null;
+    record.error = null;
+    record.el.dataset.page = entry.kind;
+    record.el.dataset.layerKind = entry.kind;
+    record.el.setAttribute("aria-label", `${entry.label} 词册速刷，第 ${depth} 层`);
+    updateDeckBar(record);
+
+    if (entry.kind === "chunk") {
+      const slug = chunkSlug(entry.text);
+      let data = DATA.chunks?.[slug] ? ensureChunk(DATA.chunks[slug]) : null;
+      if (!data) {
+        const cached = cacheGetChunk(entry.text);
+        if (cached) data = ensureChunk(cached);
+      }
+      if (data) {
+        record.data = data;
+        record.word = data.chunk;
+        record.loading = false;
+        addHistory("chunk", data.chunk);
+        mountResultSurface($(".layer-scroll", record.el), {
+          kind: "chunk",
+          content: chunkPage(data, { origin, relation, depth }),
+          animate
+        });
+        record.content = $(".layer-scroll", record.el)?.innerHTML || "";
+        return;
+      }
+      await hydrateChunkLayer(record, entry.text);
+      return;
+    }
+
+    if (entry.kind === "sentence") {
+      const localHit = DATA.sentences?.find((item) => String(item.text || "").trim().toLowerCase() === entry.text.toLowerCase()) || null;
+      let data = localHit;
+      if (!data) {
+        const detail = state.settings?.detailLevel || "standard";
+        const sKey = await sentenceKey(entry.text, sentenceLevelOf(state.settings?.sentenceLevel).id, detail);
+        if (!record.el.isConnected || record.deck?.token !== expectedToken) return;
+        if (sKey) data = cacheGetSentence(sKey);
+      }
+      if (data) {
+        record.data = data;
+        record.loading = false;
+        addHistory("sentence", data.text || entry.text);
+        mountResultSurface($(".layer-scroll", record.el), {
+          kind: "sentence",
+          content: sentencePage(data, { origin, relation, depth }),
+          animate
+        });
+        record.content = $(".layer-scroll", record.el)?.innerHTML || "";
+        return;
+      }
+      await hydrateSentenceLayer(record, entry.text);
+      return;
+    }
+
+    // Default: word
+    const key = normalizeWord(entry.text);
+    let data = DATA.words[key] ? ensureWord(DATA.words[key]) : null;
+    if (!data) {
+      const cached = cacheGetWord(key);
+      if (cached) data = ensureWord(cached);
+    }
+    if (data) {
+      record.data = data;
+      record.word = data.word;
+      record.loading = false;
+      addHistory("word", data.word);
+      mountResultSurface($(".layer-scroll", record.el), {
+        kind: "word",
+        content: wordPage(data, { origin, relation, depth }),
+        animate
+      });
+      record.content = $(".layer-scroll", record.el)?.innerHTML || "";
+      schedulePrefetch(data);
+      return;
+    }
+
+    if (!hasModelConfig()) {
+      const mini = makeMiniWord(entry.text, {}, origin, relation);
+      if (mini) {
+        record.data = mini;
+        record.word = mini.word;
+        record.loading = false;
+        mountResultSurface($(".layer-scroll", record.el), {
+          kind: "word",
+          content: wordPage(mini, { origin, relation, depth }),
+          animate
+        });
+        record.content = $(".layer-scroll", record.el)?.innerHTML || "";
+        return;
+      }
+      record.loading = false;
+      mountResultSurface($(".layer-scroll", record.el), {
+        kind: "word",
+        content: layerConnectPage(entry.text, origin, relation, depth),
+        animate
+      });
+      record.content = $(".layer-scroll", record.el)?.innerHTML || "";
+      return;
+    }
+
+    await hydrateLayerWithModel(record);
+  }
+
+  function stepDeckRecord(record, delta) {
+    if (!record?.deck || !record.el?.isConnected) return false;
+    const { items, index } = record.deck;
+    const nextIndex = index + Number(delta || 0);
+    if (nextIndex < 0) {
+      record.deckGesture?.playBoundaryBounce?.("start");
+      toast?.("已是词册首词");
+      return false;
+    }
+    if (nextIndex >= items.length) {
+      record.deckGesture?.playBoundaryBounce?.("end");
+      toast?.("已是词册末词");
+      return false;
+    }
+    record.deck.index = nextIndex;
+    record.deck.token += 1;
+    void renderDeckItemIntoRecord(record, items[nextIndex], { animate: false });
+    return true;
+  }
+
+  function stepActiveDeck(delta) {
+    const top = state.wordLayers[state.wordLayers.length - 1];
+    if (!top?.deck) return false;
+    return stepDeckRecord(top, delta);
+  }
+
+  async function openWordbookDeck({ bookId = "", bookName = "词汇书库", items = [], index = 0 } = {}) {
+    const cleanItems = (Array.isArray(items) ? items : [])
+      .map((item) => String(typeof item === "string" ? item : item?.term || "").trim())
+      .filter(Boolean);
+    if (!cleanItems.length) return;
+    if (state.sheetOpen) closeSheet({ immediate: true });
+
+    const startIndex = Math.max(0, Math.min(cleanItems.length - 1, Number(index) || 0));
+    const firstEntry = resolveDeckEntry(cleanItems[startIndex]);
+    const depth = state.wordLayers.length + 1;
+    const record = mountWordLayer({
+      word: firstEntry.label,
+      query: firstEntry.text,
+      kind: firstEntry.kind,
+      data: null,
+      origin: bookName,
+      relation: `${startIndex + 1} / ${cleanItems.length}`,
+      depth,
+      options: { fromWordbook: bookId },
+      content: ""
+    });
+
+    record.deck = {
+      bookId: String(bookId || ""),
+      bookName: String(bookName || "词汇书库"),
+      items: cleanItems,
+      index: startIndex,
+      token: 1
+    };
+
+    // Mount sleek deck progress header bar & floating swipe-preview edge pill inside the layer.
+    record.el.classList.add("has-deck");
+    const bar = document.createElement("div");
+    bar.className = "wb-deck-bar";
+    bar.innerHTML = `
+      <div class="wb-deck-bar-inner">
+        <span class="wb-deck-meta">
+          <span class="wb-deck-name">${esc(record.deck.bookName)}</span>
+          <span class="wb-deck-dot" aria-hidden="true">·</span>
+          <span class="wb-deck-count">${startIndex + 1} / ${cleanItems.length}</span>
+        </span>
+        <div class="wb-deck-controls">
+          <button class="wb-deck-btn" type="button" data-action="deck-prev" aria-label="上一个词">‹</button>
+          <button class="wb-deck-btn" type="button" data-action="deck-next" aria-label="下一个词">›</button>
+        </div>
+      </div>
+      <div class="wb-deck-progress" aria-hidden="true"><div class="wb-deck-progress-fill"></div></div>`;
+    record.el.prepend(bar);
+
+    const edgePill = document.createElement("div");
+    edgePill.className = "wb-deck-edge-pill";
+    edgePill.setAttribute("aria-hidden", "true");
+    record.el.appendChild(edgePill);
+
+    record.deckGesture = attachDeckSwipeGesture({
+      layerEl: record.el,
+      getDeck: () => record.deck,
+      isTopLayer: () => state.wordLayers[state.wordLayers.length - 1] === record,
+      getLabel: (raw) => shorten(resolveDeckEntry(raw).label, 22),
+      onStep: (delta) => stepDeckRecord(record, delta),
+      onBoundary: (edge) => toast?.(edge === "start" ? "已是词册首词" : "已是词册末词"),
+      reduceMotion
+    });
+
+    await renderDeckItemIntoRecord(record, cleanItems[startIndex], { animate: false });
+  }
+
   function popWordLayer() {
     const item = state.wordLayers.pop();
     if (!item) return;
+    item.deckGesture?.destroy?.();
     item.el.classList.remove("is-open");
     item.el.classList.add("is-closing");
     item.el.setAttribute("aria-hidden", "true");
@@ -704,6 +958,7 @@ export function createLayerController({
   function closeAllWordLayers({ immediate = false } = {}) {
     cancelLayerCleanupTimers();
     if (!state.wordLayers.length && !layerRoot.firstElementChild) return;
+    state.wordLayers.forEach((item) => item.deckGesture?.destroy?.());
     state.wordLayers = [];
     if (immediate) {
       layerRoot.innerHTML = "";
@@ -733,6 +988,16 @@ export function createLayerController({
     "layer-back"({ event }) {
       event.preventDefault();
       popWordLayer();
+    },
+    "deck-prev"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      stepActiveDeck(-1);
+    },
+    "deck-next"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      stepActiveDeck(1);
     },
     "retry-layer"({ event }) {
       event.preventDefault();
@@ -769,6 +1034,8 @@ export function createLayerController({
     openChunkLayer,
     hydrateSentenceLayer,
     openSentenceLayer,
+    openWordbookDeck,
+    stepActiveDeck,
     openWordLayerFromButton,
     openKeyLayer,
     popWordLayer,

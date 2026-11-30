@@ -41,6 +41,8 @@ export function createHistorySheet({
   cacheGetChunk,
   hasModelConfig,
   callWordbookAi,
+  batchLoader,
+  openWordbookDeck,
   navigate,
   runSearch,
   openWordLayer,
@@ -68,6 +70,61 @@ export function createHistorySheet({
     if (entry.kind === "chunk") return Boolean(cacheGetChunk(entry.text) || DATA.chunks?.[chunkSlug(entry.text)]);
     if (entry.kind === "word") return Boolean(cacheGetWord(entry.text) || DATA.words?.[normalizeWord(entry.text)]);
     return false;
+  }
+
+  function batchProgressCardHtml(book, job) {
+    if (!job || !book || job.bookId !== book.id) return "";
+    const total = Math.max(0, Number(job.total) || 0);
+    const ok = Math.max(0, Number(job.succeeded) || 0);
+    const fail = Math.max(0, Number(job.failed) || 0);
+    const done = Math.min(total, ok + fail);
+    const okPct = total ? Math.min(100, (ok / total) * 100) : 100;
+    const failPct = total ? Math.min(100 - okPct, (fail / total) * 100) : 0;
+    const running = job.status === "running";
+    const paused = job.status === "paused";
+    const uncachedRemaining = batchLoader ? batchLoader.uncachedTermsForBook(book).length : 0;
+
+    let statusText = "";
+    if (running) {
+      statusText = `后台加载中 · ${done}/${total}`;
+    } else if (paused) {
+      statusText = `已暂停 · 已完成 ${done}/${total}`;
+    } else if (total === 0) {
+      statusText = "本册词条已全部缓存";
+    } else if (fail > 0 && ok === 0) {
+      statusText = `加载失败 · 0/${total}`;
+    } else if (fail > 0) {
+      statusText = `加载完成 · 成功 ${ok}，失败 ${fail}`;
+    } else {
+      statusText = `加载完成 · 已缓存 ${ok}/${total}`;
+    }
+
+    const activeLine = running && job.activeTerms?.length
+      ? `<p class="wb-batch-sub">正在加载：<span class="notranslate" translate="no" lang="en">${esc(job.activeTerms.slice(0, 2).join(" · "))}</span></p>`
+      : "";
+
+    const failedPreview = fail > 0 && job.failedItems?.length
+      ? `<p class="wb-batch-fail-note">失败词条：${job.failedItems.slice(0, 3).map((it) => `<span class="notranslate" translate="no" lang="en">${esc(it.label)}</span>`).join("、")}${job.failedItems.length > 3 ? ` 等 ${job.failedItems.length} 词` : ""}${job.failedItems[0]?.reason ? `（${esc(shorten(job.failedItems[0].reason, 48))}）` : ""}</p>`
+      : "";
+
+    return `
+      <div class="wb-batch-card${running ? " is-running" : ""}${fail > 0 ? " has-failures" : ""}" id="wb-batch-card" data-book-id="${attr(book.id)}">
+        <div class="wb-batch-head">
+          <span class="wb-batch-status">${esc(statusText)}${fail > 0 && running ? ` <strong class="wb-batch-fail-pill">失败 ${fail}</strong>` : ""}</span>
+          <div class="wb-text-actions">
+            ${running ? `<button class="wb-text-btn" type="button" data-action="wb-batch-stop" data-book-id="${attr(book.id)}">暂停</button>` : ""}
+            ${!running && fail > 0 && hasModelConfig() ? `<button class="wb-text-btn is-accent" type="button" data-action="wb-batch-retry" data-book-id="${attr(book.id)}">重试失败 (${fail})</button>` : ""}
+            ${!running && paused && uncachedRemaining > 0 && hasModelConfig() ? `<button class="wb-text-btn is-accent" type="button" data-action="wb-batch-start" data-book-id="${attr(book.id)}">继续加载</button>` : ""}
+            ${!running ? `<button class="wb-text-btn" type="button" data-action="wb-batch-dismiss" data-book-id="${attr(book.id)}">收起</button>` : ""}
+          </div>
+        </div>
+        <div class="wb-batch-track" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="词册批量加载进度">
+          <div class="wb-batch-fill is-ok" style="width:${okPct.toFixed(2)}%"></div>
+          ${fail > 0 ? `<div class="wb-batch-fill is-fail" style="width:${failPct.toFixed(2)}%"></div>` : ""}
+        </div>
+        ${activeLine}
+        ${failedPreview}
+      </div>`;
   }
 
   function renderWordbooksPanel() {
@@ -125,11 +182,16 @@ export function createHistorySheet({
         <div class="wb-editorial-list">
           ${books.map((book) => {
             const cachedCount = book.items.filter((it) => isTermLocallyCached(it.term)).length;
+            const job = batchLoader?.getJob?.(book.id) || null;
+            const runningTag = job?.status === "running"
+              ? `<span class="wb-pin-tag wb-loading-tag">加载中 ${job.succeeded + job.failed}/${job.total}</span>`
+              : "";
             return `
               <button class="wb-list-row" type="button" data-action="wb-open-book" data-book-id="${attr(book.id)}">
                 <span class="wb-row-main">
                   <strong class="wb-row-title">${esc(book.name)}</strong>
                   ${book.system ? '<span class="wb-pin-tag">未分类</span>' : ""}
+                  ${runningTag}
                 </span>
                 <span class="wb-row-right" title="已缓存 ${cachedCount} 词">
                   <span>${book.items.length} 词</span>
@@ -140,19 +202,29 @@ export function createHistorySheet({
         </div>`;
     }
 
-    // View B: Clean single-book detail with AI 分册 + ··· menu
+    // View B: Clean single-book detail with 后台加载 + AI 分册 + ··· menu
     const book = wb.getBook(activeWordbookId) || books[0];
     if (!book) {
       activeWordbookId = null;
       return renderWordbooksPanel();
     }
     const otherBooks = books.filter((b) => b.id !== book.id);
+    const job = batchLoader?.getJob?.(book.id) || null;
+    const isBatchRunning = Boolean(job && job.status === "running");
+    const uncachedCount = batchLoader ? batchLoader.uncachedTermsForBook(book).length : 0;
+    const canBatchLoad = hasModelConfig() && Boolean(batchLoader) && (isBatchRunning || uncachedCount > 0);
+    const batchBtnHtml = canBatchLoad
+      ? (isBatchRunning
+          ? `<button class="wb-text-btn is-accent" type="button" data-action="wb-batch-stop" data-book-id="${attr(book.id)}">暂停加载</button>`
+          : `<button class="wb-text-btn" type="button" data-action="wb-batch-start" data-book-id="${attr(book.id)}" title="分批后台加载本册未缓存的 ${uncachedCount} 个词条">后台加载</button>`)
+      : "";
 
     return `
       ${auditBanner}
       <div class="wb-list-header">
         <button class="wb-text-btn wb-back-link" type="button" data-action="wb-back-shelf">← ${esc(book.name)} <span class="wb-list-meta">${book.items.length}</span></button>
         <div class="wb-text-actions">
+          ${batchBtnHtml}
           ${book.items.length >= 2 && hasModelConfig() ? `<button class="wb-text-btn is-accent" type="button" data-action="wb-ai-sort" data-book-id="${attr(book.id)}" ${wordbookSorting ? "disabled" : ""}>${wordbookSorting ? "分册中…" : "AI 分册"}</button>` : ""}
           <div class="wb-menu-wrap">
             <button class="wb-text-btn" type="button" data-action="wb-toggle-menu" aria-expanded="${wordbookMenuOpen}">···</button>
@@ -167,15 +239,16 @@ export function createHistorySheet({
           </div>
         </div>
       </div>
+      ${batchProgressCardHtml(book, job)}
       ${importBox}
       ${book.items.length ? `
         <div class="wb-editorial-list">
-          ${book.items.map((item) => {
+          ${book.items.map((item, idx) => {
             const entry = parseSavedEntry(item.term);
             const cached = isTermLocallyCached(item.term);
             return `
               <div class="wb-list-row wb-word-item">
-                <button class="wb-word-trigger" type="button" data-action="saved-item" data-term="${attr(item.term)}">
+                <button class="wb-word-trigger" type="button" data-action="saved-item" data-term="${attr(item.term)}" data-book-id="${attr(book.id)}" data-book-index="${idx}">
                   <span class="wb-cache-dot ${cached ? "is-cached" : ""}" title="${cached ? "本机已有词条缓存" : "未查词（点开按需查询）"}"></span>
                   <strong class="wb-row-title notranslate" translate="no" lang="en">${esc(shorten(entry.label, 42))}</strong>
                 </button>
@@ -574,6 +647,46 @@ export function createHistorySheet({
         renderHistoryContent();
       }
     },
+    "wb-batch-start"({ event, target }) {
+      event.preventDefault();
+      if (!batchLoader || !hasModelConfig()) return;
+      const bid = target.dataset.bookId || activeWordbookId;
+      const book = window.TALK_WORDBOOKS?.getBook(bid);
+      if (!book) return;
+      const uncached = batchLoader.uncachedTermsForBook(book);
+      if (!uncached.length) {
+        toast("本册词条已全部缓存");
+        renderHistoryContent();
+        return;
+      }
+      batchLoader.startBook(book);
+      renderHistoryContent();
+      toast(`开始后台加载 ${uncached.length} 个未缓存词条`);
+    },
+    "wb-batch-stop"({ event, target }) {
+      event.preventDefault();
+      const bid = target.dataset.bookId || activeWordbookId;
+      if (batchLoader?.stopBook(bid)) {
+        renderHistoryContent();
+        toast("已暂停后台加载");
+      }
+    },
+    "wb-batch-retry"({ event, target }) {
+      event.preventDefault();
+      if (!batchLoader || !hasModelConfig()) return;
+      const bid = target.dataset.bookId || activeWordbookId;
+      const book = window.TALK_WORDBOOKS?.getBook(bid);
+      if (!book) return;
+      batchLoader.retryFailed(book);
+      renderHistoryContent();
+      toast("正在重试失败词条");
+    },
+    "wb-batch-dismiss"({ event, target }) {
+      event.preventDefault();
+      const bid = target.dataset.bookId || activeWordbookId;
+      batchLoader?.dismissJob(bid);
+      renderHistoryContent();
+    },
     "wb-to-reader"({ event, target }) {
       event.preventDefault();
       wordbookMenuOpen = false;
@@ -584,6 +697,22 @@ export function createHistorySheet({
       event.preventDefault();
       const raw = String(target.dataset.term || "").trim();
       if (!raw) return;
+      const bid = String(target.dataset.bookId || "").trim();
+      const book = bid ? window.TALK_WORDBOOKS?.getBook(bid) : null;
+      if (book && Array.isArray(book.items) && book.items.length && openWordbookDeck) {
+        const idxAttr = Number(target.dataset.bookIndex);
+        const index = Number.isInteger(idxAttr) && idxAttr >= 0 && idxAttr < book.items.length
+          ? idxAttr
+          : Math.max(0, book.items.findIndex((it) => String(it.term || "").toLowerCase() === raw.toLowerCase()));
+        closeSheet({ immediate: true });
+        void openWordbookDeck({
+          bookId: book.id,
+          bookName: book.name,
+          items: book.items.map((it) => it.term),
+          index
+        });
+        return;
+      }
       const entry = parseSavedEntry(raw);
       if (!entry.text) return;
       closeSheet({ immediate: true });
@@ -648,9 +777,20 @@ export function createHistorySheet({
     }
   };
 
+  function refreshBatchProgress(bookId) {
+    if (!state.sheetOpen || historySheetTab !== "wordbooks") return;
+    const holder = $("#sheet-scroll");
+    if (!holder) return;
+    // Update live if currently viewing this book or the shelf list, preserving scroll cleanly.
+    if (!activeWordbookId || activeWordbookId === bookId) {
+      renderHistoryContent({ preserveScroll: true });
+    }
+  }
+
   return {
     openHistorySheet,
     renderHistoryContent,
+    refreshBatchProgress,
     isTermLocallyCached,
     updateWordbookImportHint,
     actions

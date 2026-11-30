@@ -394,3 +394,9 @@
   background: var(--paper-deep);
   color: var(--ink);
 }
+
+[data-theme="still"] .wb-cache-dot.is-cached,
+[data-theme="still"] .wb-batch-fill.is-ok {
+  background: var(--ink);
+  border-color: var(--ink);
+}

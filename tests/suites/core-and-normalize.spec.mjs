@@ -31,6 +31,7 @@ import {
   festivalDailyWord,
   pickDailyWord
 } from "../../js/features/daily-word.js";
+import { swipeDragOffset, shouldCommitSwipe } from "../../js/features/wordbook-deck.js";
 
 suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s) => {
   s.test("detectParadigm, sanitizeQuery, posAbbr and slug helpers handle edge inputs", async (_state, t) => {
@@ -244,5 +245,25 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(xmas.word).toBe("yule");
     t.expect(xmas.isFestival).toBe(true);
     t.expect(xmas.dailyBadge).toContain("圣诞");
+  });
+
+  s.test("wordbook deck swipe physics applies non-linear drag resistance, threshold/flick commits, and rubber-band boundary cap", async (_state, t) => {
+    // Valid neighbor: progressive curve (responsive early, damped later, monotonically increasing).
+    const small = swipeDragOffset(-40, 390, true);
+    const large = swipeDragOffset(-200, 390, true);
+    t.expect(small < 0 && Math.abs(small) > 30 && Math.abs(small) < 40).toBe(true);
+    t.expect(Math.abs(large) > Math.abs(small) && Math.abs(large) < 200).toBe(true);
+
+    // Boundary rubber-band: strictly capped below ~62px even on huge pulls.
+    const edgeLight = swipeDragOffset(40, 390, false);
+    const edgeHeavy = swipeDragOffset(1000, 390, false);
+    t.expect(edgeLight > 0 && edgeLight < 35).toBe(true);
+    t.expect(edgeHeavy > edgeLight && edgeHeavy <= 62.5).toBe(true);
+
+    // Commit logic: below threshold slow drag bounces back; above threshold or fast flick commits; boundary never commits.
+    t.expect(shouldCommitSwipe({ dx: -30, durationMs: 320, viewportWidth: 390, hasNeighbor: true })).toBe(false);
+    t.expect(shouldCommitSwipe({ dx: -110, durationMs: 420, viewportWidth: 390, hasNeighbor: true })).toBe(true);
+    t.expect(shouldCommitSwipe({ dx: -45, durationMs: 70, viewportWidth: 390, hasNeighbor: true })).toBe(true);
+    t.expect(shouldCommitSwipe({ dx: 180, durationMs: 120, viewportWidth: 390, hasNeighbor: false })).toBe(false);
   });
 });

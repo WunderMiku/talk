@@ -65,6 +65,7 @@ import {
 import { createShareController } from "./features/share.js";
 import { createThemeSalon } from "./features/theme-salon.js";
 import { createPracticeFeature } from "./features/practice.js";
+import { createWordbookBatchLoader } from "./features/wordbook-batch.js";
 import { createTranslatorView } from "./views/translator.js";
 import { createStatusViews } from "./views/status.js";
 import { createWordView } from "./views/word.js";
@@ -84,7 +85,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "312"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "313"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -525,6 +526,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     hasModelConfig,
     lookupWordDeduped,
     modelLookup,
+    parseSavedEntry,
     addHistory,
     closeSheet,
     enhanceWordColumns,
@@ -533,12 +535,15 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     schedulePrefetch,
     updateCacheCorner,
     hideCacheCorner,
-    updateScrollLock
+    updateScrollLock,
+    toast
   });
   const {
     openWordLayer,
     openChunkLayer,
     openSentenceLayer,
+    openWordbookDeck,
+    stepActiveDeck,
     popWordLayer,
     closeAllWordLayers
   } = layers;
@@ -588,7 +593,21 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   });
   const { scheduleSettingsCommit } = settingsSheet;
 
-  const historySheet = createHistorySheet({
+  let historySheet = null;
+  const wordbookBatchLoader = createWordbookBatchLoader({
+    state,
+    parseSavedEntry,
+    isTermLocallyCached: (term) => historySheet?.isTermLocallyCached?.(term) || false,
+    hasModelConfig,
+    activeProfile,
+    applyProfileToSettings,
+    lookupWordDeduped,
+    modelLookup,
+    refreshCacheBorders,
+    onUpdate: (bookId) => historySheet?.refreshBatchProgress?.(bookId)
+  });
+
+  historySheet = createHistorySheet({
     state,
     data: DATA,
     openSheetShell,
@@ -603,6 +622,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     cacheGetChunk,
     hasModelConfig,
     callWordbookAi,
+    batchLoader: wordbookBatchLoader,
+    openWordbookDeck,
     navigate,
     runSearch,
     openWordLayer,
@@ -2024,6 +2045,19 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       }
       const input = $("#search-input");
       if (input && document.activeElement === input) input.blur();
+    }
+
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      const top = state.wordLayers[state.wordLayers.length - 1];
+      const active = document.activeElement;
+      const inField = Boolean(
+        active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || active.isContentEditable)
+      );
+      if (top?.deck && !state.sheetOpen && !inField && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        stepActiveDeck(event.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
     }
 
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {

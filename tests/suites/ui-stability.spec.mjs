@@ -1050,4 +1050,191 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(mobile.errors).toEqual([]);
     await mobile.close();
   });
+
+  s.test("wordbook batch loader hides without API, runs throttled background batches with failure progress segment & retry", async (state, t) => {
+    const seededBooks = {
+      version: 1,
+      books: [
+        {
+          id: "book-custom-batch",
+          name: "测试精读词册",
+          system: false,
+          createdAt: 1700000000000,
+          items: [
+            { term: "halcyon", addedAt: 1700000000001 },
+            { term: "petrichor", addedAt: 1700000000002 },
+            { term: "vellichor", addedAt: 1700000000003 }
+          ]
+        }
+      ]
+    };
+
+    // 1. Without API config: batch load button MUST NOT appear inside the classified wordbook.
+    const offlinePage = await state.env.newPage({ config: null });
+    await offlinePage.addInitScript((wb) => {
+      localStorage.setItem("talk.wordbooks.v1", JSON.stringify(wb));
+    }, seededBooks);
+    await offlinePage.open("/");
+    await offlinePage.click('[data-action="history"]');
+    await offlinePage.waitForSelector('[data-action="history-tab"][data-tab="wordbooks"]');
+    await offlinePage.click('[data-action="history-tab"][data-tab="wordbooks"]');
+    await offlinePage.click('[data-action="wb-open-book"][data-book-id="book-custom-batch"]');
+    await offlinePage.waitForSelector(".wb-word-item");
+    const offlineBtnCount = await offlinePage.locator('[data-action="wb-batch-start"]').count();
+    t.expect(offlineBtnCount).toBe(0);
+    await offlinePage.close();
+
+    // 2. With API config: 2 words succeed, 1 fails -> progress bar displays both ok & fail segments + retry button.
+    state.env.server.mock.on(
+      { task: "word", query: "halcyon" },
+      { content: { word: "halcyon", phonetic: "/ˈhæl.si.ən/", pos: "adj.", translation: "宁静祥和的", short: "calm and peaceful", senses: [{ zh: "宁静祥和的", en: "calm and peaceful" }] } }
+    );
+    state.env.server.mock.on(
+      { task: "word", query: "petrichor" },
+      { content: { word: "petrichor", phonetic: "/ˈpet.rɪ.kɔːr/", pos: "n.", translation: "雨后泥土清香", short: "earthy scent after rain", senses: [{ zh: "雨后泥土清香", en: "earthy scent after rain" }] } }
+    );
+    // lookup.js tries stream, then chatJson (+1 internal retry), so queue three 403s for Run 1, then 200 for manual Retry.
+    state.env.server.mock.queue(
+      { task: "word", query: "vellichor" },
+      [
+        { status: 403, body: { error: { message: "Mock rate limit" } } },
+        { status: 403, body: { error: { message: "Mock rate limit" } } },
+        { status: 403, body: { error: { message: "Mock rate limit" } } },
+        { content: { word: "vellichor", phonetic: "/ˈvel.ɪ.kɔːr/", pos: "n.", translation: "旧书店的沧桑感", short: "the wistfulness of used bookstores", senses: [{ zh: "旧书店的沧桑感", en: "the wistfulness of used bookstores" }] } }
+      ]
+    );
+
+    const page = await state.env.newPage();
+    await page.addInitScript((wb) => {
+      localStorage.setItem("talk.wordbooks.v1", JSON.stringify(wb));
+    }, seededBooks);
+    await page.open("/");
+    await page.click('[data-action="history"]');
+    await page.click('[data-action="history-tab"][data-tab="wordbooks"]');
+    await page.click('[data-action="wb-open-book"][data-book-id="book-custom-batch"]');
+    await page.waitForSelector('[data-action="wb-batch-start"]');
+    await page.click('[data-action="wb-batch-start"]');
+
+    await page.waitForSelector('[data-action="wb-batch-retry"]', { timeout: 10_000 });
+    const afterFirstRun = await page.evaluate(() => ({
+      status: document.querySelector(".wb-batch-status")?.textContent?.trim() || "",
+      okWidth: document.querySelector(".wb-batch-fill.is-ok")?.style.width || "",
+      failWidth: document.querySelector(".wb-batch-fill.is-fail")?.style.width || "",
+      cachedDots: document.querySelectorAll(".wb-cache-dot.is-cached").length,
+      failNote: document.querySelector(".wb-batch-fail-note")?.textContent?.trim() || ""
+    }));
+    t.expect(afterFirstRun.status).toContain("成功 2");
+    t.expect(afterFirstRun.status).toContain("失败 1");
+    t.expect(parseFloat(afterFirstRun.okWidth)).toBeGreaterThan(50);
+    t.expect(parseFloat(afterFirstRun.failWidth)).toBeGreaterThan(20);
+    t.expect(afterFirstRun.cachedDots).toBe(2);
+    t.expect(afterFirstRun.failNote).toContain("vellichor");
+
+    // 3. Retry the failed word -> all 3 become cached and failure segment disappears.
+    await page.click('[data-action="wb-batch-retry"]');
+    await page.waitForFunction(() => document.querySelectorAll(".wb-cache-dot.is-cached").length === 3, undefined, { timeout: 10_000 });
+    const finalFailFill = await page.locator(".wb-batch-fill.is-fail").count();
+    t.expect(finalFailFill).toBe(0);
+    t.expect(page.errors.filter((msg) => !/403/.test(msg))).toEqual([]);
+    await page.close();
+  });
+
+  s.test("wordbook rapid swipe-through deck supports threshold swipe, sub-threshold rebound, boundary bounce, and arrow keys", async (state, t) => {
+    const seededBooks = {
+      version: 1,
+      books: [
+        {
+          id: "book-deck-demo",
+          name: "速刷示范册",
+          system: false,
+          createdAt: 1700000000000,
+          items: [
+            { term: "serendipity", addedAt: 1700000000001 },
+            { term: "ephemeral", addedAt: 1700000000002 },
+            { term: "luminous", addedAt: 1700000000003 }
+          ]
+        }
+      ]
+    };
+
+    const page = await state.env.newPage({ viewport: { width: 390, height: 844 } });
+    await page.addInitScript((wb) => {
+      localStorage.setItem("talk.wordbooks.v1", JSON.stringify(wb));
+    }, seededBooks);
+    await page.open("/");
+    await page.click('[data-action="history"]');
+    await page.click('[data-action="history-tab"][data-tab="wordbooks"]');
+    await page.click('[data-action="wb-open-book"][data-book-id="book-deck-demo"]');
+    await page.click('[data-action="saved-item"][data-term="serendipity"]');
+    await page.waitForSelector(".word-layer.has-deck .word-title");
+
+    const dispatchSwipe = async (startX, endX, steps = 5) => {
+      await page.evaluate(({ sx, ex, n }) => {
+        const layer = document.querySelector(".word-layer.has-deck");
+        const target = layer.querySelector(".word-title") || layer;
+        const mkTouch = (x) => new Touch({ identifier: 1, target, clientX: x, clientY: 300, pageX: x, pageY: 300 });
+        target.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [mkTouch(sx)], changedTouches: [mkTouch(sx)] }));
+        for (let i = 1; i <= n; i += 1) {
+          const x = sx + ((ex - sx) * i) / n;
+          target.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, cancelable: true, touches: [mkTouch(x)], changedTouches: [mkTouch(x)] }));
+        }
+        target.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true, touches: [], changedTouches: [mkTouch(ex)] }));
+      }, { sx: startX, ex: endX, n: steps });
+    };
+
+    const readDeck = () => page.evaluate(() => ({
+      title: document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() || "",
+      count: document.querySelector(".wb-deck-count")?.textContent?.trim() || "",
+      prevDisabled: Boolean(document.querySelector('[data-action="deck-prev"]')?.disabled),
+      nextDisabled: Boolean(document.querySelector('[data-action="deck-next"]')?.disabled),
+      toast: document.getElementById("toast")?.textContent?.trim() || ""
+    }));
+
+    t.expect(await readDeck()).toEqual({
+      title: "serendipity",
+      count: "1 / 3",
+      prevDisabled: true,
+      nextDisabled: false,
+      toast: ""
+    });
+
+    // 1. Boundary pull right on first word -> stays at 1/3 with boundary notice.
+    await dispatchSwipe(120, 260);
+    await page.waitForTimeout(80);
+    const atStartEdge = await readDeck();
+    t.expect(atStartEdge.title).toBe("serendipity");
+    t.expect(atStartEdge.count).toBe("1 / 3");
+    t.expect(atStartEdge.toast).toContain("首词");
+
+    // 2. Small sub-threshold drag left (-24px) -> rebounds and stays on serendipity.
+    await dispatchSwipe(220, 196, 8);
+    await page.waitForTimeout(80);
+    t.expect((await readDeck()).title).toBe("serendipity");
+
+    // 3. Full swipe left beyond threshold (-140px) -> commits to ephemeral (2/3).
+    await dispatchSwipe(300, 140, 6);
+    await page.waitForFunction(() => document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() === "ephemeral");
+    t.expect((await readDeck()).count).toBe("2 / 3");
+
+    // 4. Keyboard ArrowRight -> advances to luminous (3/3) and disables next button.
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(() => document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() === "luminous");
+    const atLast = await readDeck();
+    t.expect(atLast.count).toBe("3 / 3");
+    t.expect(atLast.nextDisabled).toBe(true);
+
+    // 5. Boundary pull left on last word -> stays at 3/3 with end boundary notice.
+    await dispatchSwipe(280, 120, 6);
+    await page.waitForTimeout(80);
+    const atEndEdge = await readDeck();
+    t.expect(atEndEdge.title).toBe("luminous");
+    t.expect(atEndEdge.toast).toContain("末词");
+
+    // 6. Clicking prev button -> steps back to ephemeral (2/3).
+    await page.click('[data-action="deck-prev"]');
+    await page.waitForFunction(() => document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() === "ephemeral");
+    t.expect((await readDeck()).count).toBe("2 / 3");
+    t.expect(page.errors).toEqual([]);
+    await page.close();
+  });
 });
