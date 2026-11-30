@@ -20,6 +20,10 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     state.env.server.mock.setFallback("*", { content: NOTE });
   });
 
+  s.afterEach(async (state) => {
+    await state.env?.closeContexts?.();
+  });
+
   s.afterAll(async (state) => {
     if (state.env) await state.env.close();
   });
@@ -791,6 +795,10 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     // reveals it in place without navigating away into a nested layer).
     await page.click(".word-gloss[data-l2-mask]");
     await page.click(".rel-gloss[data-l2-mask]");
+    await page.waitForFunction(() => {
+      const gloss = document.querySelector(".word-gloss[data-l2-mask]");
+      return Boolean(gloss && getComputedStyle(gloss).filter === "none");
+    });
     const revealedState = await page.evaluate(() => {
       const gloss = document.querySelector(".word-gloss[data-l2-mask]");
       const rel = document.querySelector(".rel-gloss[data-l2-mask]");
@@ -925,7 +933,14 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await desktop.waitForSelector(".module-switch.has-indicator");
     for (const theme of themes) {
       await desktop.evaluate((id) => window.TALK_THEME.apply(id), theme);
-      await desktop.waitForTimeout(120);
+      await desktop.waitForFunction(() => {
+        const ind = document.querySelector(".module-indicator");
+        const btn = document.querySelector(".module-btn.active");
+        if (!ind || !btn) return false;
+        const ir = ind.getBoundingClientRect();
+        const br = btn.getBoundingClientRect();
+        return Math.abs(ir.left - br.left) <= 0.5 && Math.abs(ir.top - br.top) <= 0.5 && Math.abs(ir.width - br.width) <= 0.5;
+      }, { timeout: 2000 }).catch(() => {});
       const res = await desktop.evaluate(() => {
         const sw = document.querySelector(".module-switch");
         const ind = document.querySelector(".module-indicator");
@@ -1234,6 +1249,125 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="deck-prev"]');
     await page.waitForFunction(() => document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() === "ephemeral");
     t.expect((await readDeck()).count).toBe("2 / 3");
+    t.expect(page.errors).toEqual([]);
+    await page.close();
+  });
+
+  s.test("RSS subscriptions manage feeds in Settings, pin editorial dispatch on Home (only when populated), and jump straight into Intensive Reading from Reader RSS drawer", async (state, t) => {
+    const page = await state.env.newPage({ viewport: { width: 1280, height: 800 } });
+
+    const essaysXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <channel>
+          <title>Aeon Editorial</title>
+          <link>https://aeon.example.org</link>
+          <item>
+            <title>The Architecture of Slow Reading</title>
+            <dc:creator>Clara Vance</dc:creator>
+            <link>https://aeon.example.org/slow-reading</link>
+            <pubDate>Sun, 29 Nov 2026 09:00:00 GMT</pubDate>
+            <description><![CDATA[<p>Reading slowly is not a retreat from modern life; it is the craft of noticing how sentences carry weight.</p><p>When a reader pauses over an unfamiliar verb, meaning takes root.</p>]]></description>
+          </item>
+          <item>
+            <title>Notes on Everyday Metaphor</title>
+            <dc:creator>Julian Mercer</dc:creator>
+            <link>https://aeon.example.org/everyday-metaphor</link>
+            <pubDate>Sat, 28 Nov 2026 08:00:00 GMT</pubDate>
+            <description><![CDATA[<p>Metaphors are quiet scaffolding inside ordinary speech, shaping what feels obvious before we argue.</p>]]></description>
+          </item>
+        </channel>
+      </rss>`;
+
+    const emptyXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0">
+        <channel>
+          <title>Silent Dispatch</title>
+          <link>https://silent.example.org</link>
+        </channel>
+      </rss>`;
+
+    await page.route("**/__rss/essays.xml", (route) => route.fulfill({
+      status: 200,
+      contentType: "application/rss+xml; charset=utf-8",
+      body: essaysXml
+    }));
+    await page.route("**/__rss/empty.xml", (route) => route.fulfill({
+      status: 200,
+      contentType: "application/rss+xml; charset=utf-8",
+      body: emptyXml
+    }));
+
+    // 1. Fresh Home: no RSS pinned -> #home-rss must NOT render at all.
+    await page.open("/");
+    await page.waitForSelector(".search-card");
+    t.expect(await page.locator("#home-rss").count()).toBe(0);
+
+    // 2. Open Settings -> Reading: add both feeds (populated + empty).
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="reading"]');
+    await page.waitForSelector("#rss-settings-card");
+
+    const origin = new URL(page.url()).origin;
+    await page.fill("#rss-url-input", `${origin}/__rss/empty.xml`);
+    await page.click('[data-action="rss-add"]');
+    await page.waitForFunction(() => document.querySelectorAll("#rss-settings-card .rss-feed-row").length === 1);
+
+    await page.fill("#rss-url-input", `${origin}/__rss/essays.xml`);
+    await page.click('[data-action="rss-add"]');
+    await page.waitForFunction(() => document.querySelectorAll("#rss-settings-card .rss-feed-row").length === 2);
+
+    // 3. Pin the EMPTY feed -> Home MUST still hide #home-rss because it has 0 articles.
+    const emptyPinBtn = page.locator('#rss-settings-card .rss-feed-row', { hasText: "Silent Dispatch" }).locator('[data-action="rss-pin"]');
+    await emptyPinBtn.click();
+    await page.waitForTimeout(80);
+    t.expect(await page.locator("#home-rss").count()).toBe(0);
+
+    // 4. Pin the POPULATED feed -> Home immediately renders editorial dispatch with latest title & author.
+    const essaysPinBtn = page.locator('#rss-settings-card .rss-feed-row', { hasText: "Aeon Editorial" }).locator('[data-action="rss-pin"]');
+    await essaysPinBtn.click();
+    await page.waitForSelector("#home-rss .rss-dispatch-title");
+
+    // Close settings and verify Home RSS card content & layout order (below recent, above salon).
+    await page.click('[data-action="save-settings"]');
+    await page.waitForTimeout(120);
+    const homeRss = await page.evaluate(() => {
+      const card = document.querySelector("#home-rss");
+      const recentR = document.querySelector(".home-recent")?.getBoundingClientRect();
+      const rssR = card?.getBoundingClientRect();
+      const salonR = document.querySelector("#theme-salon")?.getBoundingClientRect();
+      return {
+        source: card?.querySelector("h2")?.textContent?.trim() || "",
+        title: card?.querySelector(".rss-dispatch-title")?.textContent?.trim() || "",
+        byline: card?.querySelector(".rss-dispatch-byline")?.textContent?.trim() || "",
+        betweenRecentAndSalon: Boolean(recentR && rssR && salonR && rssR.top >= recentR.bottom - 1 && salonR.top >= rssR.bottom - 1)
+      };
+    });
+    t.expect(homeRss.source).toBe("Aeon Editorial");
+    t.expect(homeRss.title).toBe("The Architecture of Slow Reading");
+    t.expect(homeRss.byline).toContain("Clara Vance");
+    t.expect(homeRss.betweenRecentAndSalon).toBe(true);
+
+    // 5. Switch to Intensive Reader -> verify RSS articles bar appears -> open modal -> see all articles -> click one to jump straight into Intensive Reading!
+    await page.click('.module-btn[data-module="reader"]');
+    await page.waitForSelector(".reader-rss-entry");
+    await page.click('[data-reader-action="rss-open-modal"]');
+    await page.waitForSelector(".reader-rss-sheet");
+    const modalArticles = await page.evaluate(() =>
+      Array.from(document.querySelectorAll(".reader-rss-article-title")).map((el) => el.textContent.trim())
+    );
+    t.expect(modalArticles).toEqual([
+      "The Architecture of Slow Reading",
+      "Notes on Everyday Metaphor"
+    ]);
+
+    await page.locator('.reader-rss-article', { hasText: "Notes on Everyday Metaphor" }).click();
+    await page.waitForSelector(".pdf-sheet .pdf-en-prose");
+    const readerDoc = await page.evaluate(() => ({
+      title: document.querySelector(".pdf-cover-en, .pdf-doc-title, .reader-doc-head, .pdf-sheet")?.textContent || "",
+      prose: document.querySelector(".pdf-en-prose")?.textContent || ""
+    }));
+    t.expect(readerDoc.prose).toContain("Metaphors are quiet scaffolding inside ordinary speech");
     t.expect(page.errors).toEqual([]);
     await page.close();
   });

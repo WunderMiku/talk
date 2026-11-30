@@ -108,6 +108,7 @@ export function createSettingsSheet({
   refreshThemedPage,
   getWord,
   scheduleThemeExamples,
+  rssService = null,
   toast
 }) {
   const VALID_TABS = new Set(["model", "reading", "appearance", "data"]);
@@ -395,6 +396,71 @@ export function createSettingsSheet({
       </section>`;
   }
 
+  function rssCardBodyHtml() {
+    if (!rssService) return "";
+    const feeds = rssService.listFeeds();
+    const rssState = rssService.getState();
+    const totalArticles = feeds.reduce((sum, f) => sum + (f.items?.length || 0), 0);
+    return `
+      <div class="settings-card-head">
+        <span class="settings-subhead">RSS 订阅</span>
+        <div class="rss-head-right">
+          ${feeds.length ? `<span class="mono">${feeds.length} 源 · ${totalArticles} 篇</span>` : `<span class="mono">外刊与博客</span>`}
+          ${feeds.length ? `<button class="link-btn rss-refresh-all-btn" type="button" data-action="rss-refresh-all">刷新全部</button>` : ""}
+        </div>
+      </div>
+      <p class="api-note rss-settings-hint">添加英文外刊或博客 RSS / Atom 订阅源；可固定其中一个到首页展示最新一篇文章，并在「精读」页查看全部文章。</p>
+      <div class="rss-add-row">
+        <input class="rss-input" id="rss-url-input" type="url" placeholder="https://aeon.co/feed.rss" spellcheck="false" autocomplete="off" aria-label="RSS 订阅地址" />
+        <input class="rss-input rss-input-name" id="rss-name-input" type="text" placeholder="名称（可选）" spellcheck="false" autocomplete="off" aria-label="订阅源名称" />
+        <button class="btn btn-primary settings-compact-btn rss-add-btn" type="button" data-action="rss-add">添加</button>
+      </div>
+      ${feeds.length
+        ? `<div class="rss-feed-list" role="list" aria-label="已添加的 RSS 订阅源">
+            ${feeds.map((feed) => `
+              <div class="rss-feed-row${feed.isPinned ? " is-pinned" : ""}" role="listitem" data-feed-id="${attr(feed.id)}">
+                <div class="rss-feed-info">
+                  <div class="rss-feed-title-line">
+                    <strong>${esc(feed.displayTitle)}</strong>
+                    ${feed.isPinned ? `<span class="rss-pin-tag">首页固定</span>` : ""}
+                  </div>
+                  <span class="rss-feed-meta">
+                    ${esc(feed.host || feed.url)} · ${feed.isRefreshing ? "拉取中…" : `${feed.items.length} 篇文章`}
+                  </span>
+                  ${feed.error ? `<span class="rss-feed-error">${esc(shorten(feed.error, 110))}</span>` : ""}
+                </div>
+                <div class="rss-feed-actions">
+                  <button class="level-chip rss-action-chip${feed.isPinned ? " active" : ""}" type="button" data-action="rss-pin" data-feed-id="${attr(feed.id)}" aria-pressed="${feed.isPinned}">${feed.isPinned ? "取消固定" : "固定首页"}</button>
+                  <button class="level-chip rss-action-chip" type="button" data-action="rss-refresh" data-feed-id="${attr(feed.id)}" ${feed.isRefreshing ? "disabled" : ""}>${feed.isRefreshing ? "刷新中" : "刷新"}</button>
+                  <button class="level-chip rss-action-chip is-danger" type="button" data-action="rss-remove" data-feed-id="${attr(feed.id)}">删除</button>
+                </div>
+              </div>`).join("")}
+          </div>`
+        : `<p class="rss-empty-note">尚未添加订阅源。未固定或源内暂无文章时，首页不会显示 RSS 栏目。</p>`}
+      <details class="settings-hint-disclosure rss-proxy-disclosure"${rssState.proxyUrl ? " open" : ""}>
+        <summary>网页 CORS 代理前缀（可选）</summary>
+        <p class="api-note">部分外刊源在浏览器端受 CORS 限制（Android App 端原生直连不受影响）。可填入自建代理前缀，例如 <code>https://your-proxy/?url=</code> 或使用 <code>{url}</code> 占位。</p>
+        <div class="rss-proxy-row">
+          <input class="rss-input" id="rss-proxy-input" type="url" value="${attr(rssState.proxyUrl || "")}" placeholder="留空表示直接请求" spellcheck="false" autocomplete="off" aria-label="RSS CORS 代理前缀" />
+          <button class="btn btn-secondary settings-compact-btn" type="button" data-action="rss-save-proxy">保存</button>
+        </div>
+      </details>`;
+  }
+
+  function refreshRssSettingsCard() {
+    const card = $("#rss-settings-card", overlayRoot || document);
+    if (!card || !rssService) return;
+    // Preserve draft text in the URL/name inputs if the user is typing.
+    const prevUrl = $("#rss-url-input", card)?.value || "";
+    const prevName = $("#rss-name-input", card)?.value || "";
+    card.innerHTML = rssCardBodyHtml();
+    const urlInput = $("#rss-url-input", card);
+    const nameInput = $("#rss-name-input", card);
+    if (urlInput && prevUrl) urlInput.value = prevUrl;
+    if (nameInput && prevName) nameInput.value = prevName;
+    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(card);
+  }
+
   function readingSettingsHtml(draft) {
     const engine = draft.ttsEngine === "qwen" ? "qwen" : "native";
     const budget = Number(draft.reverseMaxTokens) || 1500;
@@ -469,6 +535,8 @@ export function createSettingsSheet({
         </div>
         <div id="tts-card-body">${ttsCardBodyHtml(draft)}</div>
       </section>
+
+      ${rssService ? `<section class="settings-card" id="rss-settings-card">${rssCardBodyHtml()}</section>` : ""}
 
       <details class="settings-card settings-disclosure">
         <summary class="settings-disclosure-head">
@@ -1068,12 +1136,78 @@ export function createSettingsSheet({
       await state.installPrompt.userChoice.catch(() => null);
       state.installPrompt = null;
       target.hidden = true;
+    },
+    async "rss-add"({ event }) {
+      event.preventDefault();
+      if (!rssService) return;
+      const urlInput = $("#rss-url-input", overlayRoot || document);
+      const nameInput = $("#rss-name-input", overlayRoot || document);
+      const url = String(urlInput?.value || "").trim();
+      const title = String(nameInput?.value || "").trim();
+      if (!url) {
+        toast("请输入 RSS 订阅地址");
+        urlInput?.focus();
+        return;
+      }
+      if (urlInput) urlInput.value = "";
+      if (nameInput) nameInput.value = "";
+      const res = await rssService.addFeed({ url, title });
+      refreshRssSettingsCard();
+      if (res.ok) {
+        toast(res.duplicate ? `已刷新订阅源（${res.feed?.items?.length || 0} 篇）` : `已添加订阅源 · 获取到 ${res.count || 0} 篇文章`);
+      } else {
+        toast(res.error || "添加失败");
+      }
+    },
+    "rss-pin"({ event, target }) {
+      event.preventDefault();
+      if (!rssService) return;
+      const feedId = target.dataset.feedId || "";
+      if (!feedId) return;
+      const pinnedId = rssService.togglePinFeed(feedId);
+      refreshRssSettingsCard();
+      toast(pinnedId ? "已固定到首页（有文章时自动展示）" : "已取消首页固定");
+    },
+    async "rss-refresh"({ event, target }) {
+      event.preventDefault();
+      if (!rssService) return;
+      const feedId = target.dataset.feedId || "";
+      if (!feedId) return;
+      const res = await rssService.refreshFeed(feedId);
+      refreshRssSettingsCard();
+      toast(res.ok ? `已刷新 · ${res.count || 0} 篇文章` : (res.error || "刷新失败"));
+    },
+    async "rss-refresh-all"({ event }) {
+      event.preventDefault();
+      if (!rssService) return;
+      toast("正在刷新全部 RSS 订阅…");
+      const res = await rssService.refreshAllFeeds();
+      refreshRssSettingsCard();
+      toast(res.fail ? `刷新完成：${res.ok} 成功，${res.fail} 失败` : `已刷新全部 ${res.ok} 个订阅源`);
+    },
+    "rss-remove"({ event, target }) {
+      event.preventDefault();
+      if (!rssService) return;
+      const feedId = target.dataset.feedId || "";
+      if (!feedId) return;
+      rssService.removeFeed(feedId);
+      refreshRssSettingsCard();
+      toast("已删除该订阅源");
+    },
+    "rss-save-proxy"({ event }) {
+      event.preventDefault();
+      if (!rssService) return;
+      const input = $("#rss-proxy-input", overlayRoot || document);
+      const val = String(input?.value || "").trim();
+      rssService.setProxyUrl(val);
+      toast(val ? "已保存 RSS 代理前缀" : "已清空 RSS 代理前缀");
     }
   };
 
   return {
     openSettingsSheet,
     renderSettingsContent,
+    refreshRssSettingsCard,
     scheduleSettingsCommit,
     commitSettingsDraft,
     flushSettingsDraft,

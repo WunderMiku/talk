@@ -27,6 +27,9 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     state.env.server.mock.requests = [];
     state.env.server.mock.requestCount = {};
   });
+  s.afterEach(async (state) => {
+    await state.env?.closeContexts?.();
+  });
   s.afterAll(async (state) => {
     if (state.env) await state.env.close();
   });

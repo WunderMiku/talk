@@ -2499,3 +2499,143 @@
   letter-spacing: 0.01em;
 }
 .wb-import-hint[hidden] { display: none; }
+
+/* ============================================================
+   Intensive Reader: RSS Subscribed Articles Drawer
+   ============================================================ */
+.reader-wb-entry + .reader-rss-entry {
+  margin-top: -12px;
+}
+
+.reader-rss-sheet {
+  max-width: 600px;
+}
+
+.reader-rss-head-left {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.reader-rss-head-sub {
+  font: 500 12px/1.2 var(--font-mono, monospace);
+  color: var(--ink-muted, #636159);
+}
+
+.reader-rss-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.reader-rss-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.reader-rss-filter {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line, rgba(22, 22, 20, 0.14));
+  background: var(--surface, #fcfbf7);
+  color: var(--ink-muted, #636159);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.reader-rss-filter.is-active {
+  background: var(--ink, #161614);
+  border-color: var(--ink, #161614);
+  color: var(--bg, #f6f4ec);
+}
+
+.reader-rss-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reader-rss-article {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line, rgba(22, 22, 20, 0.11));
+  background: var(--surface, #fcfbf7);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.14s ease;
+}
+
+.reader-rss-article:hover {
+  border-color: var(--ink, #161614);
+  transform: translateY(-1px);
+}
+
+.reader-rss-article-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 600 11px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted, #636159);
+}
+
+.reader-rss-article-title {
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink, #161614);
+}
+
+.reader-rss-article-byline {
+  font-family: var(--font-display, Georgia, serif);
+  font-style: italic;
+  font-size: 12.5px;
+  color: var(--ink-muted, #636159);
+}
+
+.reader-rss-article-summary {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-soft, #47453f);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.reader-rss-article-cta {
+  margin-top: 2px;
+  font: 600 12px/1.2 var(--font-mono, monospace);
+  color: var(--ink, #161614);
+}
+
+.reader-rss-empty {
+  padding: 28px 12px;
+  text-align: center;
+  color: var(--ink-muted, #636159);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.reader-rss-empty p {
+  margin: 0;
+  font-size: 13.5px;
+}
+

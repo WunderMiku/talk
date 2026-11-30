@@ -29,6 +29,9 @@
     wbSmartFilter: true,
     wbGenerating: false,
     wbSheetOpen: false,
+    rssSheetOpen: false,
+    rssFeedFilter: "all",
+    rssRefreshing: false,
     showSimplified: true,
     modalOpen: false,
     opts: {
@@ -538,6 +541,89 @@ A more mature generation of tools will learn when to get out of the way—and wh
     return entryHtml + modalHtml;
   }
 
+  function renderRssReaderBarHtml() {
+    const feeds = bridge()?.getRssFeeds?.() || [];
+    if (!feeds.length) return "";
+    const allArticles = bridge()?.getAllRssArticles?.({ feedId: "all" }) || [];
+    const activeFilter = readerState.rssFeedFilter !== "all" && feeds.some((f) => f.id === readerState.rssFeedFilter)
+      ? readerState.rssFeedFilter
+      : "all";
+    readerState.rssFeedFilter = activeFilter;
+
+    const entryMeta = allArticles.length
+      ? `${feeds.length} 个订阅源 · 共 ${allArticles.length} 篇文章`
+      : `${feeds.length} 个订阅源 · 暂无缓存文章`;
+
+    const entryHtml = `
+      <button type="button" class="reader-wb-entry reader-rss-entry" data-reader-action="rss-open-modal">
+        <span class="reader-wb-entry-left">
+          <span class="reader-wb-entry-title">RSS 订阅文章</span>
+          <span class="reader-wb-entry-meta">${esc(entryMeta)}</span>
+        </span>
+        <span class="reader-wb-entry-arrow">${allArticles.length ? "查看全部 →" : "去刷新 →"}</span>
+      </button>`;
+
+    if (!readerState.rssSheetOpen) {
+      return entryHtml;
+    }
+
+    const visibleArticles = activeFilter === "all"
+      ? allArticles
+      : allArticles.filter((art) => art.feedId === activeFilter);
+    const fmtDate = (ts) => bridge()?.formatRssDate?.(ts) || "";
+
+    const modalHtml = `
+      <div class="reader-wb-backdrop" data-reader-action="rss-close-modal">
+        <div class="reader-wb-sheet reader-rss-sheet" role="dialog" aria-modal="true" aria-label="RSS 订阅文章">
+          <div class="reader-wb-sheet-head">
+            <div class="reader-rss-head-left">
+              <strong>RSS 订阅文章</strong>
+              <span class="reader-rss-head-sub">${allArticles.length} 篇</span>
+            </div>
+            <div class="reader-rss-head-actions">
+              <button type="button" class="reader-wb-text-btn" data-reader-action="rss-refresh-all" ${readerState.rssRefreshing ? "disabled" : ""}>${readerState.rssRefreshing ? "刷新中…" : "刷新全部"}</button>
+              <button type="button" class="reader-wb-close" data-reader-action="rss-close-modal" aria-label="关闭">×</button>
+            </div>
+          </div>
+
+          <div class="reader-wb-sheet-body reader-rss-sheet-body">
+            ${feeds.length > 1 ? `
+              <div class="reader-rss-filters" role="tablist" aria-label="按订阅源筛选">
+                <button type="button" class="reader-rss-filter${activeFilter === "all" ? " is-active" : ""}" data-reader-action="rss-filter-feed" data-feed-id="all" role="tab" aria-selected="${activeFilter === "all"}">全部 (${allArticles.length})</button>
+                ${feeds.map((f) => `
+                  <button type="button" class="reader-rss-filter${activeFilter === f.id ? " is-active" : ""}" data-reader-action="rss-filter-feed" data-feed-id="${esc(f.id)}" role="tab" aria-selected="${activeFilter === f.id}">${esc(f.displayTitle)} (${f.items.length})</button>
+                `).join("")}
+              </div>` : ""}
+
+            ${visibleArticles.length ? `
+              <div class="reader-rss-list" role="list">
+                ${visibleArticles.map((art) => {
+                  const dateLabel = fmtDate(art.publishedAt);
+                  const byline = [art.author ? `By ${art.author}` : "", art.feedHost || ""].filter(Boolean).join(" · ");
+                  return `
+                    <button type="button" class="reader-rss-article" role="listitem" data-reader-action="rss-read-article" data-feed-id="${esc(art.feedId)}" data-article-id="${esc(art.id)}">
+                      <span class="reader-rss-article-top">
+                        <span class="reader-rss-article-feed">${esc(art.feedTitle)}</span>
+                        ${dateLabel ? `<span class="reader-rss-article-date">${esc(dateLabel)}</span>` : ""}
+                      </span>
+                      <span class="reader-rss-article-title notranslate" translate="no" lang="en">${esc(art.title)}</span>
+                      ${byline ? `<span class="reader-rss-article-byline">${esc(byline)}</span>` : ""}
+                      ${art.summary ? `<span class="reader-rss-article-summary notranslate" translate="no" lang="en">${esc(art.summary)}</span>` : ""}
+                      <span class="reader-rss-article-cta">进入精读 →</span>
+                    </button>`;
+                }).join("")}
+              </div>` : `
+              <div class="reader-rss-empty">
+                <p>该订阅源暂未拉取到文章。</p>
+                <button type="button" class="reader-ghost-btn" data-reader-action="rss-refresh-all" ${readerState.rssRefreshing ? "disabled" : ""}>${readerState.rssRefreshing ? "正在刷新…" : "立即刷新订阅"}</button>
+              </div>`}
+          </div>
+        </div>
+      </div>`;
+
+    return entryHtml + modalHtml;
+  }
+
   function renderRecentDocsHtml() {
     if (!readerState.recentDocs.length) return "";
     return `<div class="reader-recent">
@@ -590,6 +676,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
           </div>
         </div>
         ${renderWordbookGeneratorHtml()}
+        ${renderRssReaderBarHtml()}
         <div id="reader-recent-slot">${renderRecentDocsHtml()}</div>
       </section>
     `;
@@ -1086,6 +1173,61 @@ A more mature generation of tools will learn when to get out of the way—and wh
     if (!screen || screen.dataset.page !== "reader") return;
     screen.innerHTML = readerState.view === "doc" ? renderDocView() : renderInputPage();
     bindReaderDom(screen);
+  }
+
+  async function openRssArticle(article) {
+    if (!article || typeof article !== "object") return;
+    const b = bridge();
+    const title = String(article.title || "Untitled Article").trim();
+    const body = String(article.content || article.summary || "").trim();
+    const rawMd = body ? `# ${title}\n\n${body}` : `# ${title}\n\n${title}`;
+    const level = b?.getSentenceLevel?.() || "cet6";
+    let doc;
+    try {
+      doc = window.TALK_DOC_PARSER.parseText(rawMd, { level });
+    } catch (err) {
+      b?.toast?.(err?.message || "文章解析失败");
+      return;
+    }
+
+    readerState.rssSheetOpen = false;
+    readerState.wbSheetOpen = false;
+
+    if (b?.hasModelConfig?.()) {
+      await runDocPipeline(doc);
+      return;
+    }
+
+    // Without API key: still open directly into the Intensive Reading document view
+    // so users can read the full editorial layout and tap/select any word or phrase to look up.
+    readerState.abortController?.abort();
+    readerState.runSeq += 1;
+    readerState.doc = doc;
+    readerState.view = "doc";
+    readerState.docScrollTop = 0;
+    const byline = [article.author ? `By ${article.author}` : "", article.feedHost || ""].filter(Boolean).join(" · ");
+    readerState.overview = {
+      kind: "docOverview",
+      titleZh: article.feedTitle ? `${article.feedTitle} · 原文精读` : "RSS 原文精读",
+      subtitle: byline || "点击任意单词或划选短语即可查词",
+      genre: article.feedTitle || "RSS 订阅",
+      tone: "原文直读 · 配置 API 可开启全篇 AI 译注",
+      summary: article.summary || "当前为原文直读模式：可直接点选正文中的单词、短语或长句进行解析；在设置中配置模型 API 后即可生成全篇导读、双语意译与边注。",
+      readingTips: [],
+      glossary: []
+    };
+    readerState.overviewState = "done";
+    readerState.overviewError = "";
+    readerState.blockResults = new Map();
+    for (const blk of doc.blocks) {
+      if (blk.type === "passage") {
+        readerState.blockResults.set(blk.index, {
+          status: "done",
+          data: { kind: "docBlock", translation: "", focusSentence: null, notes: [] }
+        });
+      }
+    }
+    renderIntoScreen();
   }
 
   /* ---------- Two-Stage Pipeline & Concurrency Pool ---------- */
@@ -1883,6 +2025,39 @@ A more mature generation of tools will learn when to get out of the way—and wh
           renderIntoScreen();
           bridge()?.toast?.(err?.message || "生成文章失败，请重试");
         }
+      } else if (act === "rss-open-modal") {
+        readerState.rssSheetOpen = true;
+        renderIntoScreen();
+      } else if (act === "rss-close-modal") {
+        if (e.target !== target && target.classList.contains("reader-wb-backdrop")) return;
+        readerState.rssSheetOpen = false;
+        renderIntoScreen();
+      } else if (act === "rss-filter-feed") {
+        readerState.rssFeedFilter = target.dataset.feedId || "all";
+        renderIntoScreen();
+      } else if (act === "rss-refresh-all") {
+        if (readerState.rssRefreshing) return;
+        readerState.rssRefreshing = true;
+        renderIntoScreen();
+        try {
+          const res = await bridge()?.refreshAllRss?.();
+          if (res) {
+            bridge()?.toast?.(res.fail ? `刷新完成：${res.ok} 成功，${res.fail} 失败` : `已刷新全部 ${res.ok} 个订阅源`);
+          }
+        } finally {
+          readerState.rssRefreshing = false;
+          renderIntoScreen();
+        }
+      } else if (act === "rss-read-article") {
+        const feedId = target.dataset.feedId || "";
+        const articleId = target.dataset.articleId || "";
+        const all = bridge()?.getAllRssArticles?.({ feedId: feedId || "all" }) || [];
+        const art = all.find((item) => item.id === articleId && (!feedId || item.feedId === feedId)) || all[0];
+        if (!art) {
+          bridge()?.toast?.("未找到该篇文章，请刷新订阅重试");
+          return;
+        }
+        await openRssArticle(art);
       } else if (act === "load-sample") {
         await loadBuiltinSample();
       } else if (act === "start-read") {
@@ -2110,6 +2285,12 @@ A more mature generation of tools will learn when to get out of the way—and wh
       if (b) b.items.slice(0, 8).forEach((it) => readerState.wbSelected.add(it.term));
       readerState.wbSheetOpen = true;
       renderIntoScreen();
+    },
+    openArticle: (article) => openRssArticle(article),
+    refreshRss: () => {
+      if (readerState.view === "input") {
+        renderIntoScreen();
+      }
     },
     pageHtml() {
       return readerState.view === "doc" ? renderDocView() : renderInputPage();

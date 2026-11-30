@@ -24,6 +24,7 @@ import {
 } from "../../js/model/normalize.js";
 import {
   isEligibleDailyWord,
+  isNonDerogatoryDailyWord,
   easterSunday,
   thanksgivingDay,
   qingmingDay,
@@ -32,6 +33,7 @@ import {
   pickDailyWord
 } from "../../js/features/daily-word.js";
 import { swipeDragOffset, shouldCommitSwipe } from "../../js/features/wordbook-deck.js";
+import { parseRssFeedXml, buildRssRequestUrl } from "../../js/features/rss.js";
 
 suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s) => {
   s.test("detectParadigm, sanitizeQuery, posAbbr and slug helpers handle edge inputs", async (_state, t) => {
@@ -265,5 +267,113 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(shouldCommitSwipe({ dx: -110, durationMs: 420, viewportWidth: 390, hasNeighbor: true })).toBe(true);
     t.expect(shouldCommitSwipe({ dx: -45, durationMs: 70, viewportWidth: 390, hasNeighbor: true })).toBe(true);
     t.expect(shouldCommitSwipe({ dx: 180, durationMs: 120, viewportWidth: 390, hasNeighbor: false })).toBe(false);
+  });
+
+  s.test("daily word excludes derogatory/pejorative words from cache and wordbooks while preserving neutral and positive entries", async (_state, t) => {
+    // 1. Offline blocklist blocks uncached derogatory terms & inflections, allows neutral/positive words.
+    t.expect(isNonDerogatoryDailyWord("arrogant")).toBe(false);
+    t.expect(isNonDerogatoryDailyWord("hypocrites")).toBe(false);
+    t.expect(isNonDerogatoryDailyWord("sycophant")).toBe(false);
+    t.expect(isNonDerogatoryDailyWord("obnoxious")).toBe(false);
+    t.expect(isNonDerogatoryDailyWord("serendipity")).toBe(true);
+    t.expect(isNonDerogatoryDailyWord("resilient")).toBe(true);
+    t.expect(isNonDerogatoryDailyWord("lantern")).toBe(true);
+    t.expect(isNonDerogatoryDailyWord("threshold")).toBe(true);
+
+    // 2. Cached metadata with derogatory/pejorative label or gloss is excluded even if word is not in blocklist.
+    t.expect(isNonDerogatoryDailyWord("bookworm", {
+      word: "bookworm",
+      translation: "书呆子",
+      senses: [{ zh: "书呆子", tags: ["贬义"] }]
+    })).toBe(false);
+    t.expect(isNonDerogatoryDailyWord("egghead", {
+      word: "egghead",
+      translation: "书呆子",
+      note: "Usually disapproving or pejorative in spoken English."
+    })).toBe(false);
+
+    // 3. pickDailyWord skips derogatory wordbook & cached entries (including rejecting wordbook terms whose cache proved derogatory).
+    const picked = pickDailyWord({
+      date: new Date(2026, 2, 10), // non-festival Tuesday
+      wordbookTerms: ["arrogant", "hypocrite", "egghead", "halcyon"],
+      cachedWords: [
+        { word: "egghead", data: { word: "egghead", translation: "迂腐学者", note: "含贬义" } },
+        { word: "vile", data: { word: "vile", translation: "卑鄙的" } }
+      ],
+      builtinWords: { serendipity: { word: "serendipity", translation: "机缘巧合" } },
+      builtinDailyKeys: ["serendipity"]
+    });
+    t.expect(picked.word).toBe("halcyon");
+
+    // 4. If every personal candidate is derogatory, falls back cleanly to neutral/positive built-in dailyWords.
+    const fallback = pickDailyWord({
+      date: new Date(2026, 2, 10),
+      wordbookTerms: ["arrogant", "moron", "sycophant"],
+      cachedWords: [{ word: "despicable", data: { word: "despicable", translation: "卑鄙可耻的" } }],
+      builtinWords: { serendipity: { word: "serendipity", translation: "机缘巧合" } },
+      builtinDailyKeys: ["serendipity"]
+    });
+    t.expect(fallback.word).toBe("serendipity");
+    t.expect(fallback.dailySource).toBe("builtin");
+  });
+
+  s.test("RSS parser extracts title, author, date, link, summary & multi-paragraph content from RSS 2.0 and Atom 1.0 feeds", async (_state, t) => {
+    const rssXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+        <channel>
+          <title>Literary Review</title>
+          <link>https://lit.example.com</link>
+          <item>
+            <title>Older Essay</title>
+            <author>bob@example.com (Bob Stone)</author>
+            <link>https://lit.example.com/older</link>
+            <pubDate>Fri, 27 Nov 2026 10:00:00 GMT</pubDate>
+            <description><![CDATA[<p>First paragraph.</p>]]></description>
+          </item>
+          <item>
+            <title>On Quiet Craft &amp; Memory</title>
+            <dc:creator>Ada Lin</dc:creator>
+            <link>https://lit.example.com/quiet-craft</link>
+            <pubDate>Sun, 29 Nov 2026 12:00:00 GMT</pubDate>
+            <content:encoded><![CDATA[<p>Craft begins with attention.</p><p>Nothing hurried endures.</p>]]></content:encoded>
+          </item>
+        </channel>
+      </rss>`;
+
+    const rss = parseRssFeedXml(rssXml, "https://lit.example.com/feed.xml");
+    t.expect(rss.title).toBe("Literary Review");
+    t.expect(rss.items.length).toBe(2);
+    // Newest-first sort puts Nov 29 before Nov 27.
+    t.expect(rss.items[0].title).toBe("On Quiet Craft & Memory");
+    t.expect(rss.items[0].author).toBe("Ada Lin");
+    t.expect(rss.items[0].content).toBe("Craft begins with attention.\n\nNothing hurried endures.");
+    t.expect(rss.items[1].author).toBe("Bob Stone");
+
+    const atomXml = `<?xml version="1.0" encoding="utf-8"?>
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Design Notes</title>
+        <link href="https://design.example.org/" rel="alternate"/>
+        <entry>
+          <id>tag:design.example.org,2026:1</id>
+          <title>Paper &amp; Rhythm</title>
+          <author><name>Mina Cho</name></author>
+          <published>2026-11-29T08:30:00Z</published>
+          <link rel="alternate" href="/paper-rhythm"/>
+          <summary>Short lead on print rhythm.</summary>
+          <content type="html">&lt;p&gt;Good typography breathes.&lt;/p&gt;&lt;p&gt;Margins hold the eye.&lt;/p&gt;</content>
+        </entry>
+      </feed>`;
+
+    const atom = parseRssFeedXml(atomXml, "https://design.example.org/atom.xml");
+    t.expect(atom.title).toBe("Design Notes");
+    t.expect(atom.items.length).toBe(1);
+    t.expect(atom.items[0].title).toBe("Paper & Rhythm");
+    t.expect(atom.items[0].author).toBe("Mina Cho");
+    t.expect(atom.items[0].link).toBe("https://design.example.org/paper-rhythm");
+    t.expect(atom.items[0].content).toBe("Good typography breathes.\n\nMargins hold the eye.");
+
+    t.expect(buildRssRequestUrl("https://a.com/rss", "")).toBe("https://a.com/rss");
+    t.expect(buildRssRequestUrl("https://a.com/rss", "https://proxy.dev/?u=")).toBe("https://proxy.dev/?u=https%3A%2F%2Fa.com%2Frss");
+    t.expect(buildRssRequestUrl("https://a.com/rss", "https://proxy.dev/get?url={url}&raw=1")).toBe("https://proxy.dev/get?url=https%3A%2F%2Fa.com%2Frss&raw=1");
   });
 });

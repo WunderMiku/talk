@@ -13,6 +13,10 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
     state.env.server.mock.reset();
   });
 
+  s.afterEach(async (state) => {
+    await state.env?.closeContexts?.();
+  });
+
   s.afterAll(async (state) => {
     if (state.env) await state.env.close();
   });

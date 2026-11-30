@@ -32,12 +32,13 @@ js/
 │   ├── tts.js             系统原生 + Qwen 语音合成与音频缓存（talk.audio.v1）
 │   ├── theme-salon.js     首页主题沙龙策展与版本库（talk.themeDecks.v1）
 │   ├── practice.js        词条/意群「试写一句」微输出诊脉与持久化（talk.practice.v1）
-│   ├── daily-word.js      每日一词个人词册/缓存筛选（单词与长度限制）及东西方节日彩蛋日历
+│   ├── daily-word.js      每日一词个人词册/缓存筛选（单词/长度/屏蔽贬义词）及东西方节日彩蛋日历
+│   ├── rss.js             RSS / Atom 订阅管理、XML 解析、首页固定最新来信与精读文章聚合（talk.rss.v1）
 │   ├── wordbook-batch.js  分类词册并发限流后台批量加载、分段进度条与失败重试
 │   ├── wordbook-deck.js   词册速刷非线性阻尼左右滑动手势、阈值切换与边界橡胶回弹
 │   └── share.js           分享图段落选择与 1080px PNG 合成
 └── views/
-    ├── home.js            首页、每日词条与词单
+    ├── home.js            首页、每日词条、固定 RSS 编辑部来信与词单
     ├── word.js            词条页、多词性切换与主题例句块
     ├── chunk.js           意群页与颗粒度改判
     ├── sentence.js        句子页、三视角意群切分与信息推进
@@ -133,7 +134,7 @@ memory                                   记法
 | 位置 | 库 / 键 | 内容 | 策略 |
 | --- | --- | --- | --- |
 | IndexedDB | `talk.words.v1`（`entries` + `sentences`） | 完整词条与意群 JSON（意群键前缀 `chunk:`）及句子分析（`sha1(text\|level\|detail\|lang)`） | 永久保留；写入预存 `bytes`，`wordCacheSummary()` `O(1)` 汇总 |
-| IndexedDB | `talk.kv.v1` | 语境寻词多轮线程（`talk.reverse.threads.v1` / `talk.reverse.v2`）、翻译结果（`talk.translations.v3`，含 `.en` 键）与词条/意群造句诊脉记录（`talk.practice.v1`） | 永久保留；启动时自动从旧 `localStorage` 无损迁移 |
+| IndexedDB | `talk.kv.v1` | 语境寻词多轮线程（`talk.reverse.threads.v1` / `talk.reverse.v2`）、翻译结果（`talk.translations.v3`，含 `.en` 键）、造句诊脉记录（`talk.practice.v1`）与 RSS 订阅源及缓存文章（`talk.rss.v1`） | 永久保留；启动时自动从旧 `localStorage` 无损迁移 |
 | IndexedDB | `talk.wordbooks.v1` | 多词汇书库（默认「密集书库」与自定义分册） | 永久保留；支持 AI 零丢失分册审计 |
 | IndexedDB | `talk.docs.v1` | 长文精读本（解析结果与分段精读缓存） | 保留最近 20 篇，支持手动删除 |
 | IndexedDB | `talk.audio.v1` | Qwen 语音音频 Blob | 复用单连接 + 内存统计缓存，可一键清空 |
@@ -267,7 +268,7 @@ python3 -m http.server 8080     # 或任意静态服务器
 
 ## 自动化测试
 
-`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **15 组 75 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini）、核心工具与数据归一化、每日一词个人词池与东西方节日彩蛋、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词、意群、语境寻词多轮追问与重试、句子三视角切分、长文精读、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何、全 7 主题宽屏沙龙与三模式滑块对齐/层级对比、输入框中段插入、先英后中/试写一句输出诊脉与词册批量加载/速刷回归。细节见 [TESTING.md](TESTING.md)。
+`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **15 组 78 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini）、核心工具与数据归一化、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词、意群、语境寻词多轮追问与重试、句子三视角切分、长文精读、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何、全 7 主题宽屏沙龙与三模式滑块对齐/层级对比、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷与 RSS 订阅/首页固定/精读直达回归。细节见 [TESTING.md](TESTING.md)。
 
 ## 手工验收清单
 

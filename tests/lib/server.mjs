@@ -205,7 +205,10 @@ export class MockServer {
         else res.end();
       });
     });
-    this.server.keepAliveTimeout = 5_000;
+    // Keep idle sockets open longer than Chromium's pool window to avoid
+    // 5s keep-alive FIN races when pages load 30+ ESM submodules; stop() closes all sockets.
+    this.server.keepAliveTimeout = 65_000;
+    this.server.headersTimeout = 70_000;
     await new Promise((resolve) => this.server.listen(0, "127.0.0.1", resolve));
     this.port = this.server.address().port;
     return this;
@@ -307,10 +310,11 @@ export class MockServer {
       res.writeHead(403).end("forbidden");
       return;
     }
-    let stat;
+    let body;
     try {
-      stat = await fsp.stat(target);
+      const stat = await fsp.stat(target);
       if (stat.isDirectory()) throw new Error("dir");
+      body = await fsp.readFile(target);
     } catch (_) {
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end(`not found: ${pathname}`);
       return;
@@ -319,9 +323,9 @@ export class MockServer {
     res.writeHead(200, {
       "content-type": MIME[ext] || "application/octet-stream",
       "cache-control": "no-store",
-      "content-length": stat.size,
+      "content-length": body.length,
     });
-    fs.createReadStream(target).pipe(res);
+    res.end(body);
   }
 
   async handleMock(req, res, url) {

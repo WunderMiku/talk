@@ -5,6 +5,7 @@
 import { $, esc, attr, shorten, posLabel } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { pickDailyWord } from "../features/daily-word.js";
+import { formatRssDate } from "../features/rss.js";
 
 export function dayNumber(date = new Date()) {
   const start = new Date(date.getFullYear(), 0, 0);
@@ -38,7 +39,8 @@ export function createHomeView({
   themeSalonMarkup,
   currentThemeDeck,
   cachedWordRecords = () => [],
-  getWordbookTerms = () => []
+  getWordbookTerms = () => [],
+  getPinnedRssLatest = () => null
 }) {
   function dailyEntry(date = new Date()) {
     return pickDailyWord({
@@ -77,6 +79,69 @@ export function createHomeView({
     container.classList.remove("is-swapping");
     void container.offsetWidth;
     container.classList.add("is-swapping");
+  }
+
+  function homeRssMarkup() {
+    const pinned = getPinnedRssLatest();
+    if (!pinned || !pinned.feed || !pinned.item) return "";
+    const { feed, item } = pinned;
+    const dateLabel = formatRssDate(item.publishedAt);
+    const bylineParts = [];
+    if (item.author) bylineParts.push(`By ${item.author}`);
+    if (feed.host) bylineParts.push(feed.host);
+    const byline = bylineParts.join(" · ");
+    return `
+      <section class="section home-rss reveal is-in" id="home-rss" style="--d:2.2" aria-label="订阅来信">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">RSS DISPATCH · 订阅来信</span>
+            <h2>${esc(feed.displayTitle)}</h2>
+          </div>
+          <div class="rss-section-right">
+            ${dateLabel ? `<span class="side-note">${esc(dateLabel)}</span>` : ""}
+            <button class="rss-home-refresh" type="button" data-action="rss-refresh-home" title="刷新订阅" aria-label="刷新订阅">${icon("refresh")}</button>
+          </div>
+        </div>
+        <article class="rss-dispatch">
+          <div class="rss-dispatch-masthead">
+            <span class="mono">${esc(feed.host || feed.displayTitle)}</span>
+            <span class="rss-dispatch-badge"><i></i>最新一篇</span>
+          </div>
+          <h3 class="rss-dispatch-title notranslate" translate="no" lang="en">${esc(item.title)}</h3>
+          ${byline ? `<div class="rss-dispatch-byline">${esc(byline)}</div>` : ""}
+          ${item.summary ? `<p class="rss-dispatch-excerpt notranslate" translate="no" lang="en">${esc(item.summary)}</p>` : ""}
+          <div class="rss-dispatch-foot">
+            <button class="rss-dispatch-read-btn" type="button" data-action="rss-open-reader" data-feed-id="${attr(feed.id)}" data-article-id="${attr(item.id)}">
+              <span>进入精读</span>
+              <span class="rss-dispatch-arrow">${icon("arrowUpRight")}</span>
+            </button>
+            ${item.link ? `<a class="rss-dispatch-origin" href="${attr(item.link)}" target="_blank" rel="noopener noreferrer">阅读原文 ↗</a>` : ""}
+          </div>
+        </article>
+      </section>`;
+  }
+
+  function refreshHomeRss() {
+    const homeScreen = document.querySelector('.screen[data-page="home"]');
+    if (!homeScreen) return;
+    const existing = homeScreen.querySelector("#home-rss");
+    const html = homeRssMarkup();
+    if (!html) {
+      if (existing) existing.remove();
+      return;
+    }
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html.trim();
+    const nextNode = tpl.content.firstElementChild;
+    if (!nextNode) return;
+    if (existing) {
+      existing.replaceWith(nextNode);
+    } else {
+      const salon = homeScreen.querySelector("#theme-salon");
+      if (salon) salon.before(nextNode);
+      else homeScreen.appendChild(nextNode);
+    }
+    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(nextNode);
   }
 
   function homePage() {
@@ -163,6 +228,8 @@ export function createHomeView({
         </button>` : ""}
       </section>
 
+      ${homeRssMarkup()}
+
       <section class="section theme-salon reveal" id="theme-salon" style="--d:2.5">
         ${themeSalonMarkup(currentThemeDeck())}
       </section>
@@ -176,6 +243,7 @@ export function createHomeView({
     dailyEntry,
     visibleMoods,
     renderMoods,
+    refreshHomeRss,
     homePage
   };
 }

@@ -66,6 +66,7 @@ import { createShareController } from "./features/share.js";
 import { createThemeSalon } from "./features/theme-salon.js";
 import { createPracticeFeature } from "./features/practice.js";
 import { createWordbookBatchLoader } from "./features/wordbook-batch.js";
+import { createRssService, formatRssDate } from "./features/rss.js";
 import { createTranslatorView } from "./views/translator.js";
 import { createStatusViews } from "./views/status.js";
 import { createWordView } from "./views/word.js";
@@ -85,7 +86,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "313"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "314"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -548,6 +549,18 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     closeAllWordLayers
   } = layers;
 
+  let settingsSheetRef = null;
+  let homeViewRef = null;
+  const rssService = createRssService({
+    kvGet,
+    kvSet,
+    onChange: () => {
+      settingsSheetRef?.refreshRssSettingsCard?.();
+      homeViewRef?.refreshHomeRss?.();
+      window.TALK_READER?.refreshRss?.();
+    }
+  });
+
   const settingsSheet = createSettingsSheet({
     state,
     overlayRoot,
@@ -589,8 +602,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     refreshThemedPage,
     getWord,
     scheduleThemeExamples,
+    rssService,
     toast
   });
+  settingsSheetRef = settingsSheet;
   const { scheduleSettingsCommit } = settingsSheet;
 
   let historySheet = null;
@@ -640,9 +655,21 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     themeSalonMarkup,
     currentThemeDeck,
     cachedWordRecords,
-    getWordbookTerms: () => window.TALK_WORDBOOKS?.allTermsFlat?.() || []
+    getWordbookTerms: () => window.TALK_WORDBOOKS?.allTermsFlat?.() || [],
+    getPinnedRssLatest: () => rssService.getPinnedLatest()
   });
+  homeViewRef = homeView;
   const { renderMoods, homePage } = homeView;
+
+  function openReaderWithArticle(article) {
+    if (!article) return;
+    closeSheet({ immediate: true });
+    closeAllWordLayers({ immediate: true });
+    navigate({ name: "reader" }, { replace: false, instant: true, moduleSwitch: true });
+    window.setTimeout(() => {
+      void window.TALK_READER?.openArticle?.(article);
+    }, 60);
+  }
 
   function applyL2FirstMode() {
     const on = Boolean(state.settings?.l2First);
@@ -671,6 +698,25 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     ...layers.actions,
     ...settingsSheet.actions,
     ...historySheet.actions,
+    async "rss-refresh-home"({ event }) {
+      event.preventDefault();
+      const pinnedId = rssService.getState().pinnedFeedId;
+      if (!pinnedId) return;
+      const res = await rssService.refreshFeed(pinnedId);
+      toast(res.ok ? `已刷新 · ${res.count || 0} 篇文章` : (res.error || "刷新失败"));
+    },
+    "rss-open-reader"({ event, target }) {
+      event.preventDefault();
+      const feedId = target.dataset.feedId || "";
+      const articleId = target.dataset.articleId || "";
+      const list = rssService.getAllArticles({ feedId: feedId || "all" });
+      const article = list.find((item) => item.id === articleId) || list[0];
+      if (!article) {
+        toast("未找到该篇文章，请先刷新订阅");
+        return;
+      }
+      openReaderWithArticle(article);
+    },
     "toggle-l2-first"({ event }) {
       event.preventDefault();
       tapFeedback();
@@ -2151,6 +2197,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     setupInstallPrompt();
     setupViewportKeyboardSync();
     await initKvStore(KV_LEGACY_KEYS);
+    rssService.init();
     await window.TALK_WORDBOOKS?.initStore?.(state.saved);
     syncSavedFromWordbooks();
     await initThemeStore();
@@ -2299,6 +2346,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     renderRoute(initial, "forward", { instant: true });
     setupSmoothScroll();
     registerServiceWorker();
+    void rssService.refreshPinnedIfStale();
 
     // Expose a tiny debugging surface for the design review.
     window.TALK_APP = {
@@ -2324,6 +2372,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       navigate({ name: "reader" }, { replace: false, instant: true, moduleSwitch: true });
       window.setTimeout(() => window.TALK_READER?.selectWordbook?.(bookId), 80);
     },
+    openReaderWithArticle,
+    getRssFeeds: () => rssService.listFeeds(),
+    getAllRssArticles: (opts) => rssService.getAllArticles(opts),
+    refreshAllRss: () => rssService.refreshAllFeeds(),
+    formatRssDate: (ts) => formatRssDate(ts),
     hasModelConfig: () => hasModelConfig(),
     renderEntryBodyHtml: (kind, data) => {
       if (!data) return "";

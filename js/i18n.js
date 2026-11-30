@@ -220,11 +220,27 @@
     "用对了": "Landed",
     "语境缝隙": "Gap",
     "母语顺手说": "Native recast",
-    "母语编辑视角 · 校验搭配、语域与中式直译": "Native editor review · collocation, register & phrasing"
+    "母语编辑视角 · 校验搭配、语域与中式直译": "Native editor review · collocation, register & phrasing",
+    "RSS 订阅": "RSS feeds",
+    "外刊与博客": "Journals & blogs",
+    "刷新全部": "Refresh all",
+    "添加": "Add",
+    "固定首页": "Pin to home",
+    "取消固定": "Unpin",
+    "首页固定": "Pinned",
+    "RSS DISPATCH · 订阅来信": "RSS DISPATCH",
+    "最新一篇": "Latest",
+    "进入精读": "Intensive read",
+    "进入精读 →": "Intensive read →",
+    "阅读原文 ↗": "Original ↗",
+    "RSS 订阅文章": "RSS articles",
+    "查看全部 →": "Browse all →",
+    "去刷新 →": "Refresh →",
+    "网页 CORS 代理前缀（可选）": "Web CORS proxy prefix (optional)"
   };
 
   const EN_TO_ZH = Object.fromEntries(Object.entries(DICT).map(([zh, en]) => [en, zh]));
-  const SKIP = "input, textarea, select, option, [contenteditable], .reverse-markdown, .sentence-stage, .translation-text, .example-zh, .word-gloss, .word-short, .meaning-card, .example-card, .hero-note, .insight, .summary-card, .word-title, .chunk-title, .model-raw, .practice-natural-en, .practice-alt-en, .practice-your-line";
+  const SKIP = "input, textarea, select, option, [contenteditable], .reverse-markdown, .sentence-stage, .translation-text, .example-zh, .word-gloss, .word-short, .meaning-card, .example-card, .hero-note, .insight, .summary-card, .word-title, .chunk-title, .model-raw, .practice-natural-en, .practice-alt-en, .practice-your-line, .rss-dispatch-title, .rss-dispatch-excerpt, .reader-rss-article-title, .reader-rss-article-summary";
 
   let lang = DEFAULT_LANG;
   let observer = null;

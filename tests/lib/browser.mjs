@@ -62,16 +62,24 @@ export async function startEnv({ headless = true } = {}) {
       const settings = config === true ? modelSettings(server.origin) : modelSettings(server.origin, config);
       await context.addInitScript(
         ([cfg, th]) => {
+          if (!/^https?:$/i.test(location.protocol)) return;
           localStorage.setItem("talk.model.v1", JSON.stringify(cfg));
           localStorage.setItem("talk.theme.v1", th);
         },
         [settings, theme]
       );
     } else if (theme) {
-      await context.addInitScript((th) => localStorage.setItem("talk.theme.v1", th), theme);
+      await context.addInitScript((th) => {
+        if (!/^https?:$/i.test(location.protocol)) return;
+        localStorage.setItem("talk.theme.v1", th);
+      }, theme);
     }
 
     const page = await context.newPage();
+    context.on("close", () => contexts.delete(context));
+    page.on("close", () => {
+      if (contexts.has(context)) context.close().catch(() => {});
+    });
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error?.message || error)));
     page.on("console", (message) => {
@@ -84,11 +92,42 @@ export async function startEnv({ headless = true } = {}) {
 
     page.errors = errors;
 
-    /** Navigate and wait for the app shell to mount. */
+    /** Navigate and wait for the app shell to mount a route (retries on transient Chromium ERR_ABORTED). */
     page.open = async (hash = "/") => {
-      await page.goto(`${server.origin}${hash}`, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector(".screen", { timeout: 10_000 });
+      const targetUrl = `${server.origin}${hash}`;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          if (attempt > 0) await page.goto("about:blank").catch(() => {});
+          errors.length = 0;
+          await page.goto(targetUrl, { waitUntil: "domcontentloaded" });
+          await page.waitForSelector(".screen[data-page]", { timeout: attempt === 0 ? 4_000 : 10_000 });
+          return page;
+        } catch (err) {
+          if (attempt === 2) throw err;
+        }
+      }
       return page;
+    };
+
+    const rawReload = page.reload.bind(page);
+    page.reload = async (options = {}) => {
+      const url = page.url();
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          const res = attempt === 0
+            ? await rawReload(options)
+            : await (async () => {
+                await page.goto("about:blank").catch(() => {});
+                errors.length = 0;
+                return page.goto(url, { waitUntil: options.waitUntil || "domcontentloaded" });
+              })();
+          await page.waitForSelector(".screen[data-page]", { timeout: attempt === 0 ? 4_000 : 10_000 });
+          return res;
+        } catch (err) {
+          if (attempt === 2) throw err;
+        }
+      }
+      return null;
     };
 
     /** Wait until a specific route has painted. */
@@ -102,11 +141,18 @@ export async function startEnv({ headless = true } = {}) {
     return page;
   }
 
+  async function closeContexts() {
+    for (const context of [...contexts]) {
+      contexts.delete(context);
+      await context.close().catch(() => {});
+    }
+  }
+
   async function close() {
-    for (const context of contexts) await context.close().catch(() => {});
+    await closeContexts();
     await browser.close().catch(() => {});
     await server.stop().catch(() => {});
   }
 
-  return { server, browser, origin: server.origin, newPage, close };
+  return { server, browser, origin: server.origin, newPage, closeContexts, close };
 }
