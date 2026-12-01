@@ -2,7 +2,7 @@
    talk. — Chunk (sense group) view & granularity actions
    ============================================================ */
 
-import { esc, attr, rich, shorten, chunkSlug, blockHead, registerLabel } from "../core/utils.js";
+import { esc, attr, rich, shorten, chunkSlug, blockHead, registerLabel, letterTitle } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { reclassifyRow } from "./status.js";
 
@@ -81,7 +81,7 @@ export function createChunkView({
             <span class="cache-state-pill ${chunk.cached ? "is-cached" : "is-generated"}">${esc(cachePill)}</span>
             <button class="l2-toggle-pill${l2First ? " is-active" : ""}" type="button" data-action="toggle-l2-first" aria-pressed="${l2First}" title="先英后中：优先看英文概念，轻点显露中文">先英后中</button>
           </div>
-          <h1 class="chunk-title reveal" style="--d:0.4">${esc(chunk.chunk)}</h1>
+          <h1 class="chunk-title" aria-label="${attr(chunk.chunk)}">${letterTitle(chunk.chunk)}</h1>
           <div class="word-subrow reveal" style="--d:1">
             <span class="ipa">${esc(chunk.phonetic || "—")}</span>
             <span class="dot-sep"></span>

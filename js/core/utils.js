@@ -167,11 +167,30 @@ export function blockHead(index, title, note = "") {
 }
 
 export function letterTitle(value) {
-  const chars = Array.from(String(value ?? ""));
-  return chars.map((char, i) => {
-    if (char === " ") return `<span class="letter" style="--i:${i}">&nbsp;</span>`;
-    return `<span class="letter" style="--i:${i}">${esc(char)}</span>`;
-  }).join("");
+  const raw = String(value ?? "");
+  const nonSpaceTotal = Array.from(raw).filter((ch) => ch !== " ").length;
+  const compress = nonSpaceTotal > 16;
+  const maxStep = 16;
+  let letterIndex = 0;
+
+  const nextIndex = () => {
+    const idx = letterIndex++;
+    if (!compress || nonSpaceTotal <= 1) return idx;
+    return Number(((idx / (nonSpaceTotal - 1)) * maxStep).toFixed(2));
+  };
+
+  return raw
+    .split(/( +)/)
+    .map((part) => {
+      if (!part) return "";
+      if (/^ +$/.test(part)) return part;
+      const chars = Array.from(part);
+      const spans = chars
+        .map((char) => `<span class="letter" style="--i:${nextIndex()}">${esc(char)}</span>`)
+        .join("");
+      return chars.length <= 16 ? `<span class="letter-word">${spans}</span>` : spans;
+    })
+    .join("");
 }
 
 export function highlightPlain(text, term) {

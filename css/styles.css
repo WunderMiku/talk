@@ -1172,26 +1172,21 @@ textarea:focus-visible,
   line-height: var(--lh-display);
   letter-spacing: -0.055em;
   overflow-wrap: anywhere;
-  animation: headword-in 220ms var(--ease-out) both;
 }
 
-.word-title .letter {
+.word-title .letter-word,
+.chunk-title .letter-word {
   display: inline-block;
-  opacity: 1;
-  transform: none;
-  animation: none;
-  filter: none;
+  white-space: nowrap;
 }
 
-@keyframes headword-in {
-  from {
-    opacity: 0.72;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.word-title .letter,
+.chunk-title .letter {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(0.35em) rotate(3deg);
+  animation: letter-in 0.75s var(--ease-out) forwards;
+  animation-delay: calc(0.035s * var(--i));
 }
 
 .word-subrow {
@@ -3472,10 +3467,13 @@ html.motion-ready .reveal.is-in .reveal {
   }
 
   .word-title,
-  .word-title .letter {
-    animation: none;
+  .word-title .letter,
+  .chunk-title,
+  .chunk-title .letter {
+    animation: none !important;
     opacity: 1;
     transform: none;
+    filter: none;
   }
 }
 
@@ -9017,13 +9015,14 @@ html.motion-ready .reveal.reveal-soft.is-in {
   translate: 0 0;
 }
 
-/* When a result replaces a skeleton the title is already the same word:
-   skip the headword entrance so nothing jumps or replays. */
-.screen.reveal-soft-mode .word-title,
-.screen.reveal-soft-mode .word-title .letter {
+/* When a result replaces a skeleton the title is already the same word/chunk:
+   skip the letterpress entrance so nothing overlaps or replays. */
+.screen.reveal-soft-mode .word-title .letter,
+.screen.reveal-soft-mode .chunk-title .letter {
   animation: none;
   opacity: 1;
   transform: none;
+  filter: none;
 }
 
 /* ============================================================

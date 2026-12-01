@@ -1506,7 +1506,66 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(headwordVisibility.titleOpacity).toBe("1");
     t.expect(headwordVisibility.letterCount).toBe(11);
     t.expect(headwordVisibility.hiddenLetters).toBe(0);
+
+    // 4. Chunk page under prefers-reduced-motion: reduce -> exact textContent ("take off") & all .letter visible.
+    await page.open("/");
+    await page.fill("#search-input", "take off");
+    await page.click(".search-submit");
+    await page.waitForSelector('[data-page="chunk"] .chunk-title');
+    await page.waitForTimeout(120);
+
+    const chunkVisibility = await page.evaluate(() => {
+      const title = document.querySelector('[data-page="chunk"] .chunk-title');
+      const letters = Array.from(title?.querySelectorAll(".letter") || []);
+      return {
+        text: title?.textContent || "",
+        letterCount: letters.length,
+        wordGroups: title?.querySelectorAll(".letter-word").length || 0,
+        hiddenLetters: letters.filter((el) => parseFloat(getComputedStyle(el).opacity) < 0.99).length
+      };
+    });
+    t.expect(chunkVisibility).toEqual({
+      text: "take off",
+      letterCount: 7,
+      wordGroups: 2,
+      hiddenLetters: 0
+    });
     t.expect(page.errors).toEqual([]);
     await page.close();
+
+    // 5. Normal motion mode -> both word and chunk titles animate with letter-in.
+    const motionPage = await state.env.newPage({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "no-preference"
+    });
+    await motionPage.open("/");
+    await motionPage.fill("#search-input", "take off");
+    await motionPage.click(".search-submit");
+    await motionPage.waitForSelector('[data-page="chunk"] .chunk-title .letter');
+    // Re-open cached chunk from Home (direct cache hit, not skeleton->soft swap) to observe letter-in.
+    await motionPage.open("/");
+    await motionPage.fill("#search-input", "take off");
+    await motionPage.click(".search-submit");
+    await motionPage.waitForSelector('[data-page="chunk"] .chunk-title .letter');
+    const chunkAnim = await motionPage.evaluate(() =>
+      getComputedStyle(document.querySelector('[data-page="chunk"] .chunk-title .letter')).animationName
+    );
+    t.expect(chunkAnim).toBe("letter-in");
+
+    await motionPage.open("/");
+    await motionPage.fill("#search-input", "serendipity");
+    await motionPage.click(".search-submit");
+    await motionPage.waitForSelector('[data-page="word"] .word-title .letter');
+    // Re-open cached word from Home (direct cache hit, not skeleton->soft swap) to observe letter-in.
+    await motionPage.open("/");
+    await motionPage.fill("#search-input", "serendipity");
+    await motionPage.click(".search-submit");
+    await motionPage.waitForSelector('[data-page="word"] .word-title .letter');
+    const wordAnim = await motionPage.evaluate(() =>
+      getComputedStyle(document.querySelector('[data-page="word"] .word-title .letter')).animationName
+    );
+    t.expect(wordAnim).toBe("letter-in");
+    t.expect(motionPage.errors).toEqual([]);
+    await motionPage.close();
   });
 });
