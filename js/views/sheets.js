@@ -97,17 +97,104 @@ export function createSheetController({
         <div class="sheet-scroll" id="sheet-scroll" data-lenis-prevent></div>
       </section>`;
 
+    const sheetEl = $(".sheet", overlayRoot);
+    const backdropEl = $(".sheet-backdrop", overlayRoot);
+    bindSheetDragDismiss(sheetEl, backdropEl);
+
     state.sheetOpen = true;
     updateScrollLock();
     requestAnimationFrame(() => {
       if (token !== sheetAnimToken) return;
       requestAnimationFrame(() => {
         if (token !== sheetAnimToken) return;
-        $(".sheet-backdrop", overlayRoot)?.classList.add("show");
-        $(".sheet", overlayRoot)?.classList.add("show");
-        $(".sheet", overlayRoot)?.focus({ preventScroll: true });
+        backdropEl?.classList.add("show");
+        sheetEl?.classList.add("show");
+        sheetEl?.focus({ preventScroll: true });
       });
     });
+  }
+
+  function bindSheetDragDismiss(sheet, backdrop) {
+    if (!sheet || sheet.dataset.dragBound === "1") return;
+    sheet.dataset.dragBound = "1";
+    let activePointerId = null;
+    let startY = 0;
+    let startX = 0;
+    let startAt = 0;
+    let dragging = false;
+    let lastDy = 0;
+
+    const resetTransform = () => {
+      sheet.classList.remove("is-dragging");
+      sheet.style.transform = "";
+      if (backdrop) backdrop.style.opacity = "";
+    };
+
+    sheet.addEventListener("pointerdown", (e) => {
+      if (activePointerId !== null) return; // multi-touch guard
+      if (e.button && e.button !== 0) return;
+      if (e.target.closest("button, a, input, textarea, select, label, summary, [contenteditable]")) return;
+      const inHeader = Boolean(e.target.closest(".sheet-handle, .sheet-head"));
+      const scroller = $("#sheet-scroll", sheet);
+      const atTop = !scroller || scroller.scrollTop <= 0;
+      if (!inHeader && !atTop) return;
+      activePointerId = e.pointerId;
+      startY = e.clientY;
+      startX = e.clientX;
+      startAt = performance.now();
+      dragging = false;
+      lastDy = 0;
+    });
+
+    sheet.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== activePointerId) return;
+      const dy = e.clientY - startY;
+      const dx = e.clientX - startX;
+      if (!dragging) {
+        if (Math.abs(dy) < 7) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+          activePointerId = null;
+          return;
+        }
+        const inHeader = Boolean(e.target.closest?.(".sheet-handle, .sheet-head"));
+        if (dy < 0 && !inHeader) {
+          // Let inner scroll container scroll downward naturally.
+          activePointerId = null;
+          return;
+        }
+        dragging = true;
+        sheet.classList.add("is-dragging");
+        try { sheet.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      }
+      // Downward tracks 1:1; upward past rest applies rubber-band damping (friction over hard stop).
+      const y = dy >= 0 ? dy : -Math.min(28, Math.abs(dy) * 0.18);
+      lastDy = dy;
+      sheet.style.transform = `translateY(${y.toFixed(1)}px)`;
+      if (backdrop && dy >= 0) {
+        const height = Math.max(240, sheet.getBoundingClientRect().height || 400);
+        const progress = Math.min(1, dy / (height * 0.85));
+        backdrop.style.opacity = String(Math.max(0.15, 1 - progress * 0.85));
+      }
+    });
+
+    const finishDrag = (e, canceled = false) => {
+      if (e.pointerId !== activePointerId) return;
+      activePointerId = null;
+      if (!dragging) return;
+      dragging = false;
+      try { sheet.releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      const elapsed = Math.max(16, performance.now() - startAt);
+      const velocity = lastDy / elapsed; // px/ms
+      const height = Math.max(240, sheet.getBoundingClientRect().height || 400);
+      const shouldDismiss = !canceled && (lastDy > Math.min(140, height * 0.28) || (lastDy > 48 && velocity > 0.45));
+      resetTransform();
+      if (shouldDismiss) {
+        closeSheet();
+      }
+    };
+
+    sheet.addEventListener("pointerup", (e) => finishDrag(e, false));
+    sheet.addEventListener("pointercancel", (e) => finishDrag(e, true));
   }
 
   function closeSheet({ immediate = false } = {}) {
@@ -137,7 +224,7 @@ export function createSheetController({
     state.sheetCloseTimer = window.setTimeout(() => {
       overlayRoot.innerHTML = "";
       state.sheetCloseTimer = null;
-    }, 520);
+    }, 300);
   }
 
   function sheetBackButton() {

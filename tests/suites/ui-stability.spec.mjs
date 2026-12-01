@@ -1424,4 +1424,89 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(page.errors).toEqual([]);
     await page.close();
   });
+
+  s.test("neo craft audit: headword letters stay visible under reduced motion, daily watermark tracks word initial, and sheet supports drag-to-dismiss", async (state, t) => {
+    const page = await state.env.newPage({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce"
+    });
+    await page.open("/");
+
+    // 1. Daily word watermark data-initial must match the rendered daily word's first letter.
+    const dailyCheck = await page.evaluate(() => {
+      const btn = document.querySelector(".daily");
+      const word = btn?.querySelector(".daily-word")?.textContent?.trim() || "";
+      const initial = btn?.getAttribute("data-initial") || "";
+      return { word, initial, expected: word ? word[0].toUpperCase() : "" };
+    });
+    t.expect(dailyCheck.word.length).toBeGreaterThan(0);
+    t.expect(dailyCheck.initial).toBe(dailyCheck.expected);
+
+    // 2. Open Settings sheet on mobile -> kicker & title stack vertically without collision,
+    //    small downward drag snaps back, and large downward drag dismisses cleanly.
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.waitForTimeout(80);
+
+    const headerLayout = await page.evaluate(() => {
+      const kicker = document.querySelector(".sheet-head-left .mono")?.getBoundingClientRect();
+      const title = document.querySelector(".sheet-head-left .sheet-title")?.getBoundingClientRect();
+      const dir = getComputedStyle(document.querySelector(".sheet-head-left")).flexDirection;
+      return {
+        dir,
+        stackedWithoutOverlap: Boolean(kicker && title && title.top >= kicker.bottom - 1)
+      };
+    });
+    t.expect(headerLayout).toEqual({ dir: "column", stackedWithoutOverlap: true });
+
+    // Small downward drag (32px) should snap back and keep sheet open.
+    await page.evaluate(() => {
+      const handle = document.querySelector(".sheet-handle");
+      const rect = handle.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: y }));
+      handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: x, clientY: y + 32 }));
+      handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: x, clientY: y + 32 }));
+    });
+    await page.waitForTimeout(100);
+    t.expect(await page.locator("#overlay-root .sheet.show").count()).toBe(1);
+
+    // Large downward drag (220px) should dismiss the sheet cleanly.
+    await page.evaluate(() => {
+      const handle = document.querySelector(".sheet-handle");
+      const rect = handle.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 2, button: 0, clientX: x, clientY: y }));
+      handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 2, clientX: x, clientY: y + 110 }));
+      handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 2, clientX: x, clientY: y + 220 }));
+      handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 2, clientX: x, clientY: y + 220 }));
+    });
+    await page.waitForTimeout(360);
+    t.expect(await page.locator("#overlay-root .sheet").count()).toBe(0);
+
+    // 3. Navigate to a word page under prefers-reduced-motion: reduce -> every .word-title .letter must be opacity: 1.
+    await page.fill("#search-input", "serendipity");
+    await page.click(".search-submit");
+    await page.waitForSelector('[data-page="word"] .word-title');
+    await page.waitForTimeout(120);
+
+    const headwordVisibility = await page.evaluate(() => {
+      const title = document.querySelector('[data-page="word"] .word-title');
+      const letters = Array.from(title?.querySelectorAll(".letter") || []);
+      return {
+        text: title?.textContent?.trim() || "",
+        titleOpacity: title ? getComputedStyle(title).opacity : "",
+        letterCount: letters.length,
+        hiddenLetters: letters.filter((el) => parseFloat(getComputedStyle(el).opacity) < 0.99).length
+      };
+    });
+    t.expect(headwordVisibility.text.toLowerCase()).toBe("serendipity");
+    t.expect(headwordVisibility.titleOpacity).toBe("1");
+    t.expect(headwordVisibility.letterCount).toBe(11);
+    t.expect(headwordVisibility.hiddenLetters).toBe(0);
+    t.expect(page.errors).toEqual([]);
+    await page.close();
+  });
 });

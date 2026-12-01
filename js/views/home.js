@@ -212,7 +212,7 @@ export function createHomeView({
           </div>
           <span class="side-note">N° ${String(dayNumber()).padStart(3, "0")}</span>
         </div>
-        ${daily ? `<button class="daily${daily.isFestival ? " is-festival" : ""}" type="button" data-action="word" data-word="${attr(daily.word)}" aria-label="打开 ${attr(daily.word)}">
+        ${daily ? `<button class="daily${daily.isFestival ? " is-festival" : ""}" type="button" data-action="word" data-word="${attr(daily.word)}" data-initial="${attr(String(daily.word || "T").trim().charAt(0).toUpperCase())}" aria-label="打开 ${attr(daily.word)}">
           <div class="daily-top">
             <span class="mono">${esc(dailyKicker)}</span>
             <span class="daily-badge"><i></i>${esc(dailyBadge)}</span>

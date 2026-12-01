@@ -31,11 +31,14 @@
   --lh-display-phrase: 1.22;
   --lh-ui-single: 1.38;
   --hero-subrow-gap: 12px;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-reveal: 0.36s;
-  --dur-hover: 0.35s;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out-expo: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur-reveal: 0.24s;
+  --dur-hover: 0.18s;
+  --dur-press: 0.12s;
   --shadow-card: 0 24px 60px -42px rgba(23, 24, 19, 0.45);
   --shadow-float: 0 30px 80px -36px rgba(23, 24, 19, 0.38);
 }
@@ -46,9 +49,15 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
 html,
 body {
   height: 100%;
+  overscroll-behavior: none;
 }
 
 body {
@@ -71,9 +80,26 @@ textarea {
   color: inherit;
 }
 
+button,
+a,
+[role="button"],
+label,
+summary {
+  touch-action: manipulation;
+}
+
 button {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Prevent iOS Safari auto-zoom on focus without disabling accessibility zoom. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: max(16px, 1rem);
+  }
 }
 
 button:focus-visible,
@@ -684,31 +710,34 @@ textarea:focus-visible,
     0 12px 22px -12px rgba(133, 164, 35, 0.75),
     0 0 0 1px rgba(23, 24, 19, 0.08) inset;
   transition:
-    transform 0.4s var(--ease-spring),
-    background 0.25s ease,
-    box-shadow 0.35s ease;
+    transform 180ms var(--ease-out),
+    background-color 180ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
 }
 
 .search-submit svg {
   width: 20px;
   height: 20px;
-  transition: transform 0.45s var(--ease-spring);
+  transition: transform 200ms var(--ease-out);
 }
 
-.search-submit:hover {
-  transform: scale(1.06) rotate(-3deg);
-  background: #e4ff8c;
-  box-shadow:
-    0 16px 28px -12px rgba(133, 164, 35, 0.8),
-    0 0 0 1px rgba(23, 24, 19, 0.08) inset;
-}
+@media (hover: hover) and (pointer: fine) {
+  .search-submit:hover {
+    transform: translateY(-1px) scale(1.03);
+    background: #e4ff8c;
+    box-shadow:
+      0 14px 24px -12px rgba(133, 164, 35, 0.72),
+      0 0 0 1px rgba(23, 24, 19, 0.08) inset;
+  }
 
-.search-submit:hover svg {
-  transform: translate(1px, -1px);
+  .search-submit:hover svg {
+    transform: translate(1px, -1px);
+  }
 }
 
 .search-submit:active {
-  transform: scale(0.9);
+  transform: scale(0.96);
+  transition-duration: var(--dur-press);
 }
 
 .search-bottom {
@@ -832,18 +861,18 @@ textarea:focus-visible,
   background: var(--ink);
   color: var(--paper);
   box-shadow: var(--shadow-float);
-  transition:
-    transform 0.5s var(--ease-out),
-    box-shadow 0.5s ease;
+  transition: transform 220ms var(--ease-out);
 }
 
-.daily:hover {
-  transform: translateY(-3px) rotate(-0.4deg);
-  box-shadow: 0 40px 80px -38px rgba(23, 24, 19, 0.6);
+@media (hover: hover) and (pointer: fine) {
+  .daily:hover {
+    transform: translateY(-2px);
+  }
 }
 
 .daily:active {
   transform: scale(0.985);
+  transition-duration: var(--dur-press);
 }
 
 .daily::before {
@@ -859,7 +888,7 @@ textarea:focus-visible,
 }
 
 .daily::after {
-  content: "S";
+  content: attr(data-initial);
   position: absolute;
   right: -6px;
   bottom: -78px;
@@ -997,17 +1026,20 @@ textarea:focus-visible,
   border-radius: 24px;
   scroll-snap-align: start;
   transition:
-    transform 0.45s var(--ease-out),
-    box-shadow 0.45s ease;
+    transform 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
 }
 
-.mood-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 20px 30px -24px rgba(23, 24, 19, 0.35);
+@media (hover: hover) and (pointer: fine) {
+  .mood-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 20px 30px -24px rgba(23, 24, 19, 0.35);
+  }
 }
 
 .mood-card:active {
-  transform: scale(0.98);
+  transform: scale(0.975);
+  transition-duration: var(--dur-press);
 }
 
 .mood-card.lime {
@@ -1140,14 +1172,26 @@ textarea:focus-visible,
   line-height: var(--lh-display);
   letter-spacing: -0.055em;
   overflow-wrap: anywhere;
+  animation: headword-in 220ms var(--ease-out) both;
 }
 
 .word-title .letter {
   display: inline-block;
-  opacity: 0;
-  transform: translateY(0.35em) rotate(3deg);
-  animation: letter-in 0.75s var(--ease-out) forwards;
-  animation-delay: calc(0.035s * var(--i));
+  opacity: 1;
+  transform: none;
+  animation: none;
+  filter: none;
+}
+
+@keyframes headword-in {
+  from {
+    opacity: 0.72;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .word-subrow {
@@ -2449,13 +2493,14 @@ textarea:focus-visible,
   z-index: 1;
   background: rgba(20, 21, 17, 0.62);
   opacity: 0;
-  transition: opacity 0.38s ease;
+  transition: opacity 220ms var(--ease-out);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
 }
 
 .sheet-backdrop.show {
   opacity: 1;
+  transition-duration: 300ms;
 }
 
 
@@ -2493,12 +2538,18 @@ textarea:focus-visible,
   background: var(--paper);
   box-shadow: 0 -30px 80px -30px rgba(23, 24, 19, 0.55);
   transform: translateY(104%);
-  transition: transform 0.55s var(--ease-out);
+  transition: transform 260ms var(--ease-drawer);
   touch-action: pan-y;
 }
 
 .sheet.show {
   transform: translateY(0);
+  transition-duration: 360ms;
+}
+
+.sheet.is-dragging {
+  transition: none !important;
+  user-select: none;
 }
 
 /* The sheet is its own world: containing it keeps the page behind from being
@@ -2516,9 +2567,15 @@ textarea:focus-visible,
   flex: 0 0 auto;
   width: 38px;
   height: 4px;
-  margin: 9px auto 0;
+  margin: 10px auto 0;
   border-radius: 99px;
-  background: rgba(23, 24, 19, 0.18);
+  background: rgba(23, 24, 19, 0.2);
+  cursor: grab;
+  touch-action: none;
+}
+
+.sheet.is-dragging .sheet-handle {
+  cursor: grabbing;
 }
 
 .sheet-head {
@@ -2527,15 +2584,16 @@ textarea:focus-visible,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 18px 12px;
+  padding: 16px 18px 12px;
 }
 
 .sheet-head-left {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
-  align-items: center;
-  gap: 9px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
 }
 
 .sheet-head-back {
@@ -2552,12 +2610,14 @@ textarea:focus-visible,
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
-  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 120ms var(--ease-out);
 }
 
-.sheet-head-back:hover {
-  border-color: var(--line-strong);
-  background: #fffdf8;
+@media (hover: hover) and (pointer: fine) {
+  .sheet-head-back:hover {
+    border-color: var(--line-strong);
+    background: #fffdf8;
+  }
 }
 
 .sheet-head-back:active {
@@ -2570,9 +2630,7 @@ textarea:focus-visible,
 }
 
 .sheet-head-back + .sheet-head-left {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
+  gap: 2px;
 }
 
 .sheet-head-back + .sheet-head-left .sheet-title {
@@ -2581,7 +2639,9 @@ textarea:focus-visible,
 
 .sheet-head .mono {
   color: var(--muted);
-  font-size: 8px;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
 }
 
 .sheet-title {
@@ -3071,23 +3131,26 @@ textarea:focus-visible,
 .toast {
   position: absolute;
   left: 50%;
-  bottom: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   z-index: 300;
-  max-width: calc(100% - 40px);
-  padding: 10px 14px;
+  max-width: calc(100% - 36px);
+  padding: 10px 16px;
   border-radius: 999px;
   background: var(--ink);
   color: var(--paper);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 560;
+  line-height: 1.35;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   box-shadow: 0 12px 30px -14px rgba(23, 24, 19, 0.7);
   opacity: 0;
-  transform: translate(-50%, 14px) scale(0.96);
+  transform: translate(-50%, 12px) scale(0.96);
   pointer-events: none;
   transition:
-    opacity 0.3s ease,
-    transform 0.45s var(--ease-spring);
+    opacity 220ms var(--ease-out),
+    transform 340ms var(--ease-out);
 }
 
 .toast.show {
@@ -3107,19 +3170,18 @@ textarea:focus-visible,
    motion) nothing is hidden, so the page can never be left blank. */
 html.motion-ready .reveal,
 html.motion-ready .reveal-item {
-  opacity: 0.65;
-  translate: 0 18px;
-  scale: 0.96;
+  opacity: 0.72;
+  translate: 0 10px;
+  scale: 0.985;
   transform-origin: center top;
   transition:
-    opacity var(--dur-reveal, 0.36s) var(--ease-out-expo, ease-out),
-    translate var(--dur-reveal, 0.36s) var(--ease-out-expo, ease-out),
-    scale var(--dur-reveal, 0.36s) var(--ease-out-expo, ease-out);
-  will-change: opacity, translate, scale;
+    opacity var(--dur-reveal, 0.24s) var(--ease-out, ease-out),
+    translate var(--dur-reveal, 0.24s) var(--ease-out, ease-out),
+    scale var(--dur-reveal, 0.24s) var(--ease-out, ease-out);
 }
 
 html.motion-ready .reveal-item {
-  transition-delay: calc(var(--i, 0) * 40ms);
+  transition-delay: calc(var(--i, 0) * 32ms);
 }
 
 html.motion-ready .reveal.is-in,
@@ -3138,14 +3200,14 @@ html.motion-ready .reveal.is-in .reveal {
 
 .reveal-blur {
   opacity: 0;
-  filter: blur(8px);
-  transform: translateY(14px);
-  animation: reveal-blur 1s var(--ease-out) forwards;
-  animation-delay: calc(var(--d, 0) * 85ms + 80ms);
+  filter: blur(3px);
+  transform: translateY(8px);
+  animation: reveal-blur 260ms var(--ease-out) forwards;
+  animation-delay: calc(var(--d, 0) * 35ms);
 }
 
 .screen.is-entering .topbar {
-  animation: fade-in 0.4s ease both;
+  animation: fade-in 200ms var(--ease-out) both;
 }
 
 .screen.is-leaving {
@@ -3409,7 +3471,9 @@ html.motion-ready .reveal.is-in .reveal {
     transition: none;
   }
 
+  .word-title,
   .word-title .letter {
+    animation: none;
     opacity: 1;
     transform: none;
   }
@@ -3560,13 +3624,14 @@ html.motion-ready .reveal.is-in .reveal {
   background: rgba(19, 20, 16, 0.38);
   opacity: 0;
   pointer-events: auto;
-  transition: opacity 0.45s ease;
+  transition: opacity 200ms var(--ease-out);
   backdrop-filter: blur(1.5px);
   -webkit-backdrop-filter: blur(1.5px);
 }
 
 .layer-scrim.show {
   opacity: 1;
+  transition: opacity 280ms var(--ease-out);
 }
 
 .word-layer {
@@ -3582,14 +3647,17 @@ html.motion-ready .reveal.is-in .reveal {
   box-shadow: 0 -24px 60px -24px rgba(23, 24, 19, 0.55);
   transform: translateY(105%);
   transition:
-    transform 0.58s var(--ease-out),
-    filter 0.4s ease;
+    transform 260ms var(--ease-drawer),
+    filter 260ms var(--ease-out);
   will-change: transform;
   pointer-events: auto;
 }
 
 .word-layer.is-open {
   transform: translateY(0);
+  transition:
+    transform 380ms var(--ease-drawer),
+    filter 300ms var(--ease-out);
 }
 
 .word-layer.is-behind {
@@ -3601,6 +3669,9 @@ html.motion-ready .reveal.is-in .reveal {
 
 .word-layer.is-closing {
   transform: translateY(105%);
+  transition:
+    transform 260ms var(--ease-drawer),
+    filter 220ms var(--ease-out);
 }
 
 .layer-scroll {
@@ -7872,9 +7943,12 @@ html.motion-ready .reveal.is-in .reveal {
     padding-top: 24px;
   }
 
-  .screen[data-page="home"] > .home-hero .home-title,
-  .screen[data-page="home"] > .home-hero .home-lede {
+  .screen[data-page="home"] > .home-hero .home-title {
     max-width: 30ch;
+  }
+
+  .screen[data-page="home"] > .home-hero .home-lede {
+    max-width: 48ch;
   }
 
   .screen[data-page="home"] > .theme-manifesto {
@@ -7968,7 +8042,8 @@ html.motion-ready .reveal.is-in .reveal {
   }
 
   .screen[data-page="home"] .home-lede {
-    max-width: 38ch;
+    max-width: 48ch;
+    text-wrap: pretty;
   }
 
   .screen[data-page="home"] .theme-manifesto {
@@ -8797,8 +8872,12 @@ html.motion-ready .reveal.is-in .reveal {
   .example-speak,
   .sheet-close,
   .copy-btn,
-  .word-head .icon-btn {
-    transition-property: background-color, border-color, color, box-shadow, translate, opacity;
+  .word-head .icon-btn,
+  .mode-btn,
+  .settings-tab,
+  .rss-dispatch-read-btn,
+  .rss-home-refresh {
+    transition-property: background-color, border-color, color, box-shadow, translate, transform, opacity;
     transition-duration: var(--dur-hover);
     transition-timing-function: var(--ease-out-expo);
   }
@@ -8831,6 +8910,9 @@ html.motion-ready .reveal.is-in .reveal {
 .btn:active,
 .chip:active,
 .recent-chip:active,
+.mode-btn:active,
+.module-btn:active,
+.settings-tab:active,
 .translator-mode-btn:active,
 .translator-style-chip:active,
 .translator-example-btn:active,
@@ -8841,10 +8923,11 @@ html.motion-ready .reveal.is-in .reveal {
 .family-card:active,
 .relation-card:active,
 .rel-chip:active,
-.search-submit:active,
+.rss-dispatch-read-btn:active,
+.rss-home-refresh:active,
 .daily-arrow:active,
 .brand:active {
-  translate: 0 1px;
+  transform: scale(0.97);
   transition-duration: var(--dur-press);
 }
 
@@ -8852,8 +8935,15 @@ html.motion-ready .reveal.is-in .reveal {
   .icon-btn:active,
   .btn:active,
   .chip:active,
+  .recent-chip:active,
+  .mode-btn:active,
+  .module-btn:active,
+  .settings-tab:active,
+  .rss-dispatch-read-btn:active,
+  .rss-home-refresh:active,
   .search-submit:active {
     translate: none;
+    transform: none;
   }
 }
 
@@ -8928,7 +9018,8 @@ html.motion-ready .reveal.reveal-soft.is-in {
 }
 
 /* When a result replaces a skeleton the title is already the same word:
-   skip the letterpress entrance so nothing overlaps itself. */
+   skip the headword entrance so nothing jumps or replays. */
+.screen.reveal-soft-mode .word-title,
 .screen.reveal-soft-mode .word-title .letter {
   animation: none;
   opacity: 1;
@@ -11646,7 +11737,10 @@ html[lang="en"] .translator-title em {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: color 0.16s ease, border-color 0.16s ease, transform 0.2s ease;
+  transition:
+    color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    transform 180ms var(--ease-out);
 }
 
 .rss-home-refresh svg {
@@ -11654,10 +11748,12 @@ html[lang="en"] .translator-title em {
   height: 14px;
 }
 
-.rss-home-refresh:hover {
-  color: var(--ink);
-  border-color: var(--line-strong);
-  transform: rotate(28deg);
+@media (hover: hover) and (pointer: fine) {
+  .rss-home-refresh:hover {
+    color: var(--ink);
+    border-color: var(--line-strong);
+    transform: rotate(28deg);
+  }
 }
 
 .rss-dispatch {
@@ -11753,12 +11849,14 @@ html[lang="en"] .translator-title em {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: opacity 0.16s ease, transform 0.16s ease;
+  transition: opacity 160ms var(--ease-out), transform 180ms var(--ease-out);
 }
 
-.rss-dispatch-read-btn:hover {
-  opacity: 0.88;
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .rss-dispatch-read-btn:hover {
+    opacity: 0.88;
+    transform: translateY(-1px);
+  }
 }
 
 .rss-dispatch-arrow {
@@ -11926,6 +12024,17 @@ html[lang="en"] .translator-title em {
   align-items: center;
   gap: 8px;
   margin-top: 8px;
+}
+
+/* Tabular numerals for dynamic counters, deck stats, and cache metrics */
+.side-note,
+.data-metric strong,
+.wb-deck-count,
+.wb-batch-progress-text,
+.reader-word-stat,
+.practice-block .block-note,
+.rss-feed-meta {
+  font-variant-numeric: tabular-nums;
 }
 
 
