@@ -141,7 +141,7 @@ export function createHomeView({
       if (salon) salon.before(nextNode);
       else homeScreen.appendChild(nextNode);
     }
-    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(nextNode);
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(nextNode);
   }
 
   function homePage() {
@@ -157,6 +157,17 @@ export function createHomeView({
       ? ([daily.phonetic || "", daily.pos ? posLabel(daily.pos) : ""].filter(Boolean).join(" · ")
         || (daily.dailySource === "wordbook" ? "词册收藏" : ""))
       : "";
+    const pureEn = Boolean(window.TALK_I18N?.isPureEnglish);
+    const hasCjk = (s) => /[\u3400-\u9fff]/.test(String(s || ""));
+    const dailyMeaning = daily
+      ? (pureEn
+          ? (daily.short && !hasCjk(daily.short)
+              ? daily.short
+              : (!hasCjk(daily.translation) && daily.translation)
+                ? daily.translation
+                : "From your wordbook · Tap to explore")
+          : (daily.translation || daily.short || ""))
+      : "";
     return `
       ${homeTopbar()}
       <section class="home-hero">
@@ -164,7 +175,7 @@ export function createHomeView({
         <h1 class="home-title reveal" style="--d:0.5">${esc(copy.titleLead)}<em>${esc(copy.titleAccent)}</em></h1>
         <p class="home-lede reveal" style="--d:1">${copy.lede}</p>
       </section>
-      ${copy.manifesto ? `<div class="theme-manifesto reveal" style="--d:1.2"><span class="manifesto-ru">${esc(copy.manifesto.ru)}</span><span class="manifesto-zh">${esc(copy.manifesto.zh)}</span></div>` : ""}
+      ${copy.manifesto ? `<div class="theme-manifesto reveal" style="--d:1.2"><span class="manifesto-ru">${esc(copy.manifesto.ru)}</span>${pureEn ? "" : `<span class="manifesto-zh">${esc(copy.manifesto.zh)}</span>`}</div>` : ""}
 
       <div class="search-wrap reveal" style="--d:1.5">
         <div class="section-head search-section-head">
@@ -222,7 +233,7 @@ export function createHomeView({
             <div class="daily-phonetic">${esc(dailyMeta)}</div>
           </div>
           <div class="daily-bottom">
-            <p class="daily-meaning">${esc(daily.translation || daily.short || "")}</p>
+            <p class="daily-meaning">${esc(dailyMeaning)}</p>
             <span class="daily-arrow">${icon("arrowUpRight")}</span>
           </div>
         </button>` : ""}

@@ -1621,4 +1621,107 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(zhModules).toEqual(["词典", "翻译", "精读"]);
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("Pure English mode eliminates all Chinese across Home, Salon, Word, Rewrite, Reader & Reverse while expanding English typography inside the same shell width", async (state, t) => {
+    const page = await state.env.newPage();
+    await page.open("/");
+
+    // Measure baseline shell width & Salon gloss font-size in Chinese mode.
+    const zhMetrics = await page.evaluate(() => ({
+      shellWidth: Math.round(document.querySelector(".app")?.getBoundingClientRect().width || 0),
+      salonGlossSize: parseFloat(getComputedStyle(document.querySelector(".poster-lead-gloss")).fontSize)
+    }));
+
+    // Measure baseline Word page English typography in Chinese mode.
+    await page.fill("#search-input", "serendipity");
+    await page.click(".search-submit");
+    await page.waitForSelector('[data-page="word"] .word-title');
+    const zhWordMetrics = await page.evaluate(() => ({
+      senseEnSize: parseFloat(getComputedStyle(document.querySelector(".sense-en")).fontSize),
+      exampleEnSize: parseFloat(getComputedStyle(document.querySelector(".example-en")).fontSize)
+    }));
+    await page.click('[data-action="back"]');
+    await page.waitForSelector('[data-page="home"]');
+
+    // Switch to Pure English via Settings -> Appearance -> Pure English.
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="pure-en"]');
+    await page.waitForTimeout(100);
+
+    const langState = await page.evaluate(() => ({
+      lang: document.documentElement.lang,
+      mode: document.documentElement.dataset.langMode,
+      settingsHasCjk: /[\u4e00-\u9fff]/.test(document.querySelector(".settings-sheet")?.innerText || "")
+    }));
+    t.expect(langState).toEqual({ lang: "en", mode: "pure-en", settingsHasCjk: false });
+
+    // Close settings and verify Home (Daily Word + Theme Salon) has zero Chinese & larger Salon English.
+    await page.click('[data-action="save-settings"]');
+    await page.waitForTimeout(100);
+    const homeCheck = await page.evaluate(() => ({
+      hasCjk: /[\u4e00-\u9fff]/.test(document.body.innerText),
+      shellWidth: Math.round(document.querySelector(".app")?.getBoundingClientRect().width || 0),
+      salonTitle: document.querySelector(".poster-title")?.textContent?.trim() || "",
+      salonGlossSize: parseFloat(getComputedStyle(document.querySelector(".poster-lead-gloss")).fontSize)
+    }));
+    t.expect(homeCheck.hasCjk).toBe(false);
+    t.expect(homeCheck.shellWidth).toBe(zhMetrics.shellWidth);
+    t.expect(homeCheck.salonTitle.length > 0).toBe(true);
+    t.expect(homeCheck.salonGlossSize > zhMetrics.salonGlossSize).toBe(true);
+
+    // Word page: zero Chinese, no .sense-zh / .example-zh / .l2-toggle-pill, larger English sense & example.
+    await page.fill("#search-input", "serendipity");
+    await page.click(".search-submit");
+    await page.waitForSelector('[data-page="word"] .word-title');
+    await page.waitForTimeout(80);
+    const wordCheck = await page.evaluate(() => ({
+      hasCjk: /[\u4e00-\u9fff]/.test(document.body.innerText),
+      senseZhCount: document.querySelectorAll(".sense-zh").length,
+      exampleZhCount: document.querySelectorAll(".example-zh").length,
+      l2ToggleVisible: Boolean(document.querySelector(".l2-toggle-pill")),
+      senseEnSize: parseFloat(getComputedStyle(document.querySelector(".sense-en")).fontSize),
+      exampleEnSize: parseFloat(getComputedStyle(document.querySelector(".example-en")).fontSize)
+    }));
+    t.expect(wordCheck.hasCjk).toBe(false);
+    t.expect(wordCheck.senseZhCount).toBe(0);
+    t.expect(wordCheck.exampleZhCount).toBe(0);
+    t.expect(wordCheck.l2ToggleVisible).toBe(false);
+    t.expect(wordCheck.senseEnSize > zhWordMetrics.senseEnSize).toBe(true);
+    t.expect(wordCheck.exampleEnSize > zhWordMetrics.exampleEnSize).toBe(true);
+
+    // Translator -> Multi-Register English Studio: zero Chinese.
+    await page.click('[data-action="back"]');
+    await page.waitForSelector('[data-page="home"]');
+    await page.click('[data-action="module"][data-module="translator"]');
+    await page.waitForSelector(".translator-page");
+    await page.waitForTimeout(80);
+    t.expect(await page.evaluate(() => /[\u4e00-\u9fff]/.test(document.body.innerText))).toBe(false);
+
+    // Intensive Reader + Built-in Sample article: zero Chinese, no bilingual Chinese cards.
+    await page.click('[data-action="module"][data-module="reader"]');
+    await page.waitForSelector(".reader-page");
+    await page.waitForTimeout(80);
+    t.expect(await page.evaluate(() => /[\u4e00-\u9fff]/.test(document.body.innerText))).toBe(false);
+    await page.click('[data-reader-action="load-sample"]');
+    await page.waitForSelector(".pdf-cover");
+    await page.waitForTimeout(100);
+    const readerDocCheck = await page.evaluate(() => ({
+      hasCjk: /[\u4e00-\u9fff]/.test(document.body.innerText),
+      zhCards: document.querySelectorAll(".pdf-zh-card").length,
+      primaryEnCover: Boolean(document.querySelector(".pdf-cover-title-en--primary"))
+    }));
+    t.expect(readerDocCheck).toEqual({ hasCjk: false, zhCards: 0, primaryEnCover: true });
+
+    // Switch back to Chinese and verify lossless restoration.
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="zh"]');
+    await page.waitForTimeout(80);
+    t.expect(await page.evaluate(() => document.documentElement.dataset.langMode)).toBe("zh");
+    t.expect(await page.locator(".module-btn").allInnerTexts()).toEqual(["词典", "翻译", "精读"]);
+    t.expect(page.errors).toEqual([]);
+  });
 });

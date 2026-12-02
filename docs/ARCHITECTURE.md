@@ -142,7 +142,7 @@ memory                                   记法
 | IndexedDB | `talk.vault.v1` | 解封 API key 的 AES-256-GCM `CryptoKey` | 不可导出（`extractable: false`） |
 | session / localStorage | `talk.model.v1` | 模型渠道配置与密文 API key | 默认仅会话保存，勾选「记住密钥」才写 `localStorage` |
 | localStorage | `talk.prefs.v1` | 生成深度、学习阶段、先英后中直连、寻词长度、发音引擎、缓存提示等偏好 | 自动保存 |
-| localStorage | `talk.theme.v1` / `talk.lang.v1` | 当前主题 id / 界面语言（`zh` / `en`） | 启动前同步读取 |
+| localStorage | `talk.theme.v1` / `talk.lang.v1` | 当前主题 id / 界面语言（`zh` / `en` / `pure-en`） | 启动前同步读取 |
 | localStorage | `talk.history.v1` / `talk.saved.v1` | 最近查词历史 / 收藏快照 | 与书库保持同步 |
 | localStorage | `talk.share.v1` / `talk.exampleStyles.v1` / `talk.diagnostics.v1` | 分享图勾选 / 各主题例句风格 / 脱敏诊断日志 | 轻量配置 |
 

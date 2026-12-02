@@ -12099,4 +12099,218 @@ html[lang="en"] .translator-title em {
   font-variant-numeric: tabular-nums;
 }
 
+/* ============================================================
+   Pure English Immersion Mode (html[data-lang-mode="pure-en"])
+   Reclaims space previously reserved for Chinese sub-lines and
+   expands English typography inside the exact same interface footprint.
+   ============================================================ */
+html[data-lang-mode="pure-en"] .l2-toggle-pill,
+html[data-lang-mode="pure-en"] .word-gloss-tag,
+html[data-lang-mode="pure-en"] .manifesto-zh {
+  display: none !important;
+}
+
+/* Home · Daily Word & Moods */
+html[data-lang-mode="pure-en"] .daily-word {
+  font-size: clamp(2.6rem, 11.5vw, 3.05rem);
+  line-height: var(--lh-display);
+}
+html[data-lang-mode="pure-en"] .daily-phonetic {
+  font-size: 0.8125rem;
+}
+html[data-lang-mode="pure-en"] .daily-meaning {
+  max-width: 100%;
+  font-size: 0.96875rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .mood-title {
+  font-size: 1.125rem;
+  line-height: 1.28;
+}
+html[data-lang-mode="pure-en"] .mood-words {
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+/* Home · Theme Salon Poster */
+html[data-lang-mode="pure-en"] .poster-title {
+  font-size: clamp(1.65rem, 6.2vw, 2.35rem);
+  line-height: var(--lh-display-phrase);
+  text-wrap: balance;
+}
+html[data-lang-mode="pure-en"] .poster-subtitle {
+  font-size: 0.96875rem;
+  line-height: 1.52;
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .poster-lead-word {
+  font-size: clamp(2.5rem, 13vw, 3.85rem);
+  line-height: var(--lh-display);
+}
+html[data-lang-mode="pure-en"] .poster-lead-gloss {
+  font-size: 0.96875rem;
+  line-height: 1.48;
+}
+html[data-lang-mode="pure-en"] .poster-lead-why {
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+html[data-lang-mode="pure-en"] .poster-col-word {
+  font-size: 1.625rem;
+  line-height: var(--lh-display-phrase);
+}
+html[data-lang-mode="pure-en"] .poster-col-gloss {
+  font-size: 0.875rem;
+  line-height: 1.48;
+}
+html[data-lang-mode="pure-en"] .poster-col-why {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+html[data-lang-mode="pure-en"] .poster-scene p {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+/* Word & Chunk Entries · Promoted English Definitions & Examples */
+html[data-lang-mode="pure-en"] .word-gloss,
+html[data-lang-mode="pure-en"] .word-gloss--pure {
+  font-size: 1.25rem;
+  line-height: 1.48;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .sense-en.is-primary {
+  margin-top: 0;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 520;
+  line-height: 1.58;
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .sense-when {
+  font-size: 0.875rem;
+  line-height: 1.52;
+}
+html[data-lang-mode="pure-en"] .example-en {
+  font-size: 1.1875rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .chunk-example-en {
+  font-size: 1.125rem;
+  line-height: 1.58;
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .hero-note,
+html[data-lang-mode="pure-en"] .memory-text,
+html[data-lang-mode="pure-en"] .origin-story,
+html[data-lang-mode="pure-en"] .context-note p {
+  font-size: 0.98rem;
+  line-height: 1.62;
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .family-word {
+  font-size: 1.125rem;
+}
+html[data-lang-mode="pure-en"] .family-gloss,
+html[data-lang-mode="pure-en"] .rel-gloss,
+html[data-lang-mode="pure-en"] .keyeye-gloss {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+html[data-lang-mode="pure-en"] .rel-word,
+html[data-lang-mode="pure-en"] .keyeye-word {
+  font-size: 1.02rem;
+}
+html[data-lang-mode="pure-en"] .collocation {
+  font-size: 0.9375rem;
+}
+html[data-lang-mode="pure-en"] .slot-example span,
+html[data-lang-mode="pure-en"] .variant-example span {
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+/* Quick Sheet */
+html[data-lang-mode="pure-en"] .sheet-definition {
+  font-size: 1.0625rem;
+  line-height: 1.56;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .sheet-example p {
+  font-size: 1.0625rem;
+  line-height: 1.58;
+}
+
+/* Sentence Analysis */
+html[data-lang-mode="pure-en"] .sentence-line {
+  font-size: clamp(1.45rem, 6.2vw, 1.85rem);
+  line-height: 1.55;
+}
+html[data-lang-mode="pure-en"] .sentence-page .translation-text {
+  font-size: 1.0625rem;
+  line-height: 1.64;
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .flow-text,
+html[data-lang-mode="pure-en"] .contrast-en,
+html[data-lang-mode="pure-en"] .key-example {
+  font-size: 1.0625rem;
+  line-height: 1.56;
+}
+html[data-lang-mode="pure-en"] .flow-gloss,
+html[data-lang-mode="pure-en"] .key-context,
+html[data-lang-mode="pure-en"] .key-meaning {
+  font-size: 0.9375rem;
+  line-height: 1.52;
+}
+html[data-lang-mode="pure-en"] .key-word {
+  font-size: 1.125rem;
+}
+
+/* Reverse Search (Context → Wording) */
+html[data-lang-mode="pure-en"] .reverse-turn .reverse-markdown {
+  font-size: 1.125rem;
+  line-height: 1.76;
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .reverse-markdown .rev-compare-head {
+  font-size: 1.08rem;
+}
+html[data-lang-mode="pure-en"] .reverse-markdown .rev-compare-v {
+  font-size: 0.98rem;
+  line-height: 1.56;
+}
+
+/* Translator → Multi-Register English Studio */
+html[data-lang-mode="pure-en"] .translation-card .translation-text {
+  font-size: 1.22rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .translation-nuance,
+html[data-lang-mode="pure-en"] .translation-detail-nuance {
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+html[data-lang-mode="pure-en"] .translation-example {
+  font-size: 0.98rem;
+  line-height: 1.52;
+}
+html[data-lang-mode="pure-en"] .translation-detail-text {
+  font-size: 1.25rem;
+  line-height: 1.52;
+}
+
+/* Practice output box */
+html[data-lang-mode="pure-en"] .practice-natural-en {
+  font-size: 1.08rem;
+  line-height: 1.55;
+}
+
+
 

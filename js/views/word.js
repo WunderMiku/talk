@@ -14,7 +14,10 @@ import {
   highlightPlain,
   registerLabel,
   posLabel,
-  tagLabel
+  tagLabel,
+  hasCJK,
+  isPureEnglish,
+  pureEnText
 } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { reclassifyRow } from "./status.js";
@@ -29,9 +32,19 @@ export function spellingBanner(spelling) {
       </aside>`;
 }
 
-/* Relation cards speak Chinese only. A model (or an older cached entry) may
-   hand back an English definition; that is dropped rather than mixed in. */
+/* Relation cards speak Chinese in bilingual modes and English-only in Pure English mode. */
 export function relationGloss(item, data = window.TALK_DATA) {
+  if (isPureEnglish()) {
+    const gloss = String(item?.gloss || "").trim();
+    if (gloss && !hasCJK(gloss)) return gloss;
+    const key = normalizeWord(item?.word || "");
+    const stub = data?.lexicon?.[key];
+    if (stub?.gloss && !hasCJK(stub.gloss)) return stub.gloss;
+    const entry = data?.words?.[key];
+    if (entry?.short && !hasCJK(entry.short)) return entry.short;
+    const zh = String(item?.zh || "").trim();
+    return zh && !hasCJK(zh) ? zh : "";
+  }
   const zh = String(item?.zh || "").trim();
   if (/[\u3400-\u9fff]/.test(zh)) return zh;
   const stub = data?.lexicon?.[normalizeWord(item?.word || "")];
@@ -54,7 +67,10 @@ export function genMetaText(gen) {
   const ms = Number(gen?.ms || 0);
   if (ms > 0) parts.push(`${Math.round(ms)} ms`);
   if (gen?.model) parts.push(String(gen.model));
-  if (gen?.tokens != null && Number(gen.tokens) > 0) parts.push(`${Number(gen.tokens).toLocaleString("zh-CN")} tok`);
+  if (gen?.tokens != null && Number(gen.tokens) > 0) {
+    const loc = typeof window !== "undefined" && window.TALK_I18N?.isEnglish ? "en-US" : "zh-CN";
+    parts.push(`${Number(gen.tokens).toLocaleString(loc)} tok`);
+  }
   return parts.join(" · ");
 }
 
@@ -99,18 +115,23 @@ export function createWordView({
   }
 
   function wordSensesPagerHtml(groups) {
+    const pureEn = isPureEnglish();
     return `<div class="meaning-card meaning-pager" data-word-pos-index="0" data-pos-count="${groups.length}">
       <div class="meaning-track">
         ${groups.map((group, index) => `<section class="meaning-slide" data-pos="${attr(group.pos)}" data-pos-label="${attr(posLabel(group.pos))}" data-sense-count="${group.senses.length}" aria-hidden="${index === 0 ? "false" : "true"}">
-          ${group.senses.map((sense, senseIndex) => `
+          ${group.senses.map((sense, senseIndex) => {
+            const pureSense = pureEn ? (pureEnText(sense.en) || pureEnText(sense.zh)) : "";
+            return `
             <div class="sense">
               <span class="sense-num">${String(senseIndex + 1).padStart(2, "0")}</span>
               <div class="sense-body">
-                <p class="sense-zh"${sense.zh && sense.en ? " data-l2-mask" : ""}>${esc(sense.zh || sense.en)}</p>
-                ${sense.zh && sense.en ? `<p class="sense-en">${esc(sense.en)}</p>` : ""}
+                ${pureEn
+                  ? `<p class="sense-en is-primary">${esc(pureSense)}</p>`
+                  : `<p class="sense-zh"${sense.zh && sense.en ? " data-l2-mask" : ""}>${esc(sense.zh || sense.en)}</p>${sense.zh && sense.en ? `<p class="sense-en">${esc(sense.en)}</p>` : ""}`}
                 ${sense.tag ? `<span class="micro-tag">${esc(tagLabel(sense.tag))}</span>` : ""}
               </div>
-            </div>`).join("")}
+            </div>`;
+          }).join("")}
         </section>`).join("")}
       </div>
       ${groups.length > 1 ? `<div class="meaning-pager-foot">
@@ -161,26 +182,33 @@ export function createWordView({
   }
 
   function exampleBlockHtml(word, no) {
+    const pureEn = isPureEnglish();
     const exampleTheme = window.TALK_THEME?.current?.() || { id: "paper", label: "Paper" };
     const themedExamples = exampleForTheme(word, exampleTheme.id);
     if (!themedExamples.length) return "";
+    const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
     return `
         <section class="block word-example-block reveal" data-block-no="${attr(no)}" style="--d:2.4">
           ${blockHead(no, "例句", `${themedExamples.length} 条`)}
-          ${themedExamples.map((example) => `
+          ${themedExamples.map((example) => {
+            const rawSource = example.source ? i18nT(example.source) : "";
+            const displaySource = pureEn ? pureEnText(rawSource) : example.source;
+            const showZh = !pureEn && example.zh;
+            return `
             <div class="example-card">
               <span class="example-quote">“</span>
               <p class="example-en">${highlightPlain(example.en, word.word)}</p>
-              ${example.zh ? `<p class="example-zh" data-l2-mask>${esc(example.zh)}</p>` : ""}
-              <div class="example-foot${example.source ? "" : " is-solo"}">
-                ${example.source ? `<span class="example-source">${esc(example.source)}</span>` : ""}
+              ${showZh ? `<p class="example-zh" data-l2-mask>${esc(example.zh)}</p>` : ""}
+              <div class="example-foot${displaySource ? "" : " is-solo"}">
+                ${displaySource ? `<span class="example-source">${esc(displaySource)}</span>` : ""}
                 <div class="example-actions">
                   <button class="example-speak" type="button" data-action="speak" data-text="${attr(example.en)}" aria-label="朗读例句" title="朗读例句">${icon("volume")}</button>
-                  <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy="${attr(`${example.en}${example.zh ? `\n${example.zh}` : ""}`)}" aria-label="复制例句" title="复制例句">${icon("copy")}</button>
+                  <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy="${attr(`${example.en}${showZh ? `\n${example.zh}` : ""}`)}" aria-label="复制例句" title="复制例句">${icon("copy")}</button>
                   <button class="example-speak example-regen" type="button" data-action="regen-examples" data-word="${attr(word.word)}" aria-label="换一批例句" title="换一批例句">${icon("refresh")}</button>
                 </div>
               </div>
-            </div>`).join("")}
+            </div>`;
+          }).join("")}
         </section>`;
   }
 
@@ -215,15 +243,30 @@ export function createWordView({
   }
 
   function wordPage(word, layer = null) {
+    const pureEn = isPureEnglish();
     const showGen = state.settings?.showGenMeta !== false;
-    const l2First = Boolean(state.settings?.l2First);
+    const l2First = !pureEn && Boolean(state.settings?.l2First);
     const gen = word.gen || null;
     const genChip = showGen && gen && !word.cached ? genMetaChipHtml(gen) : "";
     const genFooter = showGen && gen && word.cached ? `<p class="page-gen-note">By ${esc(gen.model || "—")}</p>` : "";
     let blockNo = 0;
     const nextNo = () => String(++blockNo).padStart(2, "0");
     const bookmark = `word:${normalizeWord(word.word)}`;
-    const heroNote = word.note ? rich(word.note) : "";
+    const heroNoteRaw = pureEn ? pureEnText(word.note) : word.note;
+    const heroNote = heroNoteRaw ? rich(heroNoteRaw) : "";
+    const leadPure = pureEn ? (pureEnText(word.short) || pureEnText(word.translation)) : "";
+    const memoryRaw = pureEn ? pureEnText(word.memory) : word.memory;
+    const originObj = word.origin && (!pureEn || (!hasCJK(word.origin.root) && !hasCJK(word.origin.story)))
+      ? {
+          ...word.origin,
+          original: pureEn ? pureEnText(word.origin.original) : word.origin.original,
+          stages: (word.origin.stages || []).filter((st) => !pureEn || (!hasCJK(st.when) && !hasCJK(st.label) && !hasCJK(st.text)))
+        }
+      : null;
+    const ctxMeaning = word.context
+      ? (pureEn ? (pureEnText(word.context.meaning) || pureEnText(word.context.meaningZh)) : (word.context.meaningZh || word.context.meaning || ""))
+      : "";
+    const ctxWhy = word.context ? (pureEn ? pureEnText(word.context.why) : word.context.why) : "";
     const header = layer
       ? layerTopbar({
           label: "词义探索",
@@ -245,7 +288,7 @@ export function createWordView({
             <span class="kicker-pill">${esc(registerLabel(word.register))}</span>
             <span class="cache-state-pill ${word.source === "demo" ? "is-builtin" : word.cached ? "is-cached" : "is-generated"}">${word.source === "demo" ? "内置词条" : word.cached ? "本机缓存" : "本次生成"}</span>${genChip ? `
             ${genChip}` : ""}
-            <button class="l2-toggle-pill${l2First ? " is-active" : ""}" type="button" data-action="toggle-l2-first" aria-pressed="${l2First}" title="先英后中：优先看英文概念，轻点显露中文">先英后中</button>
+            ${pureEn ? "" : `<button class="l2-toggle-pill${l2First ? " is-active" : ""}" type="button" data-action="toggle-l2-first" aria-pressed="${l2First}" title="先英后中：优先看英文概念，轻点显露中文">先英后中</button>`}
           </div>
           <h1 class="word-title" aria-label="${attr(word.word)}">${letterTitle(word.word)}</h1>
           <div class="word-subrow reveal" style="--d:1">
@@ -257,21 +300,23 @@ export function createWordView({
             <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy="${attr(word.word)}" aria-label="复制单词" title="复制单词">${icon("copy")}</button>
           </div>
           <div class="word-lead-stack">
-            <div class="word-gloss-row reveal" style="--d:1.1">
+            ${pureEn
+              ? (leadPure ? `<p class="word-gloss word-gloss--pure reveal" style="--d:1.1">${esc(leadPure)}</p>` : "")
+              : `<div class="word-gloss-row reveal" style="--d:1.1">
               <p class="word-gloss"${word.translation && word.short ? " data-l2-mask" : ""}>${esc(word.translation || word.short)}</p>
               <span class="word-gloss-tag">核心义</span>
             </div>
-            ${word.translation && word.short ? `<p class="word-short reveal" style="--d:1.2">${esc(word.short)}</p>` : ""}
+            ${word.translation && word.short ? `<p class="word-short reveal" style="--d:1.2">${esc(word.short)}</p>` : ""}`}
           </div>
-          ${heroNote ? `<div class="hero-note reveal" style="--d:1.5" data-l2-mask>
+          ${heroNote ? `<div class="hero-note reveal" style="--d:1.5"${pureEn ? "" : " data-l2-mask"}>
             ${icon("sparkle")}
             <span>${heroNote}</span>
           </div>` : ""}
-          ${word.context ? `<div class="context-note reveal" style="--d:1.7">
+          ${word.context && (ctxMeaning || ctxWhy) ? `<div class="context-note reveal" style="--d:1.7">
             <span class="mono">在本句中</span>
-            <p data-l2-mask>${esc(word.context.meaningZh || word.context.meaning || "")}</p>
-            ${word.context.meaningZh && word.context.meaning ? `<span class="context-note-en">${esc(word.context.meaning)}</span>` : ""}
-            ${word.context.why ? `<span class="context-note-why" data-l2-mask>${esc(word.context.why)}</span>` : ""}
+            ${ctxMeaning ? `<p${pureEn ? "" : " data-l2-mask"}>${esc(ctxMeaning)}</p>` : ""}
+            ${!pureEn && word.context.meaningZh && word.context.meaning ? `<span class="context-note-en">${esc(word.context.meaning)}</span>` : ""}
+            ${ctxWhy ? `<span class="context-note-why"${pureEn ? "" : " data-l2-mask"}>${esc(ctxWhy)}</span>` : ""}
           </div>` : ""}
         </section>
 
@@ -336,27 +381,27 @@ export function createWordView({
           </div>
         </section>` : ""}
 
-        ${word.memory ? `
+        ${memoryRaw ? `
         <section class="block word-memory-block reveal" style="--d:2.8">
           ${blockHead(nextNo(), "记法", "一个记忆钩子")}
           <div class="memory-card">
             <span class="memory-label">顺着这根线</span>
-            <p class="memory-text" data-l2-mask>${rich(word.memory)}</p>
+            <p class="memory-text"${pureEn ? "" : " data-l2-mask"}>${rich(memoryRaw)}</p>
           </div>
         </section>` : ""}
 
-        ${word.origin ? `
+        ${originObj ? `
         <section class="block word-origin-block reveal" style="--d:3">
           ${blockHead(nextNo(), "词源与演变", "从词根看")}
-          <div class="origin-card" data-l2-mask>
-            <span class="origin-root">${esc(word.origin.root)}</span>
-            <p class="origin-story">${rich(word.origin.story)}</p>
-            ${word.origin.original ? `<p class="origin-original"><b>最初的意思</b> ${esc(word.origin.original)}</p>` : ""}
+          <div class="origin-card"${pureEn ? "" : " data-l2-mask"}>
+            <span class="origin-root">${esc(originObj.root)}</span>
+            <p class="origin-story">${rich(originObj.story)}</p>
+            ${originObj.original ? `<p class="origin-original"><b>最初的意思</b> ${esc(originObj.original)}</p>` : ""}
           </div>
-          ${word.origin.stages.length ? `
+          ${originObj.stages.length ? `
           <div class="origin-timeline">
-            ${word.origin.stages.map((stage) => `
-              <div class="origin-stage" data-l2-mask>
+            ${originObj.stages.map((stage) => `
+              <div class="origin-stage"${pureEn ? "" : " data-l2-mask"}>
                 <span class="origin-when">${esc(stage.when)}</span>
                 <div>
                   <strong class="origin-label">${esc(stage.label)}</strong>

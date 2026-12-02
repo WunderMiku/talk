@@ -2,7 +2,7 @@
    talk. — Chunk (sense group) view & granularity actions
    ============================================================ */
 
-import { esc, attr, rich, shorten, chunkSlug, blockHead, registerLabel, letterTitle } from "../core/utils.js";
+import { esc, attr, rich, shorten, chunkSlug, blockHead, registerLabel, letterTitle, hasCJK, isPureEnglish, pureEnText } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { reclassifyRow } from "./status.js";
 
@@ -35,31 +35,38 @@ export function createChunkView({
   }
 
   function chunkPage(chunk, layer = null) {
+    const pureEn = isPureEnglish();
     let blockNo = 0;
     const nextNo = () => String(++blockNo).padStart(2, "0");
     const copy = copyFor("chunk");
     const sections = copy.sections || {};
     const formLabel = copy.forms?.[chunk.form] || "固定搭配";
     const bookmark = `chunk:${chunkSlug(chunk.chunk)}`;
-    const note = chunk.note ? rich(chunk.note) : "";
-    const l2First = Boolean(state.settings?.l2First);
+    const noteRaw = pureEn ? pureEnText(chunk.note) : chunk.note;
+    const note = noteRaw ? rich(noteRaw) : "";
+    const l2First = !pureEn && Boolean(state.settings?.l2First);
     const cachePill = chunk.source === "demo"
       ? "内置意群"
       : chunk.cached
         ? "本机缓存"
         : "本次生成";
-    const exampleRow = (item, index) => `
+    const exampleRow = (item, index) => {
+      const showZh = !pureEn && item.zh;
+      return `
       <article class="chunk-example reveal" style="--d:0">
         <div class="chunk-example-head">
           <span class="chunk-example-index">${String(index + 1).padStart(2, "0")}</span>
           <p class="chunk-example-en"><span class="chunk-example-link" role="button" tabindex="0" data-action="example-lookup" data-text="${attr(item.en)}">${esc(item.en)}</span></p>
         </div>
-        ${item.zh ? `<p class="chunk-example-zh" data-l2-mask>${esc(item.zh)}</p>` : ""}
+        ${showZh ? `<p class="chunk-example-zh" data-l2-mask>${esc(item.zh)}</p>` : ""}
         <div class="example-actions">
           <button class="example-speak" type="button" data-action="speak" data-text="${attr(item.en)}" aria-label="朗读例句">${icon("volume")}</button>
-          <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy="${attr(`${item.en}${item.zh ? `\n${item.zh}` : ""}`)}" aria-label="复制例句">${icon("copy")}</button>
+          <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy="${attr(`${item.en}${showZh ? `\n${item.zh}` : ""}`)}" aria-label="复制例句">${icon("copy")}</button>
         </div>
       </article>`;
+    };
+    const leadPure = pureEn ? (pureEnText(chunk.short) || pureEnText(chunk.translation) || chunk.chunk) : "";
+    const originObj = chunk.origin && (!pureEn || !hasCJK(chunk.origin.story)) ? chunk.origin : null;
 
     return `
       ${layer
@@ -79,7 +86,7 @@ export function createChunkView({
             <span class="kicker-pill">${esc(formLabel)}</span>
             <span class="kicker-pill">${esc(registerLabel(chunk.register))}</span>
             <span class="cache-state-pill ${chunk.cached ? "is-cached" : "is-generated"}">${esc(cachePill)}</span>
-            <button class="l2-toggle-pill${l2First ? " is-active" : ""}" type="button" data-action="toggle-l2-first" aria-pressed="${l2First}" title="先英后中：优先看英文概念，轻点显露中文">先英后中</button>
+            ${pureEn ? "" : `<button class="l2-toggle-pill${l2First ? " is-active" : ""}" type="button" data-action="toggle-l2-first" aria-pressed="${l2First}" title="先英后中：优先看英文概念，轻点显露中文">先英后中</button>`}
           </div>
           <h1 class="chunk-title" aria-label="${attr(chunk.chunk)}">${letterTitle(chunk.chunk)}</h1>
           <div class="word-subrow reveal" style="--d:1">
@@ -89,24 +96,31 @@ export function createChunkView({
             <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy="${attr(chunk.chunk)}" aria-label="复制意群" title="复制意群">${icon("copy")}</button>
           </div>
           <div class="word-lead-stack">
-            <div class="word-gloss-row reveal" style="--d:1.1">
+            ${pureEn
+              ? `<p class="word-gloss word-gloss--pure reveal" style="--d:1.1">${esc(leadPure)}</p>`
+              : `<div class="word-gloss-row reveal" style="--d:1.1">
               <p class="word-gloss"${chunk.translation && chunk.short ? " data-l2-mask" : ""}>${esc(chunk.translation || chunk.chunk)}</p>
             </div>
-            ${chunk.short ? `<p class="word-short reveal" style="--d:1.2">${esc(chunk.short)}</p>` : ""}
+            ${chunk.short ? `<p class="word-short reveal" style="--d:1.2">${esc(chunk.short)}</p>` : ""}`}
           </div>
-          ${note ? `<div class="hero-note reveal" style="--d:1.5" data-l2-mask>${note}</div>` : ""}
+          ${note ? `<div class="hero-note reveal" style="--d:1.5"${pureEn ? "" : " data-l2-mask"}>${note}</div>` : ""}
         </section>
 
         ${chunk.senses.length ? `
         <section class="block chunk-senses reveal" style="--d:1.8">
           ${blockHead(nextNo(), sections.senses?.[0] || "整体意思", sections.senses?.[1] || "")}
           <div class="sense-list">
-            ${chunk.senses.map((sense) => `
+            ${chunk.senses.map((sense) => {
+              const pureSense = pureEn ? (pureEnText(sense.en) || pureEnText(sense.zh)) : "";
+              const whenText = pureEn ? pureEnText(sense.when) : sense.when;
+              return `
               <article class="sense-card">
-                <p class="sense-zh"${sense.zh && sense.en ? " data-l2-mask" : ""}>${esc(sense.zh)}</p>
-                ${sense.en ? `<p class="sense-en">${esc(sense.en)}</p>` : ""}
-                ${sense.when ? `<p class="sense-when" data-l2-mask>${esc(sense.when)}</p>` : ""}
-              </article>`).join("")}
+                ${pureEn
+                  ? (pureSense ? `<p class="sense-en is-primary">${esc(pureSense)}</p>` : "")
+                  : `<p class="sense-zh"${sense.zh && sense.en ? " data-l2-mask" : ""}>${esc(sense.zh)}</p>${sense.en ? `<p class="sense-en">${esc(sense.en)}</p>` : ""}`}
+                ${whenText ? `<p class="sense-when"${pureEn ? "" : " data-l2-mask"}>${esc(whenText)}</p>` : ""}
+              </article>`;
+            }).join("")}
           </div>
         </section>` : ""}
 
@@ -114,15 +128,18 @@ export function createChunkView({
         <section class="block chunk-keywords reveal" style="--d:2">
           ${blockHead(nextNo(), sections.keyWords?.[0] || "词眼", sections.keyWords?.[1] || "")}
           <div class="keyeye-row">
-            ${chunk.keyWords.map((item) => `
+            ${chunk.keyWords.map((item) => {
+              const itemGloss = pureEn ? pureEnText(item.gloss) : item.gloss;
+              return `
               <button class="keyeye" type="button" data-action="word-layer"
                 data-word="${attr(item.word)}" data-cache-word="${attr(item.word)}"
-                data-gloss="${attr(item.gloss)}" data-pos="${attr(item.pos)}" data-relation="词眼">
+                data-gloss="${attr(itemGloss)}" data-pos="${attr(item.pos)}" data-relation="词眼">
                 <span class="keyeye-word">${esc(item.word)}</span>
                 <span class="keyeye-pos">${esc(item.pos || "—")}</span>
-                <span class="keyeye-gloss" data-l2-mask>${esc(item.gloss)}</span>
+                ${itemGloss ? `<span class="keyeye-gloss"${pureEn ? "" : " data-l2-mask"}>${esc(itemGloss)}</span>` : ""}
                 ${icon("arrowUpRight")}
-              </button>`).join("")}
+              </button>`;
+            }).join("")}
           </div>
         </section>` : ""}
 
@@ -130,12 +147,16 @@ export function createChunkView({
         <section class="block chunk-slots reveal" style="--d:2.2">
           ${blockHead(nextNo(), sections.slots?.[0] || "句法槽位", sections.slots?.[1] || "")}
           <div class="slot-list">
-            ${chunk.slots.map((slot) => `
+            ${chunk.slots.map((slot) => {
+              const roleText = pureEn ? pureEnText(slot.role) : slot.role;
+              const exZh = pureEn ? "" : slot.example?.zh;
+              return `
               <div class="slot-row">
                 <code class="slot-code">${esc(slot.slot)}</code>
-                <span class="slot-role" data-l2-mask>${esc(slot.role)}</span>
-                ${slot.example ? `<p class="slot-example"><span>${esc(slot.example.en)}</span><em data-l2-mask>${esc(slot.example.zh)}</em></p>` : ""}
-              </div>`).join("")}
+                ${roleText ? `<span class="slot-role"${pureEn ? "" : " data-l2-mask"}>${esc(roleText)}</span>` : ""}
+                ${slot.example ? `<p class="slot-example"><span>${esc(slot.example.en)}</span>${exZh ? `<em data-l2-mask>${esc(exZh)}</em>` : ""}</p>` : ""}
+              </div>`;
+            }).join("")}
           </div>
         </section>` : ""}
 
@@ -143,20 +164,23 @@ export function createChunkView({
         <section class="block chunk-variants reveal" style="--d:2.4">
           ${blockHead(nextNo(), sections.variants?.[0] || "变形与替换", sections.variants?.[1] || "")}
           <div class="variant-list">
-            ${chunk.variants.map((variant) => `
+            ${chunk.variants.map((variant) => {
+              const exZh = pureEn ? "" : variant.example?.zh;
+              return `
               <div class="variant-row">
                 <p class="variant-form">${esc(variant.form)}</p>
-                ${variant.example ? `<p class="variant-example"><span>${esc(variant.example.en)}</span><em data-l2-mask>${esc(variant.example.zh)}</em></p>` : ""}
-              </div>`).join("")}
+                ${variant.example ? `<p class="variant-example"><span>${esc(variant.example.en)}</span>${exZh ? `<em data-l2-mask>${esc(exZh)}</em>` : ""}</p>` : ""}
+              </div>`;
+            }).join("")}
           </div>
         </section>` : ""}
 
-        ${chunk.origin ? `
+        ${originObj ? `
         <section class="block chunk-origin reveal" style="--d:2.6">
           ${blockHead(nextNo(), sections.origin?.[0] || "来历", sections.origin?.[1] || "")}
-          <div class="origin-story" data-l2-mask>
-            ${chunk.origin.era ? `<span class="origin-era">${esc(chunk.origin.era)}</span>` : ""}
-            <p>${esc(chunk.origin.story)}</p>
+          <div class="origin-story"${pureEn ? "" : " data-l2-mask"}>
+            ${originObj.era && !hasCJK(originObj.era) ? `<span class="origin-era">${esc(originObj.era)}</span>` : ""}
+            <p>${esc(originObj.story)}</p>
           </div>
         </section>` : ""}
 

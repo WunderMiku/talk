@@ -2,7 +2,7 @@
    talk. — Multi-style Translator view, cache, and workspace
    ============================================================ */
 
-import { $, $$, esc, attr, shorten, detectSourceLanguage, copyText } from "../core/utils.js";
+import { $, $$, esc, attr, shorten, detectSourceLanguage, copyText, isPureEnglish, pureEnText } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { diagLog } from "../core/diagnostics.js";
 
@@ -90,7 +90,10 @@ export function createTranslatorView({
   toast
 }) {
   function translationCacheKey() {
-    return "talk.translations.v3" + (uiLang() === "en" ? ".en" : "");
+    const cur = uiLang();
+    if (cur === "pure-en") return "talk.translations.v3.pure-en";
+    if (cur === "en") return "talk.translations.v3.en";
+    return "talk.translations.v3";
   }
 
   function translationCacheAll() {
@@ -112,11 +115,12 @@ export function createTranslatorView({
 
   function translatorEmptyHtml() {
     const copy = copyFor("translator");
+    const samples = isPureEnglish() && Array.isArray(copy.samplesPureEn) ? copy.samplesPureEn : copy.samples;
     return `<div class="translator-empty">
       <span class="translator-empty-mark">Aa</span>
       <p>${esc(copy.empty)}</p>
       <div class="translator-examples">
-        ${copy.samples.map(([text, label]) => `<button class="translator-example" type="button" data-action="translator-sample" data-text="${attr(text)}">${esc(label)} <span>↗</span></button>`).join("")}
+        ${samples.map(([text, label]) => `<button class="translator-example" type="button" data-action="translator-sample" data-text="${attr(text)}">${esc(label)} <span>↗</span></button>`).join("")}
       </div>
     </div>`;
   }
@@ -133,6 +137,9 @@ export function createTranslatorView({
   }
 
   function translatorModeHtml() {
+    if (isPureEnglish()) {
+      return `<button class="translator-mode-btn active" type="button" data-action="translator-mode" data-mode="en" aria-pressed="true">EN → EN</button>`;
+    }
     return copyFor("translator").modes.map(([mode, label]) => `<button class="translator-mode-btn ${state.translatorMode === mode ? "active" : ""}" type="button" data-action="translator-mode" data-mode="${mode}" aria-pressed="${state.translatorMode === mode}">${esc(label)}</button>`).join("");
   }
 
@@ -182,12 +189,14 @@ export function createTranslatorView({
   }
 
   function translatorSourceLanguage() {
+    if (isPureEnglish()) return "en";
     if (state.translatorMode === "zh" || state.translatorMode === "en") return state.translatorMode;
     const input = $("#translator-input");
     return detectSourceLanguage(input?.value || "");
   }
 
   function translatorTargetIsChinese() {
+    if (isPureEnglish()) return false;
     return state.translatorMode === "zh";
   }
 
@@ -198,13 +207,15 @@ export function createTranslatorView({
     const shown = workspaceInput ? workspaceInput.value : (input?.value || "");
     const activeSample = shown.trim() || value;
     const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
-    const rawText = state.translatorMode === "zh"
-      ? "中 → 英"
-      : state.translatorMode === "en"
-        ? "英 → 英"
-        : activeSample
-          ? detectSourceLanguage(activeSample) === "zh" ? "自动 · 中 → 英" : "自动 · 英 → 英"
-          : "自动识别";
+    const rawText = isPureEnglish()
+      ? "英 → 英"
+      : state.translatorMode === "zh"
+        ? "中 → 英"
+        : state.translatorMode === "en"
+          ? "英 → 英"
+          : activeSample
+            ? detectSourceLanguage(activeSample) === "zh" ? "自动 · 中 → 英" : "自动 · 英 → 英"
+            : "自动识别";
     const text = i18nT(rawText);
     $$(".translator-language").forEach((label) => {
       if (label.textContent !== text) label.textContent = text;
@@ -263,7 +274,8 @@ export function createTranslatorView({
   }
 
   function demoTranslationResult(text) {
-    const source = String(text || "").trim() || "今天有点累，但我还是想出去走走。";
+    const pureEn = isPureEnglish();
+    const source = String(text || "").trim() || (pureEn ? "I'm a bit tired today, but I still feel like going out for a walk." : "今天有点累，但我还是想出去走走。");
     const bodies = [
       "Tired, but I still want to get out for a bit.",
       "Beat, but I could still use some fresh air.",
@@ -291,7 +303,8 @@ export function createTranslatorView({
   function renderTranslatorResult(result) {
     const host = $("#translation-workspace-results");
     if (!host || !result?.variants?.length) return;
-    const source = result.sourceLanguage === "zh" ? "中 → 英" : "英 → 英";
+    const pureEn = isPureEnglish();
+    const source = pureEn ? "EN → EN" : (result.sourceLanguage === "zh" ? "中 → 英" : "英 → 英");
     const styleMap = new Map(styles.map((style) => [style.id, style]));
     host.innerHTML = `<div class="translation-result">
       <div class="translation-result-head">
@@ -301,6 +314,7 @@ export function createTranslatorView({
       <div class="translation-list">
         ${result.variants.map((variant, index) => {
           const style = styleMap.get(variant.style) || styles[index] || styles[0];
+          const nuance = pureEn ? pureEnText(variant.nuance) : variant.nuance;
           return `<article class="translation-card reveal-item tone-${style.tone}" style="--i:${Math.min(index, 4)}" data-action="translation-detail" data-index="${index}" tabindex="0" role="button" aria-label="查看${attr(style.name)}版本的搭配与知识点">
             <div class="translation-card-head">
               <span class="translation-emoji" aria-hidden="true">${styleEmoji(style)}</span>
@@ -308,36 +322,50 @@ export function createTranslatorView({
               <button class="icon-btn translation-copy" type="button" data-action="copy-translation" data-text="${attr(variant.text)}" aria-label="复制这个版本">${icon("copy")}</button>
             </div>
             <p class="translation-text">${esc(variant.text)}</p>
-            ${variant.nuance ? `<p class="translation-nuance">${esc(variant.nuance)}</p>` : ""}
-            ${(variant.examples || []).length ? `<div class="translation-examples">${variant.examples.map((item) => `<button class="translation-example" type="button" data-action="example-lookup" data-text="${attr(item.en)}">${esc(item.en)}<span>${esc(item.zh)}</span></button>`).join("")}</div>` : ""}
+            ${nuance ? `<p class="translation-nuance">${esc(nuance)}</p>` : ""}
+            ${(variant.examples || []).length ? `<div class="translation-examples">${variant.examples.map((item) => {
+              const exZh = pureEn ? "" : item.zh;
+              return `<button class="translation-example" type="button" data-action="example-lookup" data-text="${attr(item.en)}">${esc(item.en)}${exZh ? `<span>${esc(exZh)}</span>` : ""}</button>`;
+            }).join("")}</div>` : ""}
             <span class="translation-open">搭配与知识点 <span aria-hidden="true">↗</span></span>
           </article>`;
         }).join("")}
       </div>
     </div>`;
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(host);
     queueReveal(host);
   }
 
   function translationDetailHtml(variant, style) {
+    const pureEn = isPureEnglish();
     const phrases = variant?.phrases || [];
-    const points = variant?.points || [];
+    const points = (variant?.points || []).filter((p) => !pureEn || pureEnText(p));
+    const nuance = pureEn ? pureEnText(variant.nuance) : variant.nuance;
     return `<div class="sheet-content translation-detail tone-${style.tone}">
       <div class="translation-detail-head">
         <span class="translation-emoji" aria-hidden="true">${styleEmoji(style)}</span>
         <div><span class="mono">${esc(style.name)}</span><h2>搭配与知识点</h2></div>
       </div>
       <p class="translation-detail-text">${esc(variant.text)}</p>
-      ${variant.nuance ? `<p class="translation-detail-nuance">${esc(variant.nuance)}</p>` : ""}
+      ${nuance ? `<p class="translation-detail-nuance">${esc(nuance)}</p>` : ""}
       <div class="translation-detail-section">
         <h3>常见搭配</h3>
-        ${phrases.length ? phrases.map((item) => `<div class="translation-phrase">
+        ${phrases.length ? phrases.map((item) => {
+          const pZh = pureEn ? pureEnText(item.zh) : (item.zh || "");
+          const pNote = pureEn ? pureEnText(item.note) : (item.note || "");
+          const meta = [pZh, pNote].filter(Boolean).join(" · ");
+          return `<div class="translation-phrase">
           <strong>${esc(item.phrase)}</strong>
-          <span>${esc(item.zh || "")}${item.note ? ` · ${esc(item.note)}` : ""}</span>
-        </div>`).join("") : `<p class="translation-detail-empty">这次没返回，重新生成试试。</p>`}
+          ${meta ? `<span>${esc(meta)}</span>` : ""}
+        </div>`;
+        }).join("") : `<p class="translation-detail-empty">这次没返回，重新生成试试。</p>`}
       </div>
       ${(variant.examples || []).length ? `<div class="translation-detail-section">
         <h3>例句</h3>
-        ${variant.examples.map((item) => `<button class="translation-example" type="button" data-action="example-lookup" data-text="${attr(item.en)}">${esc(item.en)}<span>${esc(item.zh)}</span></button>`).join("")}
+        ${variant.examples.map((item) => {
+          const exZh = pureEn ? "" : item.zh;
+          return `<button class="translation-example" type="button" data-action="example-lookup" data-text="${attr(item.en)}">${esc(item.en)}${exZh ? `<span>${esc(exZh)}</span>` : ""}</button>`;
+        }).join("")}
       </div>` : ""}
       <div class="translation-detail-section">
         <h3>知识点</h3>
@@ -359,7 +387,10 @@ export function createTranslatorView({
       sheet.classList.add("translation-detail-sheet", `tone-${style.tone}`);
     }
     const holder = $("#sheet-scroll");
-    if (holder) holder.innerHTML = translationDetailHtml(variant, style);
+    if (holder) {
+      holder.innerHTML = translationDetailHtml(variant, style);
+      if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(holder);
+    }
   }
 
   async function requestTranslation(text, cfg, sourceLanguage, selectedStyles) {

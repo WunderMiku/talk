@@ -2,7 +2,7 @@
    talk. — Reverse search (context → candidates) thread view & store
    ============================================================ */
 
-import { $, esc, attr, shorten, tapFeedback, copyText } from "../core/utils.js";
+import { $, esc, attr, shorten, tapFeedback, copyText, isPureEnglish } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import {
   REVERSE_ANCHOR_RE,
@@ -164,6 +164,17 @@ export function createReverseView({
     const first = cleanTerms[0] || "";
     const second = cleanTerms[1] || "";
     const pool = [];
+    if (isPureEnglish()) {
+      if (first && second) pool.push(`Compare the tone of "${first}" and "${second}"`);
+      if (first) pool.push(`More casual way to say "${first}"`);
+      if (first) pool.push(`Give 2 real-world examples using "${first}"`);
+      if (hasSentence) {
+        pool.push("Make this sound more natural and conversational");
+        pool.push("Rewrite this in formal / email tone");
+      }
+      pool.push("More concise and idiomatic options", "Rewrite for formal writing");
+      return [...new Set(pool)].filter((text) => !sent.has(text)).slice(0, 2);
+    }
     if (first && second) pool.push(`对比「${first}」和「${second}」的语气差别`);
     if (first) pool.push(`「${first}」更口语怎么说`);
     if (first) pool.push(`用「${first}」造 2 个真实场景例句`);
@@ -289,10 +300,10 @@ export function createReverseView({
         }
       }
       syncComposerState(screenEl);
-      if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(scrollBox);
+      if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(scrollBox);
     } else {
       screenEl.innerHTML = reverseThreadHtml();
-      if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(screenEl);
+      if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(screenEl);
     }
     if (scrollToEnd) {
       reverseScrollToEnd();
@@ -338,13 +349,24 @@ export function createReverseView({
     state.reverseStyle = reverseStyleName(state.reverseBudget);
     state.reverseThreadId = id;
 
-    const kindLabel = kind === "chunk" ? "意群" : kind === "sentence" ? "句子" : "单词";
-    const seedUser = kind === "sentence"
-      ? `我想围绕这句英文向你提问：\n"${subject}"`
-      : `我想围绕英文${kindLabel}「${subject}」向你提问。`;
-    const seedAssistant = kind === "sentence"
-      ? `已载入这句英文语境。你可以直接问我它的语气潜台词、长难句逻辑，或让我给出更地道的改写方案。`
-      : `已载入${kindLabel} [[${subject}]]。你可以直接追问它的近义词区别、真实外刊造句、搭配限制或常见误用。`;
+    const pureEn = isPureEnglish();
+    const kindLabel = pureEn
+      ? (kind === "chunk" ? "chunk" : kind === "sentence" ? "sentence" : "word")
+      : (kind === "chunk" ? "意群" : kind === "sentence" ? "句子" : "单词");
+    const seedUser = pureEn
+      ? (kind === "sentence"
+        ? `I'd like to explore this English sentence:\n"${subject}"`
+        : `I'd like to ask about the English ${kindLabel} "${subject}".`)
+      : (kind === "sentence"
+        ? `我想围绕这句英文向你提问：\n"${subject}"`
+        : `我想围绕英文${kindLabel}「${subject}」向你提问。`);
+    const seedAssistant = pureEn
+      ? (kind === "sentence"
+        ? `Loaded this sentence. Ask about its subtext, clause rhythm, register shifts, or ask for tighter rewrites.`
+        : `Loaded [[${subject}]]. Ask about subtle synonyms, real-world examples, collocations, or common pitfalls.`)
+      : (kind === "sentence"
+        ? `已载入这句英文语境。你可以直接问我它的语气潜台词、长难句逻辑，或让我给出更地道的改写方案。`
+        : `已载入${kindLabel} [[${subject}]]。你可以直接追问它的近义词区别、真实外刊造句、搭配限制或常见误用。`);
 
     state.reverseTitle = shorten(subject, 28);
     state.reverseThread = [

@@ -37,7 +37,7 @@
 | **长文精读本** | 粘贴或导入英文长文 / Markdown，或直接从 **RSS 订阅源**点开文章进入精读；自动生成全文导读、精读前提示、逐段精读与降阶版对照；行内点词底部速查、一键收藏、**导出可装订 PDF** |
 | **词汇书库** | 历史与收藏统一收进时钟抽屉，内置「密集书库」与自定义分册，支持 **AI 自动归类（零丢失审计）**、后台并发批量预加载、词册左右滑动速刷以及 `.txt` / CSV / JSON 导入导出 |
 | **主题沙龙 & RSS 来信** | 首页每日一词（自动过滤贬义词 + 东西方节日彩蛋）、支持固定一个 **RSS 订阅源**展示编辑部风格最新文章，以及 AI 策展「主题词展」与 1080px 分享长图 |
-| **七套完整主题** | Paper、Still、Constructivist、Swiss Lab、Topo Acid、Archive Grid、Retro Stub，支持一键切换与中 / 英双语界面 |
+| **七套完整主题** | Paper、Still、Constructivist、Swiss Lab、Topo Acid、Archive Grid、Retro Stub，支持一键切换与中文 / English / Pure English 三档语言模式 |
 | **三大原生模型协议** | 原生支持 **OpenAI 兼容**、**Anthropic (Claude Messages API)**、**Google Gemini**，支持拉取模型列表、扩展思考配置与一键连通测试 |
 | **多端与离线** | PWA 离线可用 + Capacitor 打包 **Android 原生 APK**（原生返回键、状态栏与手势适配）；全量 IndexedDB 永久缓存，支持 JSON 备份恢复 |
 
@@ -120,7 +120,7 @@
 
 - **模型**：多渠道列表（显示协议标签与主机）、一键连通测试、深度思考开关与预算、本机加密记住密钥。
 - **阅读**：生成深度、学习阶段、语境寻词输出上限滑块、朗读发音（系统原生 / Qwen 语音与试听），以及折叠收纳的高级选项（二级词条预加载、各主题例句风格）。
-- **外观**：中 / 英界面语言切换、双列双色预览卡**点一下即切主题**、生成脚注与缓存提示样式。
+- **外观**：中文 / English / **Pure English（零中文沉浸 + 放大英文排版）**三档语言切换、双列双色预览卡**点一下即切主题**、生成脚注与缓存提示样式。
 - **数据**：词条 / 句子 / 主题库三项存储总览、缓存管理明细页、JSON 导入导出备份、按类清理，以及折叠收纳的脱敏运行诊断日志。
 
 <p align="center">
@@ -191,7 +191,7 @@ js/content.js             基础文案与各主题语气改写
 js/prompts.js             静态系统提示词（最大化供应商前缀缓存命中）
 js/data.js                内置离线示例词条
 js/theme.js               七套主题注册表
-js/i18n.js                中 / 英界面语言映射
+js/i18n.js                中文 / English / Pure English 三档语言映射与沉浸模式
 js/wordbooks.js           词汇书库引擎（多书库、AI 零丢失分册、导入导出）
 js/doc-parser.js          长文精读解析器（Markdown / 纯文本）
 js/doc-reader.js          长文精读本视图、行内速查 Dock 与 PDF 导出
@@ -242,6 +242,6 @@ npm run bump           # 递增构建号并自动同步 index.html / sw.js / js/
 
 - **Three integrated workspaces**: **Dictionary** (living word entries with layered drill-down drawers, collocation/chunk breakdowns, 3-view sentence segmentation, and multi-turn context word search), **Translator** (up to 5 English registers in one call), and **Reader** (long-form English articles with overview, noticing cues, inline contextual lookup dock, wordbook sync, and printable PDF export).
 - **Native multi-protocol LLM client**: speaks **OpenAI-compatible**, **Anthropic (Claude Messages API)**, and **Google Gemini** natively from the browser, with model discovery, extended thinking controls, connectivity tests, and AES-GCM sealed local key storage.
-- **Local-first & themeable**: unlimited IndexedDB persistence for words, chunks, sentences, reverse threads, translations, wordbooks, reader booklets, and cached TTS audio; 7 full design themes with one-tap switching and Chinese/English UI.
+- **Local-first & themeable**: unlimited IndexedDB persistence for words, chunks, sentences, reverse threads, translations, wordbooks, reader booklets, and cached TTS audio; 7 full design themes with one-tap switching and Chinese / English / Pure English (zero-Chinese immersion with enlarged English typography) modes.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for implementation details and [docs/TESTING.md](docs/TESTING.md) for the offline test suite.

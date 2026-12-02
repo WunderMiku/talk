@@ -47,6 +47,10 @@ window.TALK_CONTENT = {
       ["今天有点累，但我还是想出去走走。", "中文示例"],
       ["I’m not upset. I’m just tired of explaining myself.", "English 示例"]
     ],
+    samplesPureEn: [
+      ["I’m not upset. I’m just tired of explaining myself.", "Everyday · Nuance"],
+      ["We should revisit the launch timeline before committing publicly.", "Work · Tact"]
+    ],
     modes: [
       ["auto", "自动"],
       ["zh", "中 → 英"],
@@ -191,6 +195,51 @@ window.TALK_CONTENT.themeSalon = {
   local: "本地主题",
   sceneLabel: "场景",
 };
+
+window.TALK_CONTENT.themeDecksEn = [
+  {
+    id: "midnight-observatory-en",
+    title: "Midnight Observatory",
+    subtitle: "Low clouds, open dome, a quiet watch above the timberline.",
+    scene: "Only rain, brass gears, and one warm pool of lamplight remain on the ridge. Someone keeps the shutter open for a star that wasn't on the chart.",
+    lang: "pure-en",
+    words: [
+      { word: "observatory", pos: "noun", gloss: "a domed station built to watch the night sky", why: "Holds both the architecture and the patience of watching in one word." },
+      { word: "nebula", pos: "noun", gloss: "a luminous cloud of interstellar dust and gas", why: "Not a star itself, but the mist where stars are born and scatter." },
+      { word: "luminous", pos: "adj.", gloss: "quietly radiating soft, steady light", why: "Calmer than bright — light that seems to glow from within." },
+      { word: "solitude", pos: "noun", gloss: "chosen, restorative aloneness", why: "Unlike loneliness, it names space you kept on purpose." },
+      { word: "orbit", pos: "verb / noun", gloss: "a curved path traced patiently around a center", why: "Even waiting in the rain follows a quiet gravity of its own." }
+    ]
+  },
+  {
+    id: "last-letter-bookshop-en",
+    title: "The Last Letter in an Old Bookshop",
+    subtitle: "Yellowed margins, ink still warm to the touch.",
+    scene: "Closing week at a corner bookshop. Under the counter rests an unsent envelope whose reader left only a small pencil question mark in the margin.",
+    lang: "pure-en",
+    words: [
+      { word: "ephemeral", pos: "adj.", gloss: "lasting only a brief, fleeting moment", why: "Paper yellows fast, yet a good line tries to outlive it." },
+      { word: "marginalia", pos: "noun", gloss: "notes and marks written in a book's margins", why: "The quiet second book that attentive readers leave in the white space." },
+      { word: "inkling", pos: "noun", gloss: "a slight, early suspicion or quiet hint", why: "An idea not yet spoken aloud, already beginning to glow." },
+      { word: "brittle", pos: "adj.", gloss: "hard yet liable to snap cleanly under strain", why: "Fits dry paper — and a sentence held together for too long." },
+      { word: "postscript", pos: "noun", gloss: "an afterthought added below a signature", why: "Often where the real point finally slips out once the letter is done." }
+    ]
+  },
+  {
+    id: "steam-train-wasteland-en",
+    title: "Steam Train Across the Steppe",
+    subtitle: "Two iron rails stitching the horizon shut.",
+    scene: "Coal dust gathers on the glass with no platform in sight. The train keeps rolling, the flatlands refuse to end, and only the whistle marks the hours.",
+    lang: "pure-en",
+    words: [
+      { word: "locomotive", pos: "noun", gloss: "the powered engine pulling a train", why: "One of industrial English's heaviest, most kinetic nouns." },
+      { word: "soot", pos: "noun", gloss: "fine black carbon left behind by smoke", why: "Settles on shirt collars and across the whole mood of the journey." },
+      { word: "horizon", pos: "noun", gloss: "the line where earth and sky seem to meet", why: "A boundary you can always see and never quite step onto." },
+      { word: "transient", pos: "adj.", gloss: "passing through; impermanent", why: "Applies equally to the scenery outside the window and the riders inside." },
+      { word: "whistle", pos: "noun / verb", gloss: "a clear, high blast of steam or breath", why: "One sharp note that fills an empty landscape at once." }
+    ]
+  }
+];
 
 window.TALK_CONTENT.themeDecks = [
   {

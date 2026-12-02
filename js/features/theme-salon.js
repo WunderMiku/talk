@@ -30,6 +30,15 @@ function themeDbOpen() {
   });
 }
 
+function deckHasCjk(deck) {
+  if (!deck) return false;
+  const check = (s) => /[\u3400-\u9fff]/.test(String(s || ""));
+  if (check(deck.title) || check(deck.subtitle) || check(deck.scene)) return true;
+  return (Array.isArray(deck.words) ? deck.words : []).some(
+    (item) => check(item?.gloss) || check(item?.why) || check(item?.word)
+  );
+}
+
 function normalizeStoredTheme(deck) {
   if (!deck || typeof deck !== "object" || !deck.title || !Array.isArray(deck.words)) return null;
   return {
@@ -37,6 +46,7 @@ function normalizeStoredTheme(deck) {
     title: String(deck.title),
     subtitle: String(deck.subtitle || ""),
     scene: String(deck.scene || ""),
+    lang: deck.lang ? String(deck.lang) : "",
     words: deck.words,
     at: Number(deck.at) || 0
   };
@@ -62,6 +72,8 @@ export function createThemeSalon({
   content,
   llm,
   copyFor,
+  uiLang = () => window.TALK_I18N?.lang || "zh",
+  englishDirective = () => "",
   hasModelConfig,
   openSheetShell,
   closeSheet,
@@ -69,6 +81,15 @@ export function createThemeSalon({
   formatBytes,
   toast
 }) {
+  function isPureEn() {
+    return uiLang() === "pure-en";
+  }
+
+  function activeDeckPool() {
+    const decks = Array.isArray(state.themeDecks) ? state.themeDecks : [];
+    if (!isPureEn()) return decks;
+    return decks.filter((deck) => !deckHasCjk(deck));
+  }
   async function themeDecksRead() {
     const db = await themeDbOpen();
     return new Promise((resolve, reject) => {
@@ -169,8 +190,10 @@ export function createThemeSalon({
       if (!target.isConnected) return;
       target.innerHTML = `<div class="cache-settings-summary"><span><strong>${stats.count}</strong> 个主题 · 展览 ${stats.displayCount} / ${stats.max}</span><span>${formatBytes(stats.bytes)} · IndexedDB</span></div>
         <p class="api-note">共 ${stats.words} 个词。数据库保留全部主题；首页展览队列最多 ${stats.max} 版，换入新版只会移出最早一版，不删除数据库。</p>`;
+      if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(target);
     } catch (_) {
       target.innerHTML = `<p class="api-note">主题库暂时无法读取。</p>`;
+      if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(target);
     }
   }
 
@@ -234,22 +257,44 @@ export function createThemeSalon({
   }
 
   function fallbackThemeDeck() {
-    const decks = Array.isArray(content.themeDecks) ? content.themeDecks : [];
-    return decks[state.themeSeq % Math.max(1, decks.length)] || {
-      title: "主题展",
-      subtitle: "给词语一个可以站立的地方。",
-      scene: "先把一组词放进同一个世界，再让它们彼此照亮。",
-      words: []
-    };
+    const pure = isPureEn();
+    const decks = pure && Array.isArray(content.themeDecksEn) && content.themeDecksEn.length
+      ? content.themeDecksEn
+      : (Array.isArray(content.themeDecks) ? content.themeDecks : []);
+    return decks[state.themeSeq % Math.max(1, decks.length)] || (pure
+      ? {
+          title: "Theme Salon",
+          subtitle: "Give words a world to stand in.",
+          scene: "Gather a handful of words into one atmosphere and let them illuminate each other.",
+          words: []
+        }
+      : {
+          title: "主题展",
+          subtitle: "给词语一个可以站立的地方。",
+          scene: "先把一组词放进同一个世界，再让它们彼此照亮。",
+          words: []
+        });
+  }
+
+  function activeDisplayTitles() {
+    const pool = activeDeckPool();
+    if (!isPureEn()) return state.themeDisplay;
+    const allowed = new Set(pool.map((deck) => deck.title));
+    const filtered = state.themeDisplay.filter((title) => allowed.has(title));
+    if (filtered.length) return filtered;
+    return pool.slice(0, THEME_DISPLAY_LIMIT).map((deck) => deck.title);
   }
 
   function currentThemeDeck() {
     ensureThemeDecks();
-    const title = state.themeDisplay[state.themeIndex];
-    const deck = title ? themeDeckByTitle(title) : null;
+    const displayTitles = activeDisplayTitles();
+    const pool = activeDeckPool();
+    const idx = Math.max(0, Math.min(Number(state.themeIndex) || 0, Math.max(0, displayTitles.length - 1)));
+    const title = displayTitles[idx];
+    const deck = title ? pool.find((d) => d.title === title) || null : null;
     if (deck) return deck;
-    if (state.themeDecks.length) return themeDeckByTitle(state.themeDisplay[0]) || state.themeDecks[0];
-    if (state.themeDeck) return state.themeDeck;
+    if (pool.length) return pool[0];
+    if (!isPureEn() && state.themeDeck) return state.themeDeck;
     return fallbackThemeDeck();
   }
 
@@ -259,9 +304,12 @@ export function createThemeSalon({
     const lead = words[0];
     const columns = words.slice(1);
     ensureThemeDecks();
-    const total = state.themeDisplay.length;
-    const libraryTotal = state.themeDecks.length;
-    const issue = String(total ? state.themeIndex + 1 : 1).padStart(2, "0");
+    const displayTitles = activeDisplayTitles();
+    const pool = activeDeckPool();
+    const total = displayTitles.length;
+    const libraryTotal = pool.length;
+    const clampedIdx = total ? Math.max(0, Math.min(Number(state.themeIndex) || 0, total - 1)) : 0;
+    const issue = String(total ? clampedIdx + 1 : 1).padStart(2, "0");
     const totalLabel = total ? String(total).padStart(2, "0") : "01";
     const libraryLabel = libraryTotal ? String(libraryTotal).padStart(2, "0") : "00";
     const canCycle = total > 1;
@@ -324,6 +372,7 @@ export function createThemeSalon({
     if (!host) return;
     host.classList.remove("is-printing");
     host.innerHTML = themeSalonMarkup(currentThemeDeck());
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(host);
     if (animate) {
       void host.offsetWidth;
       host.classList.add("is-printing");
@@ -350,17 +399,22 @@ export function createThemeSalon({
 
   function cycleTheme(delta) {
     ensureThemeDecks();
-    if (state.themeDisplay.length <= 1) return;
-    state.themeIndex = (state.themeIndex + Number(delta || 1) + state.themeDisplay.length) % state.themeDisplay.length;
-    state.themeDeck = themeDeckByTitle(state.themeDisplay[state.themeIndex]) || state.themeDeck;
+    const displayTitles = activeDisplayTitles();
+    if (displayTitles.length <= 1) return;
+    state.themeIndex = (state.themeIndex + Number(delta || 1) + displayTitles.length) % displayTitles.length;
+    state.themeDeck = themeDeckByTitle(displayTitles[state.themeIndex]) || state.themeDeck;
     renderThemeSalon({ animate: true });
   }
 
   async function requestThemeDeck(seed, exclude = []) {
+    const dir = englishDirective ? englishDirective() : "";
+    const system = dir
+      ? `${window.TALK_PROMPTS.theme}${dir}\nFor Theme Salon: write title, subtitle, scene, every word's gloss (concise English definition), and every word's why (vivid editorial English note) 100% in English with ZERO Chinese characters.`
+      : window.TALK_PROMPTS.theme;
     const data = await llm.requestJson({
       settings: state.settings,
-      system: window.TALK_PROMPTS.theme,
-      user: { task: "theme", seed, exclude },
+      system,
+      user: { task: "theme", seed, exclude, lang: uiLang() },
       maxTokens: 1400,
       timeoutMs: 50_000,
       label: "主题沙龙",
@@ -368,7 +422,7 @@ export function createThemeSalon({
       temperature: 0.3,
       retries: 1
     });
-    return normalizeThemeDeck(data);
+    return { ...normalizeThemeDeck(data), lang: uiLang() };
   }
 
   async function generateThemeDeck() {
@@ -397,7 +451,8 @@ export function createThemeSalon({
 
   function openThemePicker() {
     const copy = copyFor("themeSalon");
-    if (!state.themeDecks.length) {
+    const pool = activeDeckPool();
+    if (!pool.length) {
       toast("主题库里还没有缓存");
       return;
     }
@@ -405,16 +460,18 @@ export function createThemeSalon({
     const holder = $("#sheet-scroll");
     if (!holder) return;
     const currentTitle = currentThemeDeck()?.title || "";
+    const displayTitles = activeDisplayTitles();
     holder.innerHTML = `<div class="sheet-content theme-picker">
-      <p class="settings-intro">数据库共 ${state.themeDecks.length} 版。选一个不在展览队列里的主题，会替换掉队列里最早的一版，但不会删除数据库。</p>
+      <p class="settings-intro">数据库共 ${pool.length} 版。选一个不在展览队列里的主题，会替换掉队列里最早的一版，但不会删除数据库。</p>
       <div class="theme-picker-list">
-        ${state.themeDecks.map((deck, index) => `<button class="theme-picker-item ${deck.title === currentTitle ? "active" : ""}" type="button" data-action="theme-pick" data-title="${attr(deck.title)}">
+        ${pool.map((deck, index) => `<button class="theme-picker-item ${deck.title === currentTitle ? "active" : ""}" type="button" data-action="theme-pick" data-title="${attr(deck.title)}">
           <span class="theme-picker-index">No. ${String(index + 1).padStart(2, "0")}</span>
           <span class="theme-picker-copy"><strong>${esc(deck.title)}</strong><small>${esc(deck.subtitle || "无副标题")}</small></span>
-          <span class="theme-picker-count">${deck.words?.length || 0} 词${state.themeDisplay.includes(deck.title) ? " · 展览中" : ""}</span>
+          <span class="theme-picker-count">${deck.words?.length || 0} 词${displayTitles.includes(deck.title) ? " · 展览中" : ""}</span>
         </button>`).join("")}
       </div>
     </div>`;
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(holder);
   }
 
   function pickTheme(title) {

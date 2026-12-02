@@ -3,7 +3,7 @@
    (Swain Output Hypothesis + Nation Productive Dimension)
    ============================================================ */
 
-import { $, esc, attr, blockHead } from "../core/utils.js";
+import { $, esc, attr, blockHead, isPureEnglish } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 
 const PRACTICE_KV_KEY = "talk.practice.v1";
@@ -61,13 +61,18 @@ function demoPracticeFeedback({ kind, term, attempt }) {
   const stem = headToken.length > 4 ? headToken.slice(0, headToken.length - 1) : headToken;
   const hasTerm = Boolean(lowerTerm && (lowerAttempt.includes(lowerTerm) || (stem && lowerAttempt.includes(stem))));
   const hasChinese = /[\u3400-\u9fff]/.test(cleanAttempt);
+  const pureEn = isPureEnglish();
 
   if (!hasTerm) {
     return normalizePracticeFeedback({
       verdict: "off",
-      verdictLabel: "离线演练 · 未检测到目标表达",
-      worked: "你已经迈出了主动造句的第一步，句子结构本身很清晰。",
-      gap: `离线演示模式检测到句中尚未包含「${cleanTerm}」（或其词形变化）。连接模型后可针对任意中英混写给出母语级搭配与语域诊脉。`,
+      verdictLabel: pureEn ? "Offline demo · Target term missing" : "离线演练 · 未检测到目标表达",
+      worked: pureEn
+        ? "Good start — putting your own sentence together is the fastest way to lock a word in."
+        : "你已经迈出了主动造句的第一步，句子结构本身很清晰。",
+      gap: pureEn
+        ? `Offline demo did not detect "${cleanTerm}" (or its inflected form) in your sentence. Connect a model for native-level collocation and register feedback.`
+        : `离线演示模式检测到句中尚未包含「${cleanTerm}」（或其词形变化）。连接模型后可针对任意中英混写给出母语级搭配与语域诊脉。`,
       natural: kind === "chunk"
         ? `In everyday speech, try anchoring your thought around "${cleanTerm}" right where the key action sits.`
         : `Try weaving "${cleanTerm}" directly into the sentence so its natural collocation carries the meaning.`,
@@ -77,12 +82,18 @@ function demoPracticeFeedback({ kind, term, attempt }) {
 
   return normalizePracticeFeedback({
     verdict: hasChinese ? "almost" : "natural",
-    verdictLabel: hasChinese ? "离线演练 · 中英混写已捕获" : "离线演练 · 表达已入句",
-    worked: `成功把「${cleanTerm}」放进了真实语境里，完成了从查懂到主动产出的第一步。`,
-    gap: hasChinese
-      ? "当前为离线演示模式；连接 AI 模型后，会把你的中英混写无缝转成母语地道句，并逐词指出介词、搭配和语域差异。"
-      : "当前为离线演示模式；连接 AI 模型后，会从母语编辑视角检查动词搭配、冠词与语域是否完全自然。",
-    natural: hasChinese ? cleanAttempt : cleanAttempt,
+    verdictLabel: pureEn
+      ? "Offline demo · Term in context"
+      : (hasChinese ? "离线演练 · 中英混写已捕获" : "离线演练 · 表达已入句"),
+    worked: pureEn
+      ? `Nice — you put "${cleanTerm}" to work in a real sentence.`
+      : `成功把「${cleanTerm}」放进了真实语境里，完成了从查懂到主动产出的第一步。`,
+    gap: pureEn
+      ? "Running in offline demo mode. Connect an AI model for native-editor feedback on collocations, articles, and register."
+      : (hasChinese
+        ? "当前为离线演示模式；连接 AI 模型后，会把你的中英混写无缝转成母语地道句，并逐词指出介词、搭配和语域差异。"
+        : "当前为离线演示模式；连接 AI 模型后，会从母语编辑视角检查动词搭配、冠词与语域是否完全自然。"),
+    natural: cleanAttempt,
     demo: true
   }, cleanAttempt);
 }
@@ -234,7 +245,7 @@ export function createPracticeFeature({
       const nextCount = saveAttempt(kind, term, feedback);
       if (feedbackHost) {
         feedbackHost.innerHTML = feedbackCardHtml(feedback);
-        if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(feedbackHost);
+        if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(feedbackHost);
       }
       const subEl = block ? $(".block-note", block) : null;
       if (subEl) {

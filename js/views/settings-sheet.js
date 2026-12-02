@@ -469,7 +469,7 @@ export function createSettingsSheet({
     const nameInput = $("#rss-name-input", card);
     if (urlInput && prevUrl) urlInput.value = prevUrl;
     if (nameInput && prevName) nameInput.value = prevName;
-    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(card);
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(card);
   }
 
   function readingSettingsHtml(draft) {
@@ -597,6 +597,7 @@ export function createSettingsSheet({
           <div class="level-row compact" role="group" aria-label="界面语言">
             <button class="level-chip${lang === "zh" ? " active" : ""}" type="button" data-action="lang" data-lang="zh" aria-pressed="${lang === "zh"}">中文</button>
             <button class="level-chip${lang === "en" ? " active" : ""}" type="button" data-action="lang" data-lang="en" aria-pressed="${lang === "en"}">English</button>
+            <button class="level-chip${lang === "pure-en" ? " active" : ""}" type="button" data-action="lang" data-lang="pure-en" aria-pressed="${lang === "pure-en"}">Pure English</button>
           </div>
         </div>
       </section>
@@ -763,7 +764,7 @@ export function createSettingsSheet({
         </div>
       </div>`;
     holder.scrollTop = prevScroll;
-    if (window.TALK_I18N?.lang === "en") {
+    if (window.TALK_I18N?.isEnglish) {
       window.TALK_I18N.apply(overlayRoot || document.body);
     }
     if (tab === "reading") requestAnimationFrame(refreshTtsError);
@@ -1028,7 +1029,7 @@ export function createSettingsSheet({
       const body = $("#tts-card-body");
       if (body) {
         body.innerHTML = ttsCardBodyHtml(state.draft);
-        if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(body);
+        if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(body);
         requestAnimationFrame(refreshTtsError);
       } else {
         renderSettingsContent();
@@ -1086,13 +1087,20 @@ export function createSettingsSheet({
     },
     lang({ event, target }) {
       event.preventDefault();
-      const next = target.dataset.lang === "en" ? "en" : "zh";
+      const rawLang = target.dataset.lang;
+      const next = (rawLang === "pure-en" || rawLang === "en") ? rawLang : "zh";
       if (window.TALK_I18N?.lang === next) return;
       window.TALK_I18N?.set(next);
       if (state.draft) state.draft.lang = next;
       renderSettingsContent();
       window.TALK_I18N?.apply(document.body);
-      toast(next === "en" ? "Interface set to English" : "界面已切换为中文");
+      toast(
+        next === "pure-en"
+          ? "Pure English enabled — zero Chinese"
+          : next === "en"
+            ? "Interface set to English"
+            : "界面已切换为中文"
+      );
     },
     theme({ event, target }) {
       event.preventDefault();
@@ -1111,7 +1119,7 @@ export function createSettingsSheet({
         card.classList.toggle("is-active", active);
         card.setAttribute("aria-pressed", String(active));
         const badge = $(".theme-card-state", card);
-        if (badge) badge.textContent = active ? (window.TALK_I18N?.lang === "en" ? "In use" : "使用中") : "";
+        if (badge) badge.textContent = active ? (window.TALK_I18N?.isEnglish ? "In use" : "使用中") : "";
       });
       const settingsCopy = copyFor("settings");
       const sheetTitle = $(".sheet-title", overlayRoot);
@@ -1122,7 +1130,7 @@ export function createSettingsSheet({
       $$('[data-action="settings-tab"]', overlayRoot).forEach((btn) => {
         if (tabLabelMap[btn.dataset.tab]) btn.textContent = tabLabelMap[btn.dataset.tab];
       });
-      if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(overlayRoot || document.body);
+      if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(overlayRoot || document.body);
     },
     async "copy-diagnostics"() {
       const text = diagText();

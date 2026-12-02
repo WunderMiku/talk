@@ -101,6 +101,17 @@ export function hasCJK(value) {
   return /[\u3400-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/.test(String(value || ""));
 }
 
+export function isPureEnglish() {
+  return typeof window !== "undefined" && Boolean(window.TALK_I18N?.isPureEnglish);
+}
+
+export function pureEnText(value) {
+  const s = String(value ?? "").trim();
+  if (!s) return "";
+  if (isPureEnglish() && hasCJK(s)) return "";
+  return s;
+}
+
 export function detectSourceLanguage(text) {
   const source = String(text || "");
   const chinese = (source.match(/[\u3400-\u9fff]/g) || []).length;

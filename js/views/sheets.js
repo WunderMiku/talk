@@ -10,7 +10,9 @@ import {
   normalizeWord,
   highlightPlain,
   posAbbr,
-  posLabel
+  posLabel,
+  isPureEnglish,
+  pureEnText
 } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { relationGloss } from "./word.js";
@@ -233,13 +235,15 @@ export function createSheetController({
   }
 
   function wordSheetContent(payload) {
+    const pureEn = isPureEnglish();
     const entry = payload.entry || null;
     const context = payload.context || null;
     const word = payload.word || entry?.word || "";
     const ipa = payload.ipa || entry?.phonetic || "";
     const pos = payload.pos || entry?.pos || "";
-    const short = context?.meaning || entry?.short || payload.gloss || "这个词来自当前词条的关联词。";
-    const translation = entry?.translation || "";
+    const rawShort = context?.meaning || entry?.short || payload.gloss || "这个词来自当前词条的关联词。";
+    const short = pureEn ? (pureEnText(context?.meaning) || pureEnText(entry?.short) || pureEnText(payload.gloss) || "Related word from the current entry.") : rawShort;
+    const translation = pureEn ? pureEnText(entry?.translation) : (entry?.translation || "");
     const family = payload.family || context?.family || entry?.family || [];
     const synonyms = payload.synonyms || context?.synonyms || entry?.synonyms || [];
     const antonyms = payload.antonyms || context?.antonyms || entry?.antonyms || [];
@@ -251,12 +255,20 @@ export function createSheetController({
       <div class="sheet-section">
         <span class="sheet-section-label">${esc(label)}</span>
         <div class="sheet-rel-row">
-          ${items.map((item) => `
-            <button class="sheet-rel" type="button" data-action="sheet-word" data-word="${attr(item.word)}" data-gloss="${attr(relationGloss(item, DATA))}" data-pos="${attr(posAbbr(item.pos))}">
-              ${esc(item.word)} ${item.gloss ? `<small data-l2-mask>${esc(item.gloss)}</small>` : ""}
-            </button>`).join("")}
+          ${items.map((item) => {
+            const g = relationGloss(item, DATA);
+            const showG = pureEn ? g : (item.gloss || "");
+            return `
+            <button class="sheet-rel" type="button" data-action="sheet-word" data-word="${attr(item.word)}" data-gloss="${attr(g)}" data-pos="${attr(posAbbr(item.pos))}">
+              ${esc(item.word)} ${showG ? `<small${pureEn ? "" : " data-l2-mask"}>${esc(showG)}</small>` : ""}
+            </button>`;
+          }).join("")}
         </div>
       </div>` : "";
+    const ctxText = context ? (pureEn ? (pureEnText(context.meaning) || pureEnText(context.meaningZh) || short) : (context.meaningZh || context.meaning || short)) : "";
+    const ctxWhy = context ? (pureEn ? pureEnText(context.why) : context.why) : "";
+    const entryNote = entry?.note ? (pureEn ? pureEnText(entry.note) : entry.note) : "";
+    const exZh = pureEn ? "" : (example?.zh || "");
 
     return `
       <div class="sheet-content">
@@ -271,14 +283,14 @@ export function createSheetController({
           </div>
           <button class="speak-btn" type="button" data-action="speak" data-text="${attr(word)}">${icon("volume")}</button>
         </div>
-        ${context ? "" : `<p class="sheet-definition"${translation && short ? " data-l2-mask" : ""}>${esc(translation || short)}</p>`}
-        ${translation && short && !context ? `<p class="sheet-translation">${esc(short)}</p>` : ""}
+        ${context ? "" : `<p class="sheet-definition"${!pureEn && translation && short ? " data-l2-mask" : ""}>${esc(pureEn ? (short || translation) : (translation || short))}</p>`}
+        ${!pureEn && translation && short && !context ? `<p class="sheet-translation">${esc(short)}</p>` : ""}
         ${context ? `
           <div class="sheet-context">
             <span class="mono">在本句中</span>
-            <p data-l2-mask>${esc(context.meaningZh || context.meaning || short)}</p>
-            ${context.meaningZh && context.meaning ? `<span class="sheet-context-en">${esc(context.meaning)}</span>` : ""}
-            ${context.why ? `<span class="sheet-context-why" data-l2-mask>${esc(context.why)}</span>` : ""}
+            <p${pureEn ? "" : " data-l2-mask"}>${esc(ctxText)}</p>
+            ${!pureEn && context.meaningZh && context.meaning ? `<span class="sheet-context-en">${esc(context.meaning)}</span>` : ""}
+            ${ctxWhy ? `<span class="sheet-context-why"${pureEn ? "" : " data-l2-mask"}>${esc(ctxWhy)}</span>` : ""}
           </div>` : ""}
         ${relGroup("同根词", family)}
         ${relGroup("近义词", synonyms)}
@@ -288,11 +300,11 @@ export function createSheetController({
             <span class="sheet-section-label">例句</span>
             <div class="sheet-example">
               <p>${highlightPlain(example.en, word)}</p>
-              ${example.zh ? `<span data-l2-mask>${esc(example.zh)}</span>` : ""}
+              ${exZh ? `<span data-l2-mask>${esc(exZh)}</span>` : ""}
             </div>
           </div>` : ""}
         ${isStub ? `<div class="sheet-note">${icon("info")}<span>演示词条。连接模型后可补全。</span></div>` : ""}
-        ${entry?.note && !context ? `<div class="sheet-note" data-l2-mask>${icon("sparkle")}<span>${rich(entry.note)}</span></div>` : ""}
+        ${entryNote && !context ? `<div class="sheet-note"${pureEn ? "" : " data-l2-mask"}>${icon("sparkle")}<span>${rich(entryNote)}</span></div>` : ""}
         <div class="sheet-actions">
           <button class="btn btn-primary" type="button" data-action="full-entry" data-word="${attr(word)}">${icon("arrowUpRight")} ${canOpen ? "查看完整词条" : "去查这个词"}</button>
           <button class="btn btn-secondary" type="button" data-action="close-sheet">关闭</button>
@@ -307,7 +319,7 @@ export function createSheetController({
     if (!payload) return;
     holder.innerHTML = wordSheetContent(payload);
     holder.scrollTop = 0;
-    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(holder);
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(holder);
     const content = $(".sheet-content", holder);
     if (content && !reduceMotion) {
       content.animate(
@@ -372,7 +384,7 @@ export function createSheetController({
       getStorageEstimate ? getStorageEstimate() : Promise.resolve({ usage: 0, quota: 0, persisted: false })
     ]);
     if (!holder.isConnected) return;
-    const dateLocale = window.TALK_I18N?.lang === "en" ? "en-US" : "zh-CN";
+    const dateLocale = window.TALK_I18N?.isEnglish ? "en-US" : "zh-CN";
     const totalBytes = words.bytes + audio.bytes;
     const quotaText = quotaEst.quota > 0
       ? `本机可用配额 ${formatBytes(quotaEst.quota)}${quotaEst.persisted ? " · 已开启持久化" : ""}；书库、词条、寻词与精读均存 IndexedDB。`
@@ -424,7 +436,7 @@ export function createSheetController({
         </div>
       </div>`;
     holder.scrollTop = 0;
-    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(holder);
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(holder);
   }
 
   function refreshCacheUi() {

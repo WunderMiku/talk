@@ -2686,3 +2686,67 @@
   font-size: 13.5px;
 }
 
+/* ============================================================
+   Pure English Immersion Mode — Intensive Reader Typography
+   Reclaims space from hidden Chinese translations to enlarge English prose.
+   ============================================================ */
+html[data-lang-mode="pure-en"] .pdf-cover-title-en--primary {
+  margin: 10px 0 6px;
+  font-size: clamp(1.65rem, 5.4vw, 2.25rem);
+  font-style: normal;
+  font-weight: 800;
+  line-height: var(--lh-display, 1.18);
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+  text-wrap: balance;
+}
+html[data-lang-mode="pure-en"] .pdf-cover-subtitle,
+html[data-lang-mode="pure-en"] .pdf-summary-text {
+  font-size: 1rem;
+  line-height: 1.68;
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .pdf-en-prose p {
+  font-size: 1.125rem;
+  line-height: 1.82;
+  text-wrap: pretty;
+}
+html[data-lang-mode="pure-en"] .pdf-focus-en {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+html[data-lang-mode="pure-en"] .pdf-focus-why {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+html[data-lang-mode="pure-en"] .pdf-note-term {
+  font-size: 1rem;
+}
+html[data-lang-mode="pure-en"] .pdf-note-zh {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+html[data-lang-mode="pure-en"] .pdf-note-nuance {
+  font-size: 0.9rem;
+  line-height: 1.56;
+}
+html[data-lang-mode="pure-en"] .pdf-glossary-en {
+  font-size: 0.98rem;
+}
+html[data-lang-mode="pure-en"] .pdf-glossary-zh,
+html[data-lang-mode="pure-en"] .pdf-glossary-note {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+html[data-lang-mode="pure-en"] .reader-dock-phrase {
+  font-size: 1rem;
+}
+html[data-lang-mode="pure-en"] .reader-dock-gloss-zh {
+  font-size: 0.9375rem;
+}
+html[data-lang-mode="pure-en"] .reader-dock-gloss-nuance {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+

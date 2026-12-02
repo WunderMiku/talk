@@ -86,7 +86,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "319"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "320"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -111,20 +111,35 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   function uiLang() {
-    return window.TALK_I18N?.lang === "en" ? "en" : "zh";
+    const cur = window.TALK_I18N?.lang;
+    return (cur === "pure-en" || cur === "en") ? cur : "zh";
+  }
+
+  function isEnglishUi() {
+    const cur = uiLang();
+    return cur === "en" || cur === "pure-en";
   }
 
   function langSuffix() {
-    return uiLang() === "en" ? "::en" : "";
+    const cur = uiLang();
+    if (cur === "pure-en") return "::pure-en";
+    if (cur === "en") return "::en";
+    return "";
   }
 
   function englishDirective() {
-    if (uiLang() !== "en") return "";
+    const cur = uiLang();
+    if (cur === "pure-en") {
+      return "\n\nCRITICAL — PURE ENGLISH IMMERSION MODE: Output MUST be 100% monolingual English with ZERO Chinese characters (no CJK characters anywhere). Write every human-readable explanation, nuance, note, memory hook, etymology, summary, tone, syntax, verdict, worked, gap, why, tag, gloss, subtitle, scene, and reading tip in crisp, idiomatic learner-dictionary English. For redundant Chinese-only translation slots where an English sentence/definition already exists (examples[].zh, senses[].zh, meaningZh, contrast.zh), return an empty string \"\". For standalone translation/gloss fields (word/chunk translation, sentence translation, titleZh, inContextZh, phrases[].zh), write a concise plain-English gloss or paraphrase instead of Chinese. Keep JSON keys, English headwords, phonetics, and pos abbreviations unchanged.";
+    }
+    if (cur !== "en") return "";
     return "\n\nIMPORTANT: The interface language is English. Write every human-readable string in English — translation, note, memory, zh, gloss, why, tag, summary, verdict, tone, structure, examples[].zh. Never contain Chinese characters. Keep JSON keys, English words, phonetics and pos abbreviations unchanged.";
   }
 
   function reverseIdFor(text) {
-    return `r${hashText(normalizeSentence(text))}${uiLang() === "en" ? "e" : ""}`;
+    const cur = uiLang();
+    const tag = cur === "pure-en" ? "p" : cur === "en" ? "e" : "";
+    return `r${hashText(normalizeSentence(text))}${tag}`;
   }
 
   function diagText() {
@@ -332,6 +347,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     content: CONTENT,
     llm: LLM,
     copyFor,
+    uiLang,
+    englishDirective,
     hasModelConfig,
     openSheetShell,
     closeSheet,
@@ -1283,14 +1300,15 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   function pageTitle(route) {
-    if (uiLang() === "en") {
+    if (isEnglishUi()) {
+      const pure = uiLang() === "pure-en";
       if (route.name === "word") return `${titleCase(route.word)} — talk. dictionary`;
       if (route.name === "sentence") return "Sentence analysis — talk.";
-      if (route.name === "translate" || route.name === "translator") return "Multi-style translation — talk.";
+      if (route.name === "translate" || route.name === "translator") return pure ? "Multi-register rewriter — talk." : "Multi-style translation — talk.";
       if (route.name === "reader") return "Intensive Reader — talk.";
       if (route.name === "reverse") return "Find the wording — talk.";
       if (route.name === "chunk") return `${route.chunk || route.query || "Chunk"} — talk.`;
-      return "talk. — English, in context";
+      return pure ? "talk. — Pure English, in context" : "talk. — English, in context";
     }
     if (route.name === "word") return `${titleCase(route.word)} — talk.`;
     if (route.name === "sentence") return "句子理解 — talk.";
@@ -1392,7 +1410,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       const value = contentValue(element.dataset.copy);
       if (value) element.textContent = value;
     });
-    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(root);
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(root);
     if (root === document || root === app) scheduleInstantIndicatorSync();
   }
 
@@ -2061,6 +2079,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   window.addEventListener("talk:lang-change", () => {
     document.title = pageTitle(state.route);
+    if (state.route?.name === "reader") {
+      window.TALK_READER?.onLangChange?.();
+    } else if (state.route && state.route.name !== "loading") {
+      refreshThemedPage();
+    }
     updateSearchMeta({ syncPlaceholder: true });
     scheduleInstantIndicatorSync();
   });

@@ -142,7 +142,115 @@ A more mature generation of tools will learn when to get out of the way—and wh
     }
   ];
 
+  const BUILTIN_SAMPLE_OVERVIEW_EN = {
+    kind: "docOverview",
+    titleZh: "The Quiet Architecture of Frictionless Convenience",
+    subtitle: "When speed sands away productive friction, deep judgment erodes quietly.",
+    genre: "Tech Essay",
+    tone: "Measured, understated, quietly ironic",
+    summary: "This essay examines Silicon Valley's devotion to eliminating friction, arguing that instant summaries, collapsed paragraphs, and frictionless UX create an illusion of fluency while hollowing out the slow cognitive habits that judgment depends on. Lasting clarity comes not from smoothing away every difficulty, but from illuminating a text's load-bearing joints.",
+    readingTips: [
+      "Watch how light, understated verbs pair with heavy consequences (e.g., quietly hollowed out, papers over) to build dry editorial irony.",
+      "In Section 2, notice how corporate euphemism (directionally encouraging) contrasts with exact register distinctions (suggests vs. demonstrates)."
+    ],
+    glossary: [
+      { term: "frictionless convenience", zh: "effortless, zero-resistance UX", note: "Design philosophy that removes every pause or cognitive hurdle." },
+      { term: "cognitive guardrails", zh: "mental checkpoints", note: "Slow-thinking habits that keep hasty judgment from drifting off course." },
+      { term: "productive halt", zh: "useful pause", note: "A brief stop over dense prose that forces rereading and genuine comprehension." },
+      { term: "load-bearing joints", zh: "structural pivots", note: "Key verbs, inversions, and metaphors carrying a sentence's logical weight." }
+    ]
+  };
+
+  const BUILTIN_SAMPLE_BLOCKS_EN = [
+    {
+      kind: "docBlock",
+      translation: "",
+      focusSentence: {
+        en: "Yet what seemed like a modest concession to speed at first glance has quietly hollowed out the very cognitive guardrails that deep judgment relies upon.",
+        why: "Opens with a concessive nominal clause (What seemed like...) that lowers expectations, then pivots sharply on 'quietly hollowed out' into a weighty closing relative clause."
+      },
+      notes: [
+        { term: "unalloyed evil", pos: "phr.", inContextZh: "pure, unmixed evil", nuance: "From metallurgy (alloy): sharper and drier than 'pure evil', echoing Silicon Valley's absolutism.", chunk: "treat <X> as an unalloyed evil" },
+        { term: "hollowed out", pos: "v.", inContextZh: "emptied from within", nuance: "Paired with 'quietly', it pictures an intact shell whose inner structure has been silently carved away.", chunk: "quietly hollow out <guardrails>" },
+        { term: "cognitive guardrails", pos: "n.", inContextZh: "thinking safeguards", nuance: "Highway-barrier metaphor for the reflective pauses that stop snap judgments." },
+        { term: "productive halt", pos: "n.", inContextZh: "fruitful pause", nuance: "Deliberate tension: speed culture treats stopping as waste, yet stopping is where real reading begins." },
+        { term: "papers over", pos: "phr.", inContextZh: "glosses over; hides", nuance: "From 'paper over the cracks' — implies summaries conceal ambiguity instead of resolving it.", chunk: "paper over <ambiguity / cracks>" }
+      ],
+      simplifiedText: "For the past decade, Silicon Valley has treated friction as an unalloyed evil. Every tap removed from a checkout flow, every paragraph shortened into three bullet points, and every awkward pause smoothed over by an autocomplete prompt has been celebrated as a clear victory of design. Yet what seemed like a small give-in to speed at first glance has quietly hollowed out the very cognitive guardrails that deep judgment relies upon.\n\nConsider how an ordinary reader now encounters a difficult text. Not long ago, running into an unfamiliar idiom or a hard-to-read policy clause forced a brief, productive halt. You had to re-read the earlier sentence, weigh the author's tone, and piece together the hidden argument before moving on. Today, a single hover brings up an instant summary that papers over confusion before you even notice it was there. The result is a misleading sense of fluency: readers glide easily across the surface of an argument while missing the deeper currents entirely.",
+      replacements: [
+        { simplified: "a clear victory", original: "an unambiguous triumph", note: "More elevated and faintly ironic than 'clear victory'." },
+        { simplified: "small give-in", original: "modest concession", note: "Standard diplomatic and editorial register." },
+        { simplified: "brings up", original: "summons", note: "Makes an algorithmic pop-up feel almost conjured like a spell." },
+        { simplified: "misleading", original: "deceptive", note: "Suggests a polished surface that actively lulls the reader." }
+      ]
+    },
+    {
+      kind: "docBlock",
+      translation: "",
+      focusSentence: {
+        en: "Strip away those subtle qualifiers in the name of efficiency, and you are left with prose that sounds authoritative precisely because it has been scrubbed clean of nuance.",
+        why: "Imperative + 'and' sets up a brisk cause-and-effect cadence, while 'scrubbed clean of nuance' undercuts 'authoritative' with biting irony."
+      },
+      notes: [
+        { term: "telling enthusiasm", pos: "phr.", inContextZh: "revealing eagerness", nuance: "'Telling' means revealing something unintended — hinting at self-interest behind executive praise.", chunk: "a telling <detail / reaction>" },
+        { term: "hedged his endorsement", pos: "phr.", inContextZh: "qualified his praise cautiously", nuance: "From financial hedging: backing a product publicly while leaving a legal escape hatch.", chunk: "hedge one's <endorsement / bets>" },
+        { term: "directionally encouraging", pos: "adj.", inContextZh: "vaguely positive without hard proof", nuance: "Classic corporate euphemism used when audited metrics aren't ready to be quoted." },
+        { term: "flatten register", pos: "v.", inContextZh: "level out tone and formality", nuance: "'Register' is how prose shifts with context; 'flatten' shows summaries ironing everything into one bland voice.", chunk: "flatten <register / nuance>" },
+        { term: "scrubbed clean", pos: "phr.", inContextZh: "scoured free of detail", nuance: "Carries a harsh, mechanical force — over-cleaned prose sounds sure only because complexity was erased.", chunk: "scrub <prose> clean of nuance" }
+      ]
+    },
+    {
+      kind: "docBlock",
+      translation: "",
+      focusSentence: {
+        en: "Beneath the brisk civility of our productivity dashboards lingers a quiet reckoning that software makers have barely begun to name.",
+        why: "Fronted prepositional phrase triggers subject-verb inversion, delaying 'a quiet reckoning' until the end for resonant emphasis."
+      },
+      notes: [
+        { term: "conveyor belt", pos: "n.", inContextZh: "assembly-line workflow", nuance: "Critiques treating quick lookups and deep essays as identical factory tasks." },
+        { term: "brisk civility", pos: "phr.", inContextZh: "crisp, impersonal politeness", nuance: "'Brisk' is swift and efficient; 'civility' is cool courtesy — together they capture sleek, detached software UX." },
+        { term: "quiet reckoning", pos: "n.", inContextZh: "unspoken day of account", nuance: "'Reckoning' means settling an overdue bill; paired with 'quiet', it points to a deferred cognitive cost." },
+        { term: "load-bearing joints", pos: "n.", inContextZh: "key structural hinges", nuance: "Architectural metaphor for the clauses and word choices holding a paragraph's argument upright." },
+        { term: "shifts its allegiance", pos: "phr.", inContextZh: "quietly changes meaning in context", nuance: "Personifies a familiar word pivoting away from its everyday sense into a new rhetorical role." }
+      ]
+    }
+  ];
+
   /* ---------- Utilities ---------- */
+  function isPureEn() {
+    return Boolean(window.TALK_I18N?.isPureEnglish);
+  }
+
+  function isEnUi() {
+    return Boolean(window.TALK_I18N?.isEnglish);
+  }
+
+  function hasCjk(str) {
+    return /[\u3400-\u9fff]/.test(String(str || ""));
+  }
+
+  function pureClean(str) {
+    const s = String(str ?? "").trim();
+    if (!s) return "";
+    if (isPureEn() && hasCjk(s)) return "";
+    return s;
+  }
+
+  function readerLangDirective(kind) {
+    if (!isEnUi()) return "";
+    if (isPureEn()) {
+      if (kind === "docBlock") {
+        return "\n\nCRITICAL — PURE ENGLISH IMMERSION MODE: Output MUST be 100% English with ZERO Chinese characters anywhere. Set \"translation\" to \"\" (empty string — do NOT translate to Chinese). Write focusSentence.why, every notes[].inContextZh (concise 2–8 word contextual English gloss), notes[].nuance (1 crisp English sentence), and replacements[].note (short English nuance) purely in idiomatic English.";
+      }
+      return "\n\nCRITICAL — PURE ENGLISH IMMERSION MODE: Output MUST be 100% English with ZERO Chinese characters anywhere. Write titleZh (keep or polish the English title), subtitle, genre, tone, summary, readingTips, glossary[].zh (concise English definition), glossary[].note, inContextZh (concise contextual English gloss), and nuance purely in crisp, editorial English.";
+    }
+    return "\n\nIMPORTANT: The interface language is English. Write all commentary, glosses, nuances, summaries, and reading tips in clear English with no Chinese characters.";
+  }
+
+  function readerBlockCacheHash(docHash) {
+    return isPureEn() ? `${docHash}::pure-en` : isEnUi() ? `${docHash}::en` : docHash;
+  }
+
   function esc(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
@@ -643,7 +751,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
             ${readerState.recentDocs.map((d) => `
               <div class="reader-recent-row">
                 <button type="button" class="reader-recent-item" data-reader-action="open-recent" data-doc-hash="${esc(d.docHash)}">
-                  <span class="reader-recent-title">${esc(d.overview?.titleZh || d.title)}</span>
+                  <span class="reader-recent-title">${esc(isPureEn() ? (pureClean(d.title) || pureClean(d.overview?.titleZh) || "Untitled Article") : (d.overview?.titleZh || d.title))}</span>
                   <span class="reader-recent-meta">${d.wordCount} 词 · ${d.passageCount} 节</span>
                 </button>
                 <button type="button" class="reader-recent-del" title="删除这篇缓存" aria-label="删除" data-reader-action="delete-recent" data-doc-hash="${esc(d.docHash)}">×</button>
@@ -764,24 +872,27 @@ A more mature generation of tools will learn when to get out of the way—and wh
           }
         }
 
-        const transParas = String(res.data.translation || "")
+        const pureEn = isPureEn();
+        const rawTrans = pureEn ? pureClean(res.data.translation) : String(res.data.translation || "");
+        const transParas = rawTrans
           .split(/\n+/)
           .filter(Boolean)
           .map((p) => `<p>${esc(p.trim())}</p>`)
           .join("");
 
-        const transHtml = readerState.opts.translation && transParas
+        const transHtml = !pureEn && readerState.opts.translation && transParas
           ? `<div class="pdf-zh-card" data-reader-action="toggle-reveal">
               <span class="pdf-card-kicker">“ 整段意译</span>
               <div class="pdf-zh-body">${transParas}</div>
             </div>`
           : "";
 
+        const focusWhy = pureEn ? pureClean(res.data.focusSentence?.why) : (res.data.focusSentence?.why || "");
         const focusHtml = readerState.opts.focus && res.data.focusSentence?.en
           ? `<div class="pdf-focus-card">
               <span class="pdf-card-kicker">焦点难句 · 信息结构</span>
               <p class="pdf-focus-en notranslate" translate="no" lang="en">${esc(res.data.focusSentence.en)}</p>
-              <p class="pdf-focus-why">${esc(res.data.focusSentence.why || "")}</p>
+              ${focusWhy ? `<p class="pdf-focus-why">${esc(focusWhy)}</p>` : ""}
               <div class="pdf-focus-actions">
                 <button type="button" class="pdf-link-chip" data-reader-action="lookup-sentence" data-sentence="${esc(res.data.focusSentence.en)}">句子深拆 ↗</button>
                 <button type="button" class="pdf-link-chip" data-reader-action="lookup-translate" data-sentence="${esc(res.data.focusSentence.en)}">多风格精翻 ↗</button>
@@ -793,16 +904,18 @@ A more mature generation of tools will learn when to get out of the way—and wh
           ? `<aside class="pdf-sidenotes">
               ${orderedNotes.map((item) => {
                 const isSaved = bridge()?.isWordSaved?.(item.note.term);
+                const noteGloss = pureEn ? pureClean(item.note.inContextZh) : (item.note.inContextZh || "");
+                const noteNuance = pureEn ? pureClean(item.note.nuance) : (item.note.nuance || "");
                 return `
                 <div class="pdf-note-item" data-note-ref="n-${sec.secNum}-${item.num}" data-reader-action="toggle-note-reveal">
                   <span class="pdf-note-num">${item.num}</span>
                   <div class="pdf-note-head">
                     <button type="button" class="pdf-note-term pdf-note-term-btn" data-reader-action="lookup-note-term" data-term="${esc(item.note.term)}" title="在 talk. 中深入解析">${esc(item.note.term)}</button>
                     ${item.note.pos ? `<span class="pdf-note-pos">${esc(item.note.pos)}</span>` : ""}
-                    <span class="pdf-note-zh">${esc(item.note.inContextZh || "")}</span>
+                    ${noteGloss ? `<span class="pdf-note-zh">${esc(noteGloss)}</span>` : ""}
                     <button type="button" class="pdf-note-save ${isSaved ? "saved" : ""}" data-reader-action="save-term" data-term="${esc(item.note.term)}" title="${isSaved ? "移出词册" : "收入 talk. 词册"}">${isSaved ? "✓ 已收" : "+ 词册"}</button>
                   </div>
-                  ${item.note.nuance ? `<p class="pdf-note-nuance">${esc(item.note.nuance)}</p>` : ""}
+                  ${noteNuance ? `<p class="pdf-note-nuance">${esc(noteNuance)}</p>` : ""}
                   ${item.note.chunk ? `<button type="button" class="pdf-note-chunk pdf-note-chunk-btn" data-reader-action="lookup-chunk" data-chunk="${esc(item.note.chunk)}" title="打开意群解析">${esc(item.note.chunk)}</button>` : ""}
                 </div>
               `;
@@ -929,16 +1042,28 @@ A more mature generation of tools will learn when to get out of the way—and wh
     const studyMin = (readerState.opts.translation || readerState.opts.focus) ? sections.length * 1.0 : 0;
     const recallMin = readerState.opts.appendix ? 1.5 : 0;
     const estMin = Math.max(4, Math.round(stdWords / swpm + noteCount * 0.35 + studyMin + recallMin));
+    const pureEnDoc = isPureEn();
+    const covGenre = ov ? (pureEnDoc ? [pureClean(ov.genre) || "Editorial", pureClean(ov.tone)].filter(Boolean).join(" · ") : `${ov.genre || "外刊精读"} · ${ov.tone || ""}`) : "全文导读生成中…";
+    const covSubtitle = pureEnDoc ? pureClean(ov?.subtitle) : (ov?.subtitle || "");
+    const covSummary = pureEnDoc ? (pureClean(ov?.summary) || "Distilling the main argument and key vocabulary…") : (ov?.summary || "正在提炼全文主旨与跨段术语表…");
+    const covTips = (ov?.readingTips || []).map((t) => (pureEnDoc ? pureClean(t) : t)).filter(Boolean);
+    const covGlossary = (ov?.glossary || []).slice(0, 6).map((g) => ({
+      term: g.term,
+      zh: pureEnDoc ? pureClean(g.zh) : g.zh,
+      note: pureEnDoc ? pureClean(g.note) : g.note
+    })).filter((g) => g.term);
     const coverHtml = readerState.opts.cover
       ? `<article class="pdf-sheet pdf-cover">
           <header class="pdf-masthead">
             <span class="pdf-brand">talk.</span>
             <span class="pdf-masthead-tag">${esc(themeTag)}</span>
           </header>
-          <div class="pdf-cover-genre">${esc(ov ? `${ov.genre || "外刊精读"} · ${ov.tone || ""}` : "全文导读生成中…")}</div>
-          <h1 class="pdf-cover-title-zh">${esc(ov?.titleZh || doc.title)}</h1>
-          <p class="pdf-cover-title-en notranslate" translate="no" lang="en">${esc(doc.title)}</p>
-          ${ov?.subtitle ? `<p class="pdf-cover-subtitle">${esc(ov.subtitle)}</p>` : ""}
+          <div class="pdf-cover-genre">${esc(covGenre)}</div>
+          ${pureEnDoc
+            ? `<h1 class="pdf-cover-title-en pdf-cover-title-en--primary notranslate" translate="no" lang="en">${esc(doc.title)}</h1>`
+            : `<h1 class="pdf-cover-title-zh">${esc(ov?.titleZh || doc.title)}</h1>
+          <p class="pdf-cover-title-en notranslate" translate="no" lang="en">${esc(doc.title)}</p>`}
+          ${covSubtitle ? `<p class="pdf-cover-subtitle">${esc(covSubtitle)}</p>` : ""}
           <p class="pdf-cover-meta">${doc.wordCount} 词 · ${sections.length} 节 · 约 ${estMin} 分钟精读 · 按 ${esc(levelLabel)} 取词</p>
 
           <div class="pdf-sec-bar">
@@ -949,20 +1074,20 @@ A more mature generation of tools will learn when to get out of the way—and wh
           </div>
           <div class="pdf-card">
             <span class="pdf-card-kicker">“ 整篇主旨</span>
-            ${readerState.overviewState === "error" ? `<div class="pdf-block-state"><span>导读生成失败：${esc(readerState.overviewError)}</span><button type="button" class="reader-mini-btn reader-retry-btn" data-reader-action="retry-overview">重试导读</button></div>` : `<p class="pdf-summary-text">${esc(ov?.summary || "正在提炼全文主旨与跨段术语表…")}</p>`}
+            ${readerState.overviewState === "error" ? `<div class="pdf-block-state"><span>导读生成失败：${esc(readerState.overviewError)}</span><button type="button" class="reader-mini-btn reader-retry-btn" data-reader-action="retry-overview">重试导读</button></div>` : `<p class="pdf-summary-text">${esc(covSummary)}</p>`}
           </div>
 
-          ${ov?.readingTips?.length ? `
+          ${covTips.length ? `
             <div class="pdf-sec-bar">
               <span class="pdf-sec-num">02</span>
               <span class="pdf-sec-title">精读前提示</span>
               <span class="pdf-sec-rule"></span>
               <span class="pdf-sec-sub">NOTICING CUES</span>
             </div>
-            <ul class="pdf-tips">${ov.readingTips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+            <ul class="pdf-tips">${covTips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
           ` : ""}
 
-          ${ov?.glossary?.length ? `
+          ${covGlossary.length ? `
             <div class="pdf-sec-bar">
               <span class="pdf-sec-num">03</span>
               <span class="pdf-sec-title">全篇统一术语</span>
@@ -970,11 +1095,11 @@ A more mature generation of tools will learn when to get out of the way—and wh
               <span class="pdf-sec-sub">GLOBAL GLOSSARY</span>
             </div>
             <div class="pdf-glossary-grid">
-              ${ov.glossary.slice(0, 6).map((g) => `
+              ${covGlossary.map((g) => `
                 <div class="pdf-glossary-item">
                   <div class="pdf-glossary-head">
                     <span class="pdf-glossary-en">${esc(g.term)}</span>
-                    <span class="pdf-glossary-zh">${esc(g.zh)}</span>
+                    ${g.zh ? `<span class="pdf-glossary-zh">${esc(g.zh)}</span>` : ""}
                   </div>
                   ${g.note ? `<p class="pdf-glossary-note">${esc(g.note)}</p>` : ""}
                 </div>
@@ -1010,7 +1135,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
                   <span class="pdf-appendix-term">${esc(item.term)}</span>
                   <span class="pdf-appendix-sec">§${item.sec}</span>
                 </div>
-                <div class="pdf-appendix-zh">${esc(item.inContextZh || "")}</div>
+                <div class="pdf-appendix-zh">${esc(pureEnDoc ? pureClean(item.inContextZh) : (item.inContextZh || ""))}</div>
                 ${item.chunk ? `<div class="pdf-appendix-chunk">${esc(item.chunk)}</div>` : ""}
               </div>
             `).join("")}
@@ -1104,7 +1229,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
           </div>
           <div class="reader-pill-grid">
             <button type="button" class="reader-opt-pill ${readerState.opts.cover ? "active" : ""}" data-reader-action="toggle-opt" data-opt="cover">封面导读</button>
-            <button type="button" class="reader-opt-pill ${readerState.opts.translation ? "active" : ""}" data-reader-action="toggle-opt" data-opt="translation">整段意译</button>
+            ${pureEnDoc ? "" : `<button type="button" class="reader-opt-pill ${readerState.opts.translation ? "active" : ""}" data-reader-action="toggle-opt" data-opt="translation">整段意译</button>`}
             <button type="button" class="reader-opt-pill ${readerState.opts.focus ? "active" : ""}" data-reader-action="toggle-opt" data-opt="focus">焦点难句</button>
             <button type="button" class="reader-opt-pill ${readerState.opts.notes ? "active" : ""}" data-reader-action="toggle-opt" data-opt="notes">侧边词注</button>
             <button type="button" class="reader-opt-pill ${readerState.opts.appendix ? "active" : ""}" data-reader-action="toggle-opt" data-opt="appendix">自测与总表</button>
@@ -1129,7 +1254,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
           </div>
           <div class="reader-topbar-right">
             ${hasAnySimplified ? `<button type="button" class="reader-mini-btn ${readerState.showSimplified ? "active" : ""}" data-reader-action="toggle-show-simplified">${readerState.showSimplified ? "降阶版" : "原文版"}</button>` : ""}
-            <button type="button" class="reader-mini-btn ${readerState.focusEn ? "active" : ""}" data-reader-action="toggle-focus-en">${readerState.focusEn ? "已遮译文" : "专注英文"}</button>
+            ${pureEnDoc ? "" : `<button type="button" class="reader-mini-btn ${readerState.focusEn ? "active" : ""}" data-reader-action="toggle-focus-en">${readerState.focusEn ? "已遮译文" : "专注英文"}</button>`}
             <button type="button" class="reader-export-btn" data-reader-action="open-modal">导出 PDF</button>
           </div>
         </div>
@@ -1178,7 +1303,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     if (!screen || screen.dataset.page !== "reader") return;
     screen.innerHTML = readerState.view === "doc" ? renderDocView() : renderInputPage();
     bindReaderDom(screen);
-    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(screen);
+    if (isEnUi()) window.TALK_I18N.apply(screen);
   }
 
   async function openRssArticle(article) {
@@ -1291,7 +1416,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
 
     const passages = doc.blocks.filter((blk) => blk.type === "passage");
     for (const p of passages) {
-      const cachedBlk = force ? null : await dbGetBlock(doc.docHash, p.hash);
+      const cachedBlk = force ? null : await dbGetBlock(readerBlockCacheHash(doc.docHash), p.hash);
       if (cachedBlk?.data) {
         readerState.blockResults.set(p.index, { status: "done", data: cachedBlk.data });
       } else {
@@ -1309,7 +1434,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
           : allText;
 
         const ov = await b.callModelJSON(
-          window.TALK_PROMPTS.docOverview,
+          window.TALK_PROMPTS.docOverview + readerLangDirective("docOverview"),
           { task: "docOverview", title: doc.title, excerpt },
           { signal: ac.signal, maxTokens: 2600 }
         );
@@ -1363,14 +1488,14 @@ A more mature generation of tools will learn when to get out of the way—and wh
         text: blk.text
       };
       const rawData = await b.callModelJSON(
-        window.TALK_PROMPTS.docBlock,
+        window.TALK_PROMPTS.docBlock + readerLangDirective("docBlock"),
         payload,
         { signal, maxTokens: 4096 }
       );
       if (seq !== readerState.runSeq) return;
       const data = sanitizeBlockData(rawData);
       readerState.blockResults.set(blk.index, { status: "done", data });
-      await dbPutBlock(doc.docHash, blk.hash, blk.index, data);
+      await dbPutBlock(readerBlockCacheHash(doc.docHash), blk.hash, blk.index, data);
       renderIntoScreen();
     } catch (err) {
       if (err?.name === "AbortError" || seq !== readerState.runSeq) return;
@@ -1385,12 +1510,15 @@ A more mature generation of tools will learn when to get out of the way—and wh
     readerState.abortController?.abort();
     readerState.runSeq += 1;
     readerState.doc = doc;
-    readerState.overview = BUILTIN_SAMPLE_OVERVIEW;
+    readerState.isBuiltinSample = true;
+    const pureEn = isPureEn();
+    readerState.overview = pureEn ? BUILTIN_SAMPLE_OVERVIEW_EN : BUILTIN_SAMPLE_OVERVIEW;
     readerState.overviewState = "done";
     readerState.blockResults = new Map();
     const passages = doc.blocks.filter((b) => b.type === "passage");
+    const sampleBlocks = pureEn ? BUILTIN_SAMPLE_BLOCKS_EN : BUILTIN_SAMPLE_BLOCKS;
     passages.forEach((p, idx) => {
-      const sampleData = BUILTIN_SAMPLE_BLOCKS[idx];
+      const sampleData = sampleBlocks[idx];
       if (sampleData) readerState.blockResults.set(p.index, { status: "done", data: sampleData });
     });
     readerState.view = "doc";
@@ -1410,7 +1538,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     readerState.blockResults = new Map();
     const passages = (stored.blocks || []).filter((b) => b.type === "passage");
     for (const p of passages) {
-      const blk = await dbGetBlock(stored.docHash, p.hash);
+      const blk = await dbGetBlock(readerBlockCacheHash(stored.docHash), p.hash);
       if (blk?.data) readerState.blockResults.set(p.index, { status: "done", data: blk.data });
       else readerState.blockResults.set(p.index, { status: "error", error: "尚未生成，点击重试" });
     }
@@ -1511,26 +1639,30 @@ A more mature generation of tools will learn when to get out of the way—and wh
     }
     dockState.lastGloss = data || null;
     const isSaved = bridge()?.isWordSaved?.(phrase);
+    const pureEnDock = isPureEn();
+    const dockGloss = pureEnDock ? pureClean(data.inContextZh) : (data.inContextZh || "");
+    const dockNuance = pureEnDock ? pureClean(data.nuance) : (data.nuance || "");
     box.hidden = false;
     box.innerHTML = `
       <div class="reader-dock-gloss-head">
         <div class="reader-dock-gloss-main">
           <span class="reader-dock-gloss-term notranslate" translate="no" lang="en">${esc(phrase)}</span>
           ${data.pos ? `<span class="pdf-note-pos">${esc(data.pos)}</span>` : ""}
-          <span class="reader-dock-gloss-zh">${esc(data.inContextZh || "")}</span>
+          ${dockGloss ? `<span class="reader-dock-gloss-zh">${esc(dockGloss)}</span>` : ""}
         </div>
         <div class="reader-dock-gloss-tools">
           <button type="button" class="pdf-note-save ${isSaved ? "saved" : ""}" data-reader-action="save-term" data-term="${esc(phrase)}">${isSaved ? "✓ 已收" : "+ 词册"}</button>
           <button type="button" class="reader-dock-deep" data-reader-action="dock-deep">${mode === "chunk" || phrase.includes(" ") ? "完整意群 ↗" : "完整词条 ↗"}</button>
         </div>
       </div>
-      ${(data.nuance || data.chunk) ? `
+      ${(dockNuance || data.chunk) ? `
         <div class="reader-dock-gloss-sub">
-          ${data.nuance ? `<span class="reader-dock-gloss-nuance">${esc(data.nuance)}</span>` : ""}
+          ${dockNuance ? `<span class="reader-dock-gloss-nuance">${esc(dockNuance)}</span>` : ""}
           ${data.chunk ? `<span class="reader-dock-gloss-chunk notranslate" translate="no" lang="en">${esc(data.chunk)}</span>` : ""}
         </div>
       ` : ""}
     `;
+    if (isEnUi()) window.TALK_I18N.apply(box);
     syncDockGeometry(root);
   }
 
@@ -1539,7 +1671,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     const sentence = dockState.sentence || phrase;
     if (!phrase) return;
     dockState.glossMode = mode;
-    const cacheKey = `${mode}|${phrase.toLowerCase()}|${sentence.slice(0, 120)}`;
+    const cacheKey = `${isPureEn() ? "p" : isEnUi() ? "e" : "z"}|${mode}|${phrase.toLowerCase()}|${sentence.slice(0, 120)}`;
     if (quickGlossCache.has(cacheKey)) {
       renderDockGlossCard(root, { phrase, mode, status: "done", data: quickGlossCache.get(cacheKey) });
       return;
@@ -1562,7 +1694,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     renderDockGlossCard(root, { phrase, mode, status: "loading" });
     try {
       const data = await b.callModelJSON(
-        window.TALK_PROMPTS.docQuickGloss,
+        window.TALK_PROMPTS.docQuickGloss + readerLangDirective("docQuickGloss"),
         { task: "docQuickGloss", mode, term: phrase, sentence },
         { signal: ac.signal, maxTokens: 360 }
       );
@@ -2239,12 +2371,12 @@ A more mature generation of tools will learn when to get out of the way—and wh
         readerState.modalOpen = false;
         renderIntoScreen();
         const prevTitle = document.title;
-        const rawDocTitle = (readerState.doc?.title || readerState.overview?.titleZh || (window.TALK_I18N?.lang === "en" ? "Article" : "长文")).trim();
+        const rawDocTitle = (readerState.doc?.title || readerState.overview?.titleZh || (isEnUi() ? "Article" : "长文")).trim();
         const cleanedTitle = rawDocTitle.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
         const safePdfTitle = cleanedTitle.length <= 120
           ? cleanedTitle
           : cleanedTitle.slice(0, 120).replace(/\s+\S*$/, "").trim() || cleanedTitle.slice(0, 120);
-        const pdfSuffix = window.TALK_I18N?.lang === "en" ? "-Reader" : "-精读";
+        const pdfSuffix = isEnUi() ? "-Reader" : "-精读";
         document.title = `${safePdfTitle}${pdfSuffix}`;
         const restoreTitle = () => {
           if (document.title === `${safePdfTitle}${pdfSuffix}`) document.title = prevTitle;
@@ -2353,6 +2485,19 @@ A more mature generation of tools will learn when to get out of the way—and wh
       }
     },
     refreshTheme() {
+      renderIntoScreen();
+    },
+    onLangChange() {
+      if (readerState.isBuiltinSample && readerState.doc) {
+        const pureEn = isPureEn();
+        readerState.overview = pureEn ? BUILTIN_SAMPLE_OVERVIEW_EN : BUILTIN_SAMPLE_OVERVIEW;
+        const passages = readerState.doc.blocks.filter((b) => b.type === "passage");
+        const sampleBlocks = pureEn ? BUILTIN_SAMPLE_BLOCKS_EN : BUILTIN_SAMPLE_BLOCKS;
+        passages.forEach((p, idx) => {
+          const sampleData = sampleBlocks[idx];
+          if (sampleData) readerState.blockResults.set(p.index, { status: "done", data: sampleData });
+        });
+      }
       renderIntoScreen();
     }
   };

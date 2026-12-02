@@ -1180,6 +1180,8 @@
     [/^正在分段返回 · 模型已返回 ([\d,]+) 字$/, "Streaming · $1 chars received"],
     [/^(.+) 主题 · (单词|意群|句子)$/, (_, th, k) => `${th} theme · ${DICT[k] || k}`],
     [/^(.+) · (单词|意群|句子)$/, (_, th, k) => `${th} · ${DICT[k] || k}`],
+    [/^talk\. · (.+)$/, (_, right) => `talk. · ${DICT[right] || right}`],
+    [/^(.+) · (No\. \d+ \/ \d+)$/, (_, left, right) => `${DICT[left] || left} · ${right}`],
     [/^第 (\d+) 段$/, "Section $1"],
     [/^上一个：(.+)$/, "Previous: $1"],
     [/^下一个：(.+)$/, "Next: $1"],
@@ -1220,12 +1222,149 @@
     [/^主题生成失败：(.+)$/, "Theme generation failed: $1"]
   ];
 
+  const PURE_EN_DICT = {
+    "中文": "Chinese",
+    "翻译": "Rewrite",
+    "输入一个单词、一个搭配，或一句中文…": "Type a word, a phrase, or describe a nuance in English…",
+    "仅切换界面文字，词条解析保持双语": "Zero Chinese anywhere · full English immersion with larger type",
+    "多风格翻译 · 中文 / English": "MULTI-REGISTER REWRITER · ENGLISH",
+    "语言前线 · 中 / EN": "LANGUAGE FRONT · ENGLISH",
+    "转译台 · 中 / EN": "REWRITE DESK · ENGLISH",
+    "中 / EN · 剧场换声": "ENGLISH · VOICE RECAST",
+    "中 / EN · 换声台": "ENGLISH · REWRITER",
+    "中文翻译成英文，或把英文换一种说法。原意不变，只换语气、场合和锋芒。": "Recast any English sentence across five registers. Same meaning — sharper tone, voice, and edge.",
+    "输入中文或英文…": "Type or paste an English sentence…",
+    "输入中文或英文。保留原意，换成不同语气的英文。": "Enter an English sentence to recast it across different tones and registers.",
+    "先输入一句中文或英文": "Enter an English sentence first",
+    "先试着写半句话，哪怕中英混写也行": "Try writing an English sentence first",
+    "整句意译": "Plain-English paraphrase",
+    "整段意译": "Plain-English paraphrase",
+    "中文翻译": "Paraphrase",
+    "整句理解": "Plain-English reading",
+    "整段理解": "Plain-English reading",
+    "连接模型后生成翻译。": "Connect a model to generate a plain-English paraphrase.",
+    "多风格精翻 ↗": "Rewrite tones ↗",
+    "自动识别": "English",
+    "英 → 英": "Rewrite",
+    "自动 · 英 → 英": "English · Rewrite",
+    "离线演练 · 中英混写已捕获": "Offline demo · draft captured",
+    "继续追问：换语气、辨析差异、造句，或贴入英文让我润色…": "Ask a follow-up: compare nuances, shift tone, get examples, or polish a line…",
+    "点击高亮表达看完整词条，长按可填入下方追问框。": "Tap any highlighted expression for its full entry; long-press to quote it below."
+  };
+
+  const EXTRA_EN_DICT = {
+    // Daily word festivals & badges
+    "来自你的词汇书库 · 点击深入看透": "From your wordbook · Tap to explore",
+    "春节 · 新岁": "Lunar New Year",
+    "新春彩蛋": "Spring Festival",
+    "元宵 · 上元": "Lantern Festival",
+    "上元彩蛋": "Lantern Festival",
+    "端午 · 仲夏": "Dragon Boat",
+    "端午彩蛋": "Dragon Boat",
+    "七夕 · 乞巧": "Qixi Festival",
+    "七夕彩蛋": "Qixi Festival",
+    "中秋 · 望月": "Mid-Autumn",
+    "中秋彩蛋": "Mid-Autumn",
+    "重阳 · 登高": "Double Ninth",
+    "重阳彩蛋": "Double Ninth",
+    "腊八 · 岁暮": "Laba Festival",
+    "腊八彩蛋": "Laba Festival",
+    "除夕 · 守岁": "Lunar New Year's Eve",
+    "除夕彩蛋": "New Year's Eve",
+    "元旦 · 新年": "New Year's Day",
+    "元旦彩蛋": "New Year",
+    "情人节 · 彩蛋": "Valentine's Day",
+    "情人节": "Valentine's Day",
+    "愚人节 · 彩蛋": "April Fools'",
+    "愚人节": "April Fools'",
+    "读书日 · 彩蛋": "World Book Day",
+    "世界读书日": "World Book Day",
+    "劳动节 · 致敬": "Labour Day",
+    "劳动节": "Labour Day",
+    "1024 · 彩蛋": "Programmers' Day",
+    "程序员节": "Programmers' Day",
+    "万圣节 · 彩蛋": "Halloween",
+    "万圣夜": "Halloween",
+    "平安夜 · 静夜": "Christmas Eve",
+    "平安夜": "Christmas Eve",
+    "圣诞节 · 彩蛋": "Christmas",
+    "圣诞节": "Christmas",
+    "跨年夜 · 终章": "New Year's Eve",
+    "跨年夜": "New Year's Eve",
+    "复活节 · 春生": "Easter",
+    "复活节彩蛋": "Easter",
+    "感恩节 · 丰收": "Thanksgiving",
+    "感恩节彩蛋": "Thanksgiving",
+    "清明 · 踏青": "Qingming",
+    "清明节气": "Qingming",
+    "夏至 · 盛夏": "Summer Solstice",
+    "夏至节气": "Summer Solstice",
+    "冬至 · 一阳生": "Winter Solstice",
+    "冬至节气": "Winter Solstice",
+    // Built-in moods & demo example sources
+    "01 · 光": "01 · LIGHT",
+    "轻柔而明亮": "Soft & Luminous",
+    "02 · 精确": "02 · PRECISION",
+    "锋利而精确": "Sharp & Exact",
+    "03 · 漂移": "03 · DRIFT",
+    "安静地好奇": "Quietly Curious",
+    "04 · 恢复": "04 · RECOVERY",
+    "温柔地恢复": "Gentle Resilience",
+    "05 · 远行": "05 · ROAM",
+    "走到很远": "Far Afield",
+    "06 · 留白": "06 · STILLNESS",
+    "慢一点说": "Unrushed Words",
+    "07 · 清醒": "07 · CLARITY",
+    "锋利而温柔": "Clear & Kind",
+    "08 · 微光": "08 · GLOW",
+    "把光留住": "Holding the Light",
+    "Talk 示例 · 日常": "Talk sample · Everyday",
+    "Talk 示例 · 科学": "Talk sample · Science",
+    "Talk 示例 · 文学": "Talk sample · Literary",
+    "Talk 示例 · 心理": "Talk sample · Psychology",
+    "Talk 示例 · 随笔": "Talk sample · Essay",
+    "Talk 示例 · 对话": "Talk sample · Dialogue",
+    "Talk 示例 · 职场": "Talk sample · Work",
+    "Talk 示例 · 媒体": "Talk sample · Press",
+    "Talk 示例 · 书信": "Talk sample · Letters",
+    "Talk 示例 · 叙事": "Talk sample · Narrative",
+    "主题库里还没有缓存": "No saved themes in library yet",
+    "无副标题": "No subtitle",
+    "主题库暂时无法读取。": "Theme library is temporarily unavailable.",
+    "现场": "Scene",
+    "常设": "Permanent",
+    "底票": "Stub",
+    "编目样本": "Catalog sample",
+    "现场档案": "Field archive"
+  };
+  Object.assign(DICT, EXTRA_EN_DICT);
+
+  function isEnglishLang(code) {
+    return code === "en" || code === "pure-en";
+  }
+
   function swapToEn(text) {
     const raw = String(text ?? "");
     const trimmed = raw.trim();
     if (!trimmed) return raw;
+    if (lang === "pure-en") {
+      if (PURE_EN_DICT[trimmed]) return raw.replace(trimmed, PURE_EN_DICT[trimmed]);
+      if (/^用「(.+)」造半句你的话（可中英混写）…$/.test(trimmed)) {
+        return raw.replace(trimmed, trimmed.replace(/^用「(.+)」造半句你的话（可中英混写）…$/, "Write a sentence using “$1” in English…"));
+      }
+      if (/^✦\s*(.+)$/.test(trimmed)) {
+        const inner = trimmed.replace(/^✦\s*/, "");
+        const mapped = PURE_EN_DICT[inner] || DICT[inner];
+        if (mapped) return raw.replace(trimmed, `✦ ${mapped}`);
+      }
+    }
     const hit = DICT[trimmed];
     if (hit) return raw.replace(trimmed, hit);
+    if (/^✦\s*(.+)$/.test(trimmed)) {
+      const inner = trimmed.replace(/^✦\s*/, "");
+      const mapped = DICT[inner];
+      if (mapped) return raw.replace(trimmed, `✦ ${mapped}`);
+    }
     for (const [pattern, replacement] of PATTERNS) {
       if (pattern.test(trimmed)) {
         const replaced = trimmed.replace(pattern, replacement);
@@ -1237,7 +1376,7 @@
 
   function t(text) {
     const raw = String(text ?? "");
-    if (lang !== "en") return raw;
+    if (!isEnglishLang(lang)) return raw;
     return swapToEn(raw);
   }
 
@@ -1247,12 +1386,14 @@
     if (parent.closest(".poster-scene") && parent.tagName === "P") return;
     const cur = node.nodeValue;
     const saved = origText.get(node);
-    if (lang === "en") {
-      if (saved && cur === saved.en) return;
-      const next = swapToEn(cur);
+    if (isEnglishLang(lang)) {
+      const base = (saved && cur === saved.en) ? saved.zh : cur;
+      const next = swapToEn(base);
       if (next !== cur) {
-        origText.set(node, { zh: cur, en: next });
+        origText.set(node, { zh: base, en: next });
         node.nodeValue = next;
+      } else if (saved && cur === saved.en && next !== saved.en) {
+        origText.set(node, { zh: base, en: next });
       }
       return;
     }
@@ -1271,15 +1412,15 @@
     if (!cur) return;
     let map = origAttrs.get(el);
     const saved = map?.[name];
-    if (lang === "en") {
-      if (saved && cur === saved.en) return;
-      const next = swapToEn(cur);
+    if (isEnglishLang(lang)) {
+      const base = (saved && cur === saved.en) ? saved.zh : cur;
+      const next = swapToEn(base);
       if (next !== cur) {
         if (!map) {
           map = {};
           origAttrs.set(el, map);
         }
-        map[name] = { zh: cur, en: next };
+        map[name] = { zh: base, en: next };
         el.setAttribute(name, next);
       }
       return;
@@ -1324,7 +1465,7 @@
 
   function observe() {
     if (observer) observer.disconnect();
-    if (lang !== "en") return;
+    if (!isEnglishLang(lang)) return;
     observer = new MutationObserver(() => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => apply(document.body), 60);
@@ -1338,9 +1479,14 @@
     });
   }
 
+  function syncHtmlLang() {
+    document.documentElement.lang = isEnglishLang(lang) ? "en" : "zh-Hans";
+    document.documentElement.dataset.langMode = lang;
+  }
+
   function set(next) {
-    lang = next === "en" ? "en" : "zh";
-    document.documentElement.lang = lang === "en" ? "en" : "zh-Hans";
+    lang = (next === "pure-en" || next === "en") ? next : "zh";
+    syncHtmlLang();
     try { localStorage.setItem(STORAGE_KEY, lang); } catch (_) { /* no-op */ }
     apply(document.body);
     observe();
@@ -1352,11 +1498,11 @@
 
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === "en" || saved === "zh") lang = saved;
+    if (saved === "pure-en" || saved === "en" || saved === "zh") lang = saved;
   } catch (_) { /* no-op */ }
-  document.documentElement.lang = lang === "en" ? "en" : "zh-Hans";
+  syncHtmlLang();
 
-  if (lang === "en") {
+  if (isEnglishLang(lang)) {
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", () => { apply(document.body); observe(); });
     } else {
@@ -1365,5 +1511,13 @@
     }
   }
 
-  window.TALK_I18N = { get lang() { return lang; }, set, apply, t, DICT };
+  window.TALK_I18N = {
+    get lang() { return lang; },
+    get isEnglish() { return isEnglishLang(lang); },
+    get isPureEnglish() { return lang === "pure-en"; },
+    set,
+    apply,
+    t,
+    DICT
+  };
 })();

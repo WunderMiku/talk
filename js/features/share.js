@@ -2,7 +2,7 @@
    talk. — Composed share image sheet (html-to-image + canvas fallback)
    ============================================================ */
 
-import { $$, esc, shorten, posLabel, registerLabel } from "../core/utils.js";
+import { $$, esc, shorten, posLabel, registerLabel, isPureEnglish, pureEnText } from "../core/utils.js";
 
 export const SHARE_PICK_KEY = "talk.share.v1";
 
@@ -216,6 +216,7 @@ export function createShareController({ state, screen, activeWordData, exampleFo
     const route = state.route;
     const theme = window.TALK_THEME?.current?.() || { label: "Talk" };
     const topLayer = state.wordLayers[state.wordLayers.length - 1];
+    const pure = isPureEnglish();
     if (topLayer?.kind === "sentence" && topLayer.data) {
       const sentence = topLayer.data;
       return {
@@ -223,11 +224,11 @@ export function createShareController({ state, screen, activeWordData, exampleFo
         title: shorten(sentence.text || "", 36),
         phonetic: "",
         pos: "",
-        translation: sentence.translation || "",
-        note: sentence.summary || sentence.tone || "",
+        translation: pure ? pureEnText(sentence.translation) : (sentence.translation || ""),
+        note: pure ? (pureEnText(sentence.summary) || pureEnText(sentence.tone)) : (sentence.summary || sentence.tone || ""),
         example: sentence.text || "",
-        exampleZh: sentence.translation || "",
-        senses: (sentence.keyWords || []).map((k) => `${k.word} · ${k.meaningZh || k.meaning || ""}`).slice(0, 3),
+        exampleZh: pure ? "" : (sentence.translation || ""),
+        senses: (sentence.keyWords || []).map((k) => `${k.word} · ${pure ? (pureEnText(k.meaning) || pureEnText(k.meaningZh)) : (k.meaningZh || k.meaning || "")}`).slice(0, 3),
         theme: theme.label || "Talk"
       };
     }
@@ -239,11 +240,11 @@ export function createShareController({ state, screen, activeWordData, exampleFo
         title: chunk.chunk,
         phonetic: chunk.phonetic || "",
         pos: chunk.form || "",
-        translation: chunk.translation || "",
-        note: chunk.short || "",
+        translation: pure ? (pureEnText(chunk.short) || pureEnText(chunk.translation)) : (chunk.translation || ""),
+        note: pure ? "" : (chunk.short || ""),
         example: example?.en || "",
-        exampleZh: example?.zh || "",
-        senses: (chunk.senses || []).map((x) => x.zh).filter(Boolean).slice(0, 3),
+        exampleZh: pure ? "" : (example?.zh || ""),
+        senses: (chunk.senses || []).map((x) => (pure ? (pureEnText(x.en) || pureEnText(x.zh)) : x.zh)).filter(Boolean).slice(0, 3),
         theme: theme.label || "Talk"
       };
     }
@@ -256,11 +257,11 @@ export function createShareController({ state, screen, activeWordData, exampleFo
         title: word.word,
         phonetic: word.phonetic || "",
         pos: posLabel(word.posGroups?.[0]?.pos || word.pos),
-        translation: word.translation || "",
-        note: word.short || "",
+        translation: pure ? (pureEnText(word.short) || pureEnText(word.translation)) : (word.translation || ""),
+        note: pure ? "" : (word.short || ""),
         example: example?.en || "",
-        exampleZh: example?.zh || "",
-        senses: (word.posGroups || []).flatMap((group) => group.senses || []).map((sense) => sense.zh).filter(Boolean).slice(0, 3),
+        exampleZh: pure ? "" : (example?.zh || ""),
+        senses: (word.posGroups || []).flatMap((group) => group.senses || []).map((sense) => (pure ? (pureEnText(sense.en) || pureEnText(sense.zh)) : sense.zh)).filter(Boolean).slice(0, 3),
         collocations: (word.collocations || []).map((item) => item.phrase || item.text || item).filter(Boolean).slice(0, 4),
         family: (word.family || []).map((item) => item.word).filter(Boolean).slice(0, 4),
         theme: theme.label || "Talk"
@@ -275,11 +276,11 @@ export function createShareController({ state, screen, activeWordData, exampleFo
         title: chunk.chunk,
         phonetic: chunk.phonetic || "",
         pos: registerLabel(chunk.register) || "",
-        translation: chunk.translation || "",
-        note: chunk.short || "",
+        translation: pure ? (pureEnText(chunk.short) || pureEnText(chunk.translation)) : (chunk.translation || ""),
+        note: pure ? "" : (chunk.short || ""),
         example: example?.en || "",
-        exampleZh: example?.zh || "",
-        senses: (chunk.senses || []).map((sense) => sense.zh).filter(Boolean).slice(0, 3),
+        exampleZh: pure ? "" : (example?.zh || ""),
+        senses: (chunk.senses || []).map((sense) => (pure ? (pureEnText(sense.en) || pureEnText(sense.zh)) : sense.zh)).filter(Boolean).slice(0, 3),
         collocations: (chunk.variants || []).map((item) => item.text || item).filter(Boolean).slice(0, 4),
         family: [],
         theme: theme.label || "Talk"
@@ -292,12 +293,12 @@ export function createShareController({ state, screen, activeWordData, exampleFo
         kind: "句子",
         title: sentence.text,
         phonetic: "",
-        pos: sentence.tone || "",
-        translation: sentence.translation || "",
-        note: sentence.syntax || "",
+        pos: pure ? pureEnText(sentence.tone) : (sentence.tone || ""),
+        translation: pure ? pureEnText(sentence.translation) : (sentence.translation || ""),
+        note: pure ? pureEnText(sentence.syntax) : (sentence.syntax || ""),
         example: "",
         exampleZh: "",
-        senses: (sentence.keyWords || []).map((word) => `${word.word} · ${word.meaningZh || word.meaning || ""}`).slice(0, 3),
+        senses: (sentence.keyWords || []).map((word) => `${word.word} · ${pure ? (pureEnText(word.meaning) || pureEnText(word.meaningZh)) : (word.meaningZh || word.meaning || "")}`).slice(0, 3),
         collocations: [],
         family: [],
         theme: theme.label || "Talk"
@@ -387,7 +388,7 @@ export function createShareController({ state, screen, activeWordData, exampleFo
       body.appendChild(clone);
     }
     document.body.appendChild(stage);
-    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(stage);
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(stage);
     try {
       const width = 390;
       const canvas = await window.htmlToImage.toCanvas(stage, {

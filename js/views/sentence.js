@@ -13,7 +13,9 @@ import {
   blockHead,
   highlightPlain,
   posAbbr,
-  posLabel
+  posLabel,
+  isPureEnglish,
+  pureEnText
 } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { SEGMENT_ROLE_LABELS } from "../model/normalize.js";
@@ -84,12 +86,13 @@ export function createSentenceView({
   toast
 }) {
   function annotateSentence(text, keyWords) {
+    const pureEn = isPureEnglish();
     const items = keyWords
       .map((keyWord, index) => ({
         index,
         surface: String(keyWord.surface || keyWord.word || ""),
         word: String(keyWord.word || keyWord.surface || ""),
-        tip: String(keyWord.meaningZh || keyWord.meaning || "").slice(0, 46)
+        tip: String(pureEn ? (pureEnText(keyWord.meaning) || pureEnText(keyWord.meaningZh)) : (keyWord.meaningZh || keyWord.meaning || "")).slice(0, 46)
       }))
       .filter((item) => item.surface)
       .sort((a, b) => b.surface.length - a.surface.length);
@@ -298,10 +301,14 @@ export function createSentenceView({
   }
 
   function sentenceFlow(part) {
+    const pureEn = isPureEnglish();
     const segments = Array.isArray(part.segments) ? part.segments : [];
     if (!segments.length) return "";
+    const orderNote = pureEn ? pureEnText(part.orderNote) : part.orderNote;
     return `<ol class="flow">
-      ${segments.map((segment, index) => `
+      ${segments.map((segment, index) => {
+        const gloss = pureEn ? pureEnText(segment.gloss) : segment.gloss;
+        return `
         <li class="flow-row" data-role="${esc(segment.role)}">
           <span class="flow-no">${String(index + 1).padStart(2, "0")}</span>
           <div class="flow-body">
@@ -309,45 +316,59 @@ export function createSentenceView({
               <span class="flow-role">${segmentRole(segment.role)}</span>
               <span class="flow-text">${esc(segment.text.trim())}</span>
             </div>
-            ${segment.gloss ? `<p class="flow-gloss" data-l2-mask>${esc(segment.gloss)}</p>` : ""}
+            ${gloss ? `<p class="flow-gloss"${pureEn ? "" : " data-l2-mask"}>${esc(gloss)}</p>` : ""}
           </div>
-        </li>`).join("")}
+        </li>`;
+      }).join("")}
     </ol>
-    ${part.orderNote ? `<p class="flow-note" data-l2-mask>${esc(part.orderNote)}</p>` : ""}`;
+    ${orderNote ? `<p class="flow-note"${pureEn ? "" : " data-l2-mask"}>${esc(orderNote)}</p>` : ""}`;
   }
 
   function sentenceConstructions(part) {
+    const pureEn = isPureEnglish();
     const rows = (Array.isArray(part.segments) ? part.segments : []).filter((segment) => segment.chunk);
     if (!rows.length) return "";
     return `<div class="construction-list">
-      ${rows.map((segment) => `
+      ${rows.map((segment) => {
+        const gloss = pureEn ? (pureEnText(segment.gloss) || "Open chunk card") : (segment.gloss || "看意群卡片");
+        return `
         <button class="construction-row" type="button" data-action="chunk-jump" data-chunk="${attr(segment.chunk)}">
           <span class="construction-text">
             <span class="construction-chunk">${esc(segment.chunk)}</span>
-            <span class="construction-gloss" data-l2-mask>${esc(segment.gloss || "看意群卡片")}</span>
+            <span class="construction-gloss"${pureEn ? "" : " data-l2-mask"}>${esc(gloss)}</span>
           </span>
           <span class="construction-go" aria-hidden="true">↗</span>
-        </button>`).join("")}
+        </button>`;
+      }).join("")}
     </div>`;
   }
 
   function contrastCard(part) {
+    const pureEn = isPureEnglish();
     const contrast = part.contrast;
     if (!contrast?.text) return "";
+    const zh = pureEn ? pureEnText(contrast.zh) : contrast.zh;
+    const label = pureEn ? (pureEnText(contrast.label) || "Structure contrast") : (contrast.label || "结构对照");
     return `<div class="contrast-card">
-      <span class="contrast-label">${esc(contrast.label || "结构对照")}</span>
+      <span class="contrast-label">${esc(label)}</span>
       <p class="contrast-en">${esc(contrast.text)}</p>
-      ${contrast.zh ? `<p class="contrast-zh" data-l2-mask>${esc(contrast.zh)}</p>` : ""}
+      ${zh ? `<p class="contrast-zh"${pureEn ? "" : " data-l2-mask"}>${esc(zh)}</p>` : ""}
     </div>`;
   }
 
   function keyCard(keyWord, index) {
+    const pureEn = isPureEnglish();
     const open = index === 0;
     const relations = [
       ...keyWord.family.map((item) => ({ ...item, kind: "family" })),
       ...keyWord.synonyms.map((item) => ({ ...item, kind: "syn" })),
       ...keyWord.antonyms.map((item) => ({ ...item, kind: "ant" }))
     ].slice(0, 7);
+    const primaryMeaning = pureEn
+      ? (pureEnText(keyWord.meaning) || pureEnText(keyWord.meaningZh))
+      : (keyWord.meaningZh || keyWord.meaning || "");
+    const whyText = pureEn ? pureEnText(keyWord.why) : keyWord.why;
+    const exZh = pureEn ? "" : (keyWord.example?.zh || "");
     return `
       <article class="key-card ${open ? "open" : ""}">
         <button class="key-toggle" type="button" data-action="key-toggle" aria-expanded="${open}" aria-controls="key-body-${index}">
@@ -358,28 +379,28 @@ export function createSentenceView({
               <span class="key-ipa">${esc(keyWord.phonetic || "")}</span>
               <span class="key-pos">${esc(posLabel(keyWord.pos))}</span>
             </span>
-            <span class="key-context" data-l2-mask>${esc(keyWord.meaningZh || keyWord.meaning || "")}</span>
+            ${primaryMeaning ? `<span class="key-context"${pureEn ? "" : " data-l2-mask"}>${esc(primaryMeaning)}</span>` : ""}
           </span>
           <span class="key-chevron">${icon("chevronDown")}</span>
         </button>
         <div class="key-body" id="key-body-${index}">
           <div class="key-body-inner">
             <div class="key-content">
-              <div class="key-meaning" data-l2-mask><strong>在本句中</strong> · ${esc(keyWord.meaningZh || keyWord.meaning || "")}</div>
-              ${keyWord.meaningZh && keyWord.meaning ? `<p class="key-meaning-en">${esc(keyWord.meaning)}</p>` : ""}
-              ${keyWord.why ? `<p class="key-why" data-l2-mask><b>为什么重要：</b> ${esc(keyWord.why)}</p>` : ""}
+              ${primaryMeaning ? `<div class="key-meaning"${pureEn ? "" : " data-l2-mask"}><strong>在本句中</strong> · ${esc(primaryMeaning)}</div>` : ""}
+              ${!pureEn && keyWord.meaningZh && keyWord.meaning ? `<p class="key-meaning-en">${esc(keyWord.meaning)}</p>` : ""}
+              ${whyText ? `<p class="key-why"${pureEn ? "" : " data-l2-mask"}><b>为什么重要：</b> ${esc(whyText)}</p>` : ""}
               ${relations.length ? `
               <div class="mini-relations">
                 ${relations.map((item) => `
                   <button class="mini-rel ${item.kind === "syn" ? "syn" : item.kind === "ant" ? "ant" : ""}" type="button"
                     data-action="word-layer" data-word="${attr(item.word)}" data-cache-word="${attr(item.word)}" data-gloss="${attr(relationGloss(item, data))}" data-pos="${attr(posAbbr(item.pos))}"
                     data-relation="${item.kind === "syn" ? "近义词" : item.kind === "ant" ? "反义词" : "同根词"}"
-                    title="${attr(item.gloss)}">${esc(item.word)}</button>`).join("")}
+                    title="${attr(pureEn ? relationGloss(item, data) : item.gloss)}">${esc(item.word)}</button>`).join("")}
               </div>` : ""}
               ${keyWord.example?.en ? `
               <div class="key-example">
                 ${highlightPlain(keyWord.example.en, keyWord.word)}
-                ${keyWord.example.zh ? `<span data-l2-mask>${esc(keyWord.example.zh)}</span>` : ""}
+                ${exZh ? `<span data-l2-mask>${esc(exZh)}</span>` : ""}
               </div>` : ""}
               <button class="key-open" type="button" data-action="word-layer" data-word="${attr(keyWord.word)}" data-relation="重点词">
                 查看完整词条 ${icon("arrowUpRight")}
@@ -391,10 +412,12 @@ export function createSentenceView({
   }
 
   function sentencePartBlocks(part, index, keyWords, nextNo) {
+    const pureEn = isPureEnglish();
+    const partTrans = pureEn ? pureEnText(part.translation) : part.translation;
     return `<section class="block sentence-part reveal">
       ${blockHead(nextNo(), `句子 ${index + 1}`, part.segments?.length ? "意群" : "分析")}
       <div class="sentence-stage part-stage">${segmentLine(part, keyWords)}</div>
-      ${part.translation ? `<p class="sentence-part-zh" data-l2-mask>${esc(part.translation)}</p>` : ""}
+      ${partTrans ? `<p class="sentence-part-zh"${pureEn ? "" : " data-l2-mask"}>${esc(partTrans)}</p>` : ""}
       ${sentenceFlow(part)}
       ${sentenceConstructions(part)}
       ${contrastCard(part)}
@@ -404,9 +427,10 @@ export function createSentenceView({
   }
 
   function sentencePage(sentence, layer = null) {
+    const pureEn = isPureEnglish();
     let blockNo = 0;
     const nextNo = () => String(++blockNo).padStart(2, "0");
-    const l2First = Boolean(state.settings?.l2First);
+    const l2First = !pureEn && Boolean(state.settings?.l2First);
     const parts = Array.isArray(sentence.sentences) && sentence.sentences.length
       ? sentence.sentences
       : [{
@@ -428,8 +452,12 @@ export function createSentenceView({
       orderNote: String(part.orderNote || ""),
       contrast: part.contrast || null
     }));
-    const wholeTranslation = sentence.translation
+    const wholeTranslationRaw = sentence.translation
       || renderParts.map((part) => part.translation).filter(Boolean).join(" ");
+    const wholeTranslation = pureEn ? pureEnText(wholeTranslationRaw) : wholeTranslationRaw;
+    const sentenceTone = pureEn ? pureEnText(sentence.tone) : sentence.tone;
+    const sentenceSyntax = pureEn ? pureEnText(sentence.syntax || sentence.structure) : (sentence.syntax || sentence.structure);
+    const sentenceSummary = pureEn ? pureEnText(sentence.summary) : sentence.summary;
     const primary = renderParts[0];
     const primaryKeyWords = primary.keyWords.length ? primary.keyWords : topKeyWords;
     const bookmark = `sentence:${sentence.text || sentence.id}`;
@@ -450,12 +478,12 @@ export function createSentenceView({
           <div class="result-kicker reveal" style="--d:0">
             <span class="kicker-pill accent">句子</span>
             <span class="kicker-pill">${multi ? `${renderParts.length} 句` : `${topKeyWords.length} 个重点词`}</span>
-            <button class="l2-toggle-pill${l2First ? " is-active" : ""}" type="button" data-action="toggle-l2-first" aria-pressed="${l2First}" title="先英后中：隐藏全部中文译文与解析，轻点显露">先英后中</button>
+            ${pureEn ? "" : `<button class="l2-toggle-pill${l2First ? " is-active" : ""}" type="button" data-action="toggle-l2-first" aria-pressed="${l2First}" title="先英后中：隐藏全部中文译文与解析，轻点显露">先英后中</button>`}
           </div>
           ${single ? `<div class="sentence-stage reveal" style="--d:0.4">${segmentLine(primary, primaryKeyWords)}</div>
           ${primary.segments?.length ? `<div class="reveal" style="--d:0.55">${sentenceViewSwitch()}</div>` : ""}` : ""}
           <div class="sentence-source reveal" style="--d:1">
-            <span>${esc(sentence.source || "Talk corpus")}</span>
+            <span>${esc(pureEn ? (pureEnText(sentence.source) || "Talk corpus") : (sentence.source || "Talk corpus"))}</span>
             <span class="wave"></span>
             <button class="speak-btn" type="button" data-action="speak" data-text="${attr(sentence.text)}">${icon("volume")} 朗读</button>
             <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(sentence.text)}" title="跳过语音缓存，重新生成">${icon("refresh")}</button>
@@ -463,30 +491,32 @@ export function createSentenceView({
           </div>
         </section>
 
+        ${(!pureEn || wholeTranslation || sentenceTone || sentenceSyntax) ? `
         <section class="block reveal" style="--d:1.2">
           ${blockHead(nextNo(), multi ? "整段意译" : "整句意译", "中文翻译")}
+          ${(!pureEn || wholeTranslation) ? `
           <div class="translation-card">
             <span class="translation-label">${icon("quote")} ${multi ? "整段理解" : "整句理解"}</span>
-            <p class="translation-text" data-l2-mask>${esc(wholeTranslation || (window.TALK_I18N?.t ? window.TALK_I18N.t("连接模型后生成翻译。") : "连接模型后生成翻译。"))}</p>
-            ${sentence.tone ? `<span class="translation-tone" data-l2-mask>${esc(sentence.tone)}</span>` : ""}
-          </div>
-          ${(sentence.tone || sentence.syntax || sentence.structure) ? `
+            <p class="translation-text"${pureEn ? "" : " data-l2-mask"}>${esc(wholeTranslation || (window.TALK_I18N?.t ? window.TALK_I18N.t("连接模型后生成翻译。") : "连接模型后生成翻译。"))}</p>
+            ${sentenceTone ? `<span class="translation-tone"${pureEn ? "" : " data-l2-mask"}>${esc(sentenceTone)}</span>` : ""}
+          </div>` : ""}
+          ${(sentenceTone || sentenceSyntax) ? `
           <div class="insight-grid">
             <div class="insight">
               <span class="mono">语气</span>
-              <p data-l2-mask>${esc(sentence.tone || "—")}</p>
+              <p${pureEn ? "" : " data-l2-mask"}>${esc(sentenceTone || "—")}</p>
             </div>
             <div class="insight">
               <span class="mono">句式</span>
-              <p data-l2-mask>${esc(sentence.syntax || sentence.structure || "—")}</p>
+              <p${pureEn ? "" : " data-l2-mask"}>${esc(sentenceSyntax || "—")}</p>
             </div>
           </div>` : ""}
-        </section>
+        </section>` : ""}
 
         ${single && primary.segments?.length ? `
         <section class="block reveal" style="--d:1.4">
           ${blockHead(nextNo(), "信息推进", "从起点到焦点")}
-          ${sentence.summary ? `<p class="flow-lead" data-l2-mask>${esc(sentence.summary)}</p>` : ""}
+          ${sentenceSummary ? `<p class="flow-lead"${pureEn ? "" : " data-l2-mask"}>${esc(sentenceSummary)}</p>` : ""}
           ${sentenceFlow(primary)}
         </section>` : ""}
 
@@ -504,10 +534,10 @@ export function createSentenceView({
 
         ${multi ? renderParts.map((part, index) => sentencePartBlocks(part, index, part.keyWords.length ? part.keyWords : topKeyWords, nextNo)).join("") : ""}
 
-        ${sentence.summary && multi ? `
+        ${sentenceSummary && multi ? `
         <section class="block reveal" style="--d:1.8">
           ${blockHead(nextNo(), "整段主旨", "一句话记住")}
-          <div class="summary-card">${esc(sentence.summary)}</div>
+          <div class="summary-card">${esc(sentenceSummary)}</div>
         </section>` : ""}
 
         ${single && topKeyWords.length ? `

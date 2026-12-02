@@ -78,10 +78,15 @@ export function createLookupService({
   }
 
   function systemPrompt(type, reverseStyle = "") {
+    const pureEn = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isPureEnglish);
     let base = window.TALK_PROMPTS.word;
     if (type === "sentence") base = window.TALK_PROMPTS.sentence;
     else if (type === "chunk") base = window.TALK_PROMPTS.chunk;
     else if (type === "reverse") {
+      if (pureEn && window.TALK_PROMPTS.reversePureEnPrompts) {
+        const enPrompts = window.TALK_PROMPTS.reversePureEnPrompts;
+        return (reverseStyle && enPrompts[reverseStyle]) || enPrompts.editor;
+      }
       const prompts = window.TALK_PROMPTS.reversePrompts;
       base = (reverseStyle && prompts?.[reverseStyle]) || window.TALK_PROMPTS.reverse;
     }
@@ -583,7 +588,7 @@ export function createLookupService({
     };
     const data = await LLM.requestJson({
       settings: state.settings,
-      system: window.TALK_PROMPTS.examples,
+      system: window.TALK_PROMPTS.examples + englishDirective(),
       user: payload,
       maxTokens: 900,
       timeoutMs: 45_000,
@@ -694,7 +699,7 @@ export function createLookupService({
     const maxTokens = task === "extract" ? 2400 : 3200;
     return LLM.requestJson({
       settings: state.settings,
-      system: sys,
+      system: sys + englishDirective(),
       user: payload,
       maxTokens,
       timeoutMs: Math.max(MODEL_TIMEOUT_MS, 90_000),
