@@ -705,7 +705,7 @@ export function createLookupService({
       timeoutMs: Math.max(MODEL_TIMEOUT_MS, 90_000),
       label,
       disableThinking: true,
-      temperature: 0.3,
+      temperature: task === "classify" ? 0 : 0.3,
       retries: 1
     });
   }

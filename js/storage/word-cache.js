@@ -489,6 +489,47 @@ export function createWordCacheStore({
     return out;
   }
 
+  function exportAllRecords() {
+    return [...wordCache.values()]
+      .filter((entry) => entry?.key && entry?.data)
+      .map((entry) => ({
+        key: String(entry.key),
+        at: Number(entry.at) || 0,
+        detail: String(entry.detail || "standard"),
+        schema: Number(entry.schema) || WORD_CACHE_MIN_SCHEMA,
+        data: JSON.parse(JSON.stringify(entry.data))
+      }));
+  }
+
+  async function applySyncedRecords(records, { mode = "merge" } = {}) {
+    const list = Array.isArray(records) ? records : [];
+    if (mode === "overwrite") {
+      await clearWordStore();
+    }
+    let written = 0;
+    for (const entry of list) {
+      if (!entry || typeof entry !== "object" || !entry.key || !entry.data || typeof entry.data !== "object") continue;
+      const key = String(entry.key).trim();
+      if (!key) continue;
+      const record = {
+        key,
+        at: Number(entry.at) || Date.now(),
+        detail: String(entry.detail || "standard"),
+        schema: Math.max(WORD_CACHE_MIN_SCHEMA, Number(entry.schema) || WORD_CACHE_MIN_SCHEMA),
+        data: entry.data
+      };
+      record.bytes = cacheRecordBytes(record);
+      setWordCacheEntry(key, record);
+      if (wordDb) {
+        try { await wordDb.put(WORD_DB_STORE, record); } catch (_) { /* no-op */ }
+      }
+      written += 1;
+    }
+    if (wordStoreFallback) persistFallbackWordCache();
+    refreshCacheBorders();
+    return written;
+  }
+
   return {
     sentenceCache,
     initWordStore,
@@ -507,6 +548,8 @@ export function createWordCacheStore({
     cachePutChunk,
     exportWordCache,
     importWordCache,
+    exportAllRecords,
+    applySyncedRecords,
     wordCacheSummary,
     wordCacheStats,
     wordCacheEstimate,

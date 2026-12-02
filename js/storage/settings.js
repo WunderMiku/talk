@@ -3,8 +3,10 @@
    ============================================================ */
 
 import { SEAL_PREFIX, canSeal, sealText, unlockSettingsKeys } from "./vault.js";
+import { normalizeCloudSyncConfig } from "./cloud-sync.js";
 
 export const CONFIG_KEY = "talk.model.v1";
+export const CLOUD_SYNC_KEY = "talk.cloudSync.v1";
 export const PREFERENCES_KEY = "talk.prefs.v1";
 export const PREFERENCE_FIELDS = [
   "prefetch",
@@ -380,8 +382,22 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
       }
     } catch (_) { /* no-op */ }
 
+    let cloudSyncRaw = null;
+    try {
+      const rawSync = localStorage.getItem(CLOUD_SYNC_KEY);
+      if (rawSync) {
+        const value = JSON.parse(rawSync);
+        if (value && typeof value === "object") cloudSyncRaw = value;
+      }
+    } catch (_) { /* no-op */ }
+
     const normalized = normalizeModelProfiles(parsed.profiles, parsed);
-    const activeKeys = [parsed.apiKey, ...(normalized.profiles || []).map((profile) => profile.apiKey)];
+    const activeKeys = [
+      parsed.apiKey,
+      ...(normalized.profiles || []).map((profile) => profile.apiKey),
+      cloudSyncRaw?.githubToken,
+      cloudSyncRaw?.gdriveAccessToken
+    ];
     storedKeysPlain = activeKeys.some(
       (value) => typeof value === "string" && value.trim() && !value.startsWith(SEAL_PREFIX)
     );
@@ -401,7 +417,8 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
       enableThinking: Boolean(selected?.enableThinking),
       thinkingBudget: Number(selected?.thinkingBudget) || 0,
       profiles: normalized.profiles,
-      activeProfileId: selected?.id || ""
+      activeProfileId: selected?.id || "",
+      cloudSync: normalizeCloudSyncConfig(cloudSyncRaw || parsed.cloudSync)
     }, selected);
   }
 
@@ -423,6 +440,10 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
     for (const profile of snapshot.profiles || []) {
       profile.apiKey = await sealKey(profile.apiKey);
     }
+    if (snapshot.cloudSync && typeof snapshot.cloudSync === "object") {
+      snapshot.cloudSync.githubToken = await sealKey(snapshot.cloudSync.githubToken);
+      snapshot.cloudSync.gdriveAccessToken = await sealKey(snapshot.cloudSync.gdriveAccessToken);
+    }
     return snapshot;
   }
 
@@ -443,6 +464,11 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
         try {
           if (raw.remember) localStorage.setItem(CONFIG_KEY, payload);
           else localStorage.removeItem(CONFIG_KEY);
+        } catch (_) { /* no-op */ }
+        try {
+          if (raw.cloudSync && typeof raw.cloudSync === "object") {
+            localStorage.setItem(CLOUD_SYNC_KEY, JSON.stringify(raw.cloudSync));
+          }
         } catch (_) { /* no-op */ }
         try {
           const preferences = {};

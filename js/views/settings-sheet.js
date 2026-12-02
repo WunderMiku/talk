@@ -6,6 +6,14 @@ import { $, $$, esc, attr, shorten, tapFeedback } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { DIAG_KEY } from "../core/diagnostics.js";
 import { qwenTtsProfile, qwenTtsEndpoint } from "../features/tts.js";
+import {
+  normalizeCloudSyncConfig,
+  computeSyncPlan,
+  testCloudConnection,
+  pullCloudSnapshot,
+  pushCloudSnapshot,
+  buildGdriveAuthUrl
+} from "../storage/cloud-sync.js";
 
 const PROTOCOL_OPTIONS = [
   { id: "openai", label: "OpenAI 兼容" },
@@ -99,6 +107,9 @@ export function createSettingsSheet({
   saveExampleStyles,
   wordCacheSummary,
   wordCacheStats,
+  exportAllRecords = () => [],
+  applySyncedRecords = async () => 0,
+  syncSavedFromWordbooks = () => {},
   themeCacheStatsSync,
   formatBytes,
   diagText,
@@ -655,7 +666,189 @@ export function createSettingsSheet({
       </section>`;
   }
 
-  function dataSettingsHtml() {
+  let syncPending = null; // { direction, mode, includeReader, local, remote, plan, confirmedDanger, busy }
+  let syncBusy = false;
+  let syncStatusMessage = "";
+
+  function readCloudSyncDraft() {
+    const base = normalizeCloudSyncConfig(state.draft?.cloudSync || state.settings?.cloudSync);
+    const root = overlayRoot || document;
+    const ghToken = $("#sync-github-token", root);
+    const ghGist = $("#sync-github-gist-id", root);
+    const gdClient = $("#sync-gdrive-client-id", root);
+    const gdToken = $("#sync-gdrive-token", root);
+    const devName = $("#sync-device-name", root);
+    const incReader = $("#sync-include-reader", root);
+    const next = normalizeCloudSyncConfig({
+      ...base,
+      githubToken: ghToken ? ghToken.value.trim() : base.githubToken,
+      githubGistId: ghGist ? ghGist.value.trim() : base.githubGistId,
+      gdriveClientId: gdClient ? gdClient.value.trim() : base.gdriveClientId,
+      gdriveAccessToken: gdToken ? gdToken.value.trim() : base.gdriveAccessToken,
+      deviceName: devName ? (devName.value.trim() || "My Device") : base.deviceName,
+      includeReader: incReader ? Boolean(incReader.checked) : base.includeReader
+    });
+    if (state.draft) state.draft.cloudSync = next;
+    state.settings.cloudSync = next;
+    return next;
+  }
+
+  function cloudSyncCardHtml(draft) {
+    const cfg = normalizeCloudSyncConfig(draft?.cloudSync || state.settings?.cloudSync);
+    const isGithub = cfg.provider === "github";
+    const lastText = cfg.lastSyncAt
+      ? `${new Date(cfg.lastSyncAt).toLocaleString(window.TALK_I18N?.isEnglish ? "en-US" : "zh-CN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}${cfg.lastSyncSummary ? ` · ${cfg.lastSyncSummary}` : ""}`
+      : "尚未同步";
+    return `
+      <section class="settings-card cloud-sync-card" id="cloud-sync-card">
+        <div class="settings-card-head">
+          <span class="settings-subhead">云同步</span>
+          <span class="mono">免绑卡 · 二次确认</span>
+        </div>
+        <div class="level-row compact" role="group" aria-label="云同步渠道">
+          <button class="level-chip${isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="github" aria-pressed="${isGithub}">GitHub Gist</button>
+          <button class="level-chip${!isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="gdrive" aria-pressed="${!isGithub}">Google Drive</button>
+        </div>
+        ${isGithub ? `
+          <p class="api-note">0 绑卡、Web 与 Android 通用。去 GitHub 生成仅勾选 <code>gist</code> 权限的 Token，词册与缓存存在私密 Gist（自带版本历史），Token 经 AES-GCM 加密存本机。</p>
+          <div class="sync-fields">
+            <label class="sync-field">
+              <span>GitHub Token (gist)</span>
+              <input id="sync-github-token" type="password" autocomplete="off" placeholder="ghp_… / github_pat_…" value="${attr(cfg.githubToken)}" />
+            </label>
+            <label class="sync-field">
+              <span>Gist ID（留空自动创建）</span>
+              <input id="sync-github-gist-id" type="text" autocomplete="off" placeholder="留空首次推送自动建私密 Gist" value="${attr(cfg.githubGistId)}" />
+            </label>
+          </div>
+        ` : `
+          <p class="api-note">0 绑卡 · 存在你的 Google Drive 隐藏应用空间（appDataFolder），不污染网盘根目录。填写 GCP OAuth Client ID 后可跳转外部浏览器授权，或直接粘贴 Access Token。</p>
+          <div class="sync-fields">
+            <label class="sync-field">
+              <span>Google OAuth Client ID</span>
+              <input id="sync-gdrive-client-id" type="text" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com" value="${attr(cfg.gdriveClientId)}" />
+            </label>
+            <div class="sync-inline-action">
+              <button class="btn btn-secondary settings-compact-btn" type="button" data-action="sync-gdrive-auth">${icon("external")} 去浏览器授权 Google Drive</button>
+            </div>
+            <label class="sync-field">
+              <span>Access Token（授权后自动填入）</span>
+              <input id="sync-gdrive-token" type="password" autocomplete="off" placeholder="ya29.…" value="${attr(cfg.gdriveAccessToken)}" />
+            </label>
+          </div>
+        `}
+        <div class="sync-fields sync-meta-fields">
+          <label class="sync-field">
+            <span>本机设备名</span>
+            <input id="sync-device-name" type="text" autocomplete="off" placeholder="如 MacBook / 手机" value="${attr(cfg.deviceName)}" />
+          </label>
+          <label class="sync-checkbox-row">
+            <input id="sync-include-reader" type="checkbox" data-action="sync-toggle-reader" ${cfg.includeReader ? "checked" : ""} />
+            <span>同步精读文档与段落精析缓存（可选）</span>
+          </label>
+        </div>
+        <div class="cache-actions sync-actions-row">
+          <button class="btn btn-secondary cache-action-btn" type="button" data-action="cloud-sync-test" ${syncBusy ? "disabled" : ""}>测试连接</button>
+          <button class="btn btn-primary cache-action-btn" type="button" data-action="cloud-sync-prepare" data-direction="push" ${syncBusy ? "disabled" : ""}>推到云端 ↑</button>
+          <button class="btn btn-secondary cache-action-btn" type="button" data-action="cloud-sync-prepare" data-direction="pull" ${syncBusy ? "disabled" : ""}>下载到本地 ↓</button>
+        </div>
+        <p class="api-note sync-status-line" id="cloud-sync-status">${esc(syncStatusMessage || `最近同步：${lastText}`)}</p>
+      </section>`;
+  }
+
+  function cloudSyncConfirmHtml(pending) {
+    const plan = pending.plan;
+    const isPush = plan.direction === "push";
+    const isOverwrite = plan.mode === "overwrite";
+    const wb = plan.summary.wordbooks;
+    const wc = plan.summary.wordCache;
+    const rd = plan.summary.reader;
+    const providerLabel = pending.provider === "gdrive" ? "Google Drive" : "GitHub Gist";
+    const remoteMeta = plan.remoteMeta;
+    const remoteDesc = remoteMeta
+      ? `${remoteMeta.deviceName || "Remote"} · ${new Date(remoteMeta.exportedAt).toLocaleString(window.TALK_I18N?.isEnglish ? "en-US" : "zh-CN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} · ${remoteMeta.wordCount || 0} 词 / ${remoteMeta.cacheCount || 0} 缓存`
+      : "云端尚无快照（确认后将首次创建）";
+
+    const addedWords = isPush ? wb.remoteWordsAdded : wb.wordsAdded;
+    const removedWords = isPush ? wb.remoteWordsRemoved : wb.wordsRemoved;
+    const addedCaches = isPush ? wc.remoteCachesAdded : wc.cachesAdded;
+    const removedCaches = isPush ? wc.remoteCachesRemoved : wc.cachesRemoved;
+    const hydratedCount = isPush ? wc.hydratedRemoteTerms : wc.hydratedLocalTerms;
+    const addedDocs = isPush ? rd.remoteDocsAdded : rd.docsAdded;
+    const removedDocs = isPush ? rd.remoteDocsRemoved : rd.docsRemoved;
+    const addedBlocks = isPush ? rd.remoteBlocksAdded : rd.blocksAdded;
+    const needsDangerAck = isOverwrite && plan.summary.isDestructive;
+    const commitDisabled = pending.busy || (needsDangerAck && !pending.confirmedDanger);
+
+    return `
+      <div class="sheet-content sync-confirm-sheet">
+        <button class="sheet-back" type="button" data-action="cloud-sync-cancel">${icon("arrowLeft")} 返回设置</button>
+        <div class="sync-confirm-banner ${isOverwrite ? "is-danger" : ""}">
+          <span class="mono">${esc(providerLabel)} · ${isPush ? "本机 → 云端" : "云端 → 本机"}</span>
+          <h3>${isPush ? "二次确认：推送到云端" : "二次确认：下载到本地"}</h3>
+          <p class="api-note">云端现状：${esc(remoteDesc)}</p>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-card-head">
+            <span class="settings-subhead">同步方式</span>
+            <span class="mono">${isOverwrite ? "覆盖模式" : "互补无损"}</span>
+          </div>
+          <div class="level-row compact" role="group" aria-label="同步方式">
+            <button class="level-chip${!isOverwrite ? " active" : ""}" type="button" data-action="cloud-sync-mode" data-mode="merge" aria-pressed="${!isOverwrite}">互补合并（推荐）</button>
+            <button class="level-chip${isOverwrite ? " active is-danger-chip" : ""}" type="button" data-action="cloud-sync-mode" data-mode="overwrite" aria-pressed="${isOverwrite}">强制覆盖</button>
+          </div>
+          <p class="api-note">${isOverwrite
+            ? (isPush ? "强制用本机数据替换云端快照，云端独有的词条与缓存将被覆盖。" : "强制用云端快照替换本机数据，本机独有的词条与缓存将被移除（执行前会自动保留本机急救备份）。")
+            : "双端词表取并集，自动用一端已有缓存填补另一端有词无缓存的空白项，深档位覆盖浅档位，并互补合并各主题例句。"}</p>
+        </div>
+
+        <div class="settings-card sync-diff-card">
+          <div class="settings-card-head">
+            <span class="settings-subhead">变更预览（尚未写入）</span>
+            <span class="mono">${wb.totalWords} 词 · ${wc.totalCaches} 缓存</span>
+          </div>
+          <div class="sync-diff-grid">
+            <div class="sync-diff-item">
+              <span class="sync-diff-label">词册词条</span>
+              <strong>+${addedWords}</strong>
+              <small>${wb.reclassified ? `归类更新 ${wb.reclassified}` : `共 ${wb.totalBooks} 册 / ${wb.totalWords} 词`}</small>
+            </div>
+            <div class="sync-diff-item is-accent">
+              <span class="sync-diff-label">缓存填充</span>
+              <strong>${hydratedCount} 空白补齐</strong>
+              <small>新增 +${addedCaches} · 升级 ${wc.cachesUpgraded} · 主题例句 +${wc.themeExamplesMerged}</small>
+            </div>
+            ${plan.includeReader ? `
+            <div class="sync-diff-item">
+              <span class="sync-diff-label">精读文档</span>
+              <strong>+${addedDocs} 篇</strong>
+              <small>补齐段落精析 +${addedBlocks} · 共 ${rd.totalDocs} 篇</small>
+            </div>` : ""}
+            <div class="sync-diff-item ${removedWords + removedCaches + removedDocs > 0 ? "is-warn" : ""}">
+              <span class="sync-diff-label">预计移除</span>
+              <strong>${removedWords + removedCaches + removedDocs > 0 ? `-${removedWords} 词 / -${removedCaches} 缓存` : "0 条"}</strong>
+              <small>${removedWords + removedCaches + removedDocs > 0 ? (removedDocs ? `另含 -${removedDocs} 篇精读文档` : "仅在强制覆盖时发生") : "安全无损"}</small>
+            </div>
+          </div>
+        </div>
+
+        ${needsDangerAck ? `
+          <label class="sync-danger-ack">
+            <input id="sync-danger-ack" type="checkbox" data-action="cloud-sync-ack" ${pending.confirmedDanger ? "checked" : ""} />
+            <span>我已知晓强制覆盖会移除目标端独有的 ${removedWords} 个词、${removedCaches} 份缓存${removedDocs ? `与 ${removedDocs} 篇精读` : ""}，确认继续</span>
+          </label>` : ""}
+
+        <div class="sheet-actions sync-confirm-actions">
+          <button class="btn ${isOverwrite ? "btn-danger" : "btn-primary"}" type="button" data-action="cloud-sync-commit" ${commitDisabled ? "disabled" : ""}>
+            ${pending.busy ? "正在同步…" : (isPush ? "确认推送到云端" : "确认下载到本地")}
+          </button>
+          <button class="btn btn-secondary" type="button" data-action="cloud-sync-cancel" ${pending.busy ? "disabled" : ""}>取消</button>
+        </div>
+      </div>`;
+  }
+
+  function dataSettingsHtml(draft) {
     const stats = wordCacheSummary ? wordCacheSummary() : wordCacheStats();
     const themeStats = themeCacheStatsSync
       ? themeCacheStatsSync()
@@ -690,6 +883,8 @@ export function createSettingsSheet({
           <input id="word-cache-file" type="file" accept="application/json,.json" hidden />
         </div>
       </section>
+
+      ${cloudSyncCardHtml(draft)}
 
       <section class="settings-card">
         <div class="settings-card-head">
@@ -730,7 +925,52 @@ export function createSettingsSheet({
       <button class="btn btn-secondary install-settings-btn" id="install-app" type="button" data-action="install-app" ${state.installPrompt ? "" : "hidden"}>${icon("external")} 安装到主屏幕</button>`;
   }
 
+  function renderSyncConfirmSheet() {
+    const holder = $("#sheet-scroll");
+    if (!holder || !syncPending) return;
+    holder.innerHTML = cloudSyncConfirmHtml(syncPending);
+    holder.scrollTop = 0;
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(holder);
+  }
+
+  function refreshCloudSyncCard() {
+    const card = $("#cloud-sync-card", overlayRoot || document);
+    if (!card || !state.draft) return;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = cloudSyncCardHtml(state.draft).trim();
+    const next = tpl.content.firstElementChild;
+    if (next) {
+      card.replaceWith(next);
+      if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(next);
+    }
+  }
+
+  async function collectLocalSyncState(includeReader) {
+    const wb = window.TALK_WORDBOOKS;
+    const wordbooks = wb?.exportSnapshot ? wb.exportSnapshot() : { version: 1, books: [] };
+    const wordCache = exportAllRecords ? exportAllRecords() : [];
+    const reader = includeReader && window.TALK_READER?.exportSyncData
+      ? await window.TALK_READER.exportSyncData()
+      : { docs: [], blocks: [] };
+    return { wordbooks, wordCache, reader };
+  }
+
+  function saveLocalPreOverwriteBackup(local) {
+    try {
+      const backup = {
+        at: new Date().toISOString(),
+        wordbooks: local.wordbooks,
+        wordCacheCount: (local.wordCache || []).length
+      };
+      localStorage.setItem("talk.cloudSync.preOverwriteBackup", JSON.stringify(backup));
+    } catch (_) { /* ignore quota */ }
+  }
+
   function renderSettingsContent() {
+    if (syncPending) {
+      renderSyncConfirmSheet();
+      return;
+    }
     const holder = $("#sheet-scroll");
     if (!holder || !state.draft) return;
     const prevScroll = holder.scrollTop;
@@ -748,7 +988,7 @@ export function createSettingsSheet({
       : tab === "appearance"
         ? appearanceSettingsHtml(draft)
         : tab === "data"
-          ? dataSettingsHtml()
+          ? dataSettingsHtml(draft)
           : modelSettingsHtml(draft);
     holder.innerHTML = `
       <div class="sheet-content settings-sheet">
@@ -1228,6 +1468,209 @@ export function createSettingsSheet({
       const on = Boolean(target.checked);
       rssService.setAutoFetchFull(on);
       toast(on ? "已开启自动抓取网页正文" : "已关闭自动抓取，仅使用 RSS 原文/摘要");
+    },
+    "sync-provider"({ event, target }) {
+      event.preventDefault();
+      const nextProvider = target.dataset.provider === "gdrive" ? "gdrive" : "github";
+      const cfg = readCloudSyncDraft();
+      if (cfg.provider === nextProvider) return;
+      cfg.provider = nextProvider;
+      if (state.draft) state.draft.cloudSync = cfg;
+      state.settings.cloudSync = cfg;
+      persistSettings(state.settings);
+      refreshCloudSyncCard();
+    },
+    "sync-toggle-reader"() {
+      const cfg = readCloudSyncDraft();
+      persistSettings(state.settings);
+      toast(cfg.includeReader ? "同步将包含精读文档与段落缓存" : "同步仅包含词册与词条缓存");
+    },
+    "sync-gdrive-auth"({ event }) {
+      event.preventDefault();
+      const cfg = readCloudSyncDraft();
+      persistSettings(state.settings);
+      if (!cfg.gdriveClientId) {
+        toast("请先填写 Google OAuth Client ID");
+        $("#sync-gdrive-client-id", overlayRoot || document)?.focus();
+        return;
+      }
+      const authUrl = buildGdriveAuthUrl(cfg.gdriveClientId);
+      const win = window.open(authUrl, "_blank", "noopener");
+      if (!win) {
+        window.location.href = authUrl;
+      } else {
+        toast("已在新窗口打开 Google 授权页；授权返回后将自动填入令牌");
+      }
+    },
+    async "cloud-sync-test"({ event }) {
+      event.preventDefault();
+      if (syncBusy) return;
+      const cfg = readCloudSyncDraft();
+      persistSettings(state.settings);
+      syncBusy = true;
+      syncStatusMessage = "正在测试云端连接…";
+      refreshCloudSyncCard();
+      try {
+        const res = await testCloudConnection(cfg);
+        if (res.gistId && !cfg.githubGistId) {
+          cfg.githubGistId = res.gistId;
+          persistSettings(state.settings);
+        }
+        const meta = res.remoteMeta;
+        syncStatusMessage = meta
+          ? `连接成功（${res.account}）· 云端已有 ${meta.wordCount || 0} 词 / ${meta.cacheCount || 0} 缓存`
+          : `连接成功（${res.account}）· 云端尚无快照，可直接推送`;
+        toast("云同步连接成功");
+      } catch (error) {
+        syncStatusMessage = `连接失败：${String(error?.message || error).slice(0, 120)}`;
+        toast(syncStatusMessage);
+      } finally {
+        syncBusy = false;
+        refreshCloudSyncCard();
+      }
+    },
+    async "cloud-sync-prepare"({ event, target }) {
+      event.preventDefault();
+      if (syncBusy) return;
+      const direction = target.dataset.direction === "push" ? "push" : "pull";
+      const cfg = readCloudSyncDraft();
+      persistSettings(state.settings);
+      syncBusy = true;
+      syncStatusMessage = direction === "push" ? "正在预检云端快照与合并差异…" : "正在下载云端快照预检差异…";
+      refreshCloudSyncCard();
+      try {
+        const [local, pulled] = await Promise.all([
+          collectLocalSyncState(cfg.includeReader),
+          pullCloudSnapshot(cfg)
+        ]);
+        if (pulled?.gistId && !cfg.githubGistId) {
+          cfg.githubGistId = pulled.gistId;
+          persistSettings(state.settings);
+        }
+        if (direction === "pull" && !pulled?.snapshot) {
+          syncStatusMessage = "云端尚无快照，请先在已有数据的设备上执行「推到云端」";
+          toast(syncStatusMessage);
+          return;
+        }
+        const plan = computeSyncPlan({
+          direction,
+          mode: "merge",
+          local,
+          remote: pulled?.snapshot || null,
+          includeReader: cfg.includeReader,
+          deviceName: cfg.deviceName
+        });
+        syncPending = {
+          provider: cfg.provider,
+          direction,
+          mode: "merge",
+          includeReader: cfg.includeReader,
+          deviceName: cfg.deviceName,
+          local,
+          remote: pulled?.snapshot || null,
+          plan,
+          confirmedDanger: false,
+          busy: false
+        };
+        renderSyncConfirmSheet();
+      } catch (error) {
+        syncStatusMessage = `预检失败：${String(error?.message || error).slice(0, 120)}`;
+        toast(syncStatusMessage);
+      } finally {
+        syncBusy = false;
+        if (!syncPending) refreshCloudSyncCard();
+      }
+    },
+    "cloud-sync-mode"({ event, target }) {
+      event.preventDefault();
+      if (!syncPending || syncPending.busy) return;
+      const nextMode = target.dataset.mode === "overwrite" ? "overwrite" : "merge";
+      if (syncPending.mode === nextMode) return;
+      syncPending.mode = nextMode;
+      syncPending.confirmedDanger = false;
+      syncPending.plan = computeSyncPlan({
+        direction: syncPending.direction,
+        mode: nextMode,
+        local: syncPending.local,
+        remote: syncPending.remote,
+        includeReader: syncPending.includeReader,
+        deviceName: syncPending.deviceName
+      });
+      renderSyncConfirmSheet();
+    },
+    "cloud-sync-ack"({ target }) {
+      if (!syncPending) return;
+      syncPending.confirmedDanger = Boolean(target.checked);
+      const commitBtn = $('[data-action="cloud-sync-commit"]', overlayRoot || document);
+      if (commitBtn) {
+        const needsDangerAck = syncPending.mode === "overwrite" && syncPending.plan.summary.isDestructive;
+        commitBtn.disabled = syncPending.busy || (needsDangerAck && !syncPending.confirmedDanger);
+      }
+    },
+    "cloud-sync-cancel"({ event }) {
+      event.preventDefault();
+      if (syncPending?.busy) return;
+      syncPending = null;
+      renderSettingsContent();
+    },
+    async "cloud-sync-commit"({ event }) {
+      event.preventDefault();
+      if (!syncPending || syncPending.busy) return;
+      const plan = syncPending.plan;
+      const needsDangerAck = plan.mode === "overwrite" && plan.summary.isDestructive;
+      if (needsDangerAck && !syncPending.confirmedDanger) {
+        toast("请先勾选强制覆盖风险确认");
+        return;
+      }
+      syncPending.busy = true;
+      renderSyncConfirmSheet();
+      const cfg = normalizeCloudSyncConfig(state.draft?.cloudSync || state.settings?.cloudSync);
+      try {
+        if (plan.direction === "push") {
+          const res = await pushCloudSnapshot(cfg, plan.nextSnapshot);
+          if (res?.gistId) cfg.githubGistId = res.gistId;
+          // In merge mode, also hydrate local side with any remote caches/words pulled during merge!
+          if (plan.mode === "merge" && syncPending.remote) {
+            if (window.TALK_WORDBOOKS?.replaceStore) {
+              window.TALK_WORDBOOKS.replaceStore(plan.nextSnapshot.wordbooks);
+              syncSavedFromWordbooks();
+            }
+            await applySyncedRecords(plan.nextSnapshot.wordCache, { mode: "merge" });
+            if (plan.includeReader && window.TALK_READER?.importSyncData) {
+              await window.TALK_READER.importSyncData(plan.nextSnapshot.reader, { mode: "merge" });
+            }
+          }
+          cfg.lastSyncAt = Date.now();
+          cfg.lastSyncSummary = `推送 ${plan.nextSnapshot.meta.wordCount} 词 / ${plan.nextSnapshot.meta.cacheCount} 缓存`;
+          syncStatusMessage = `已推送到云端（${cfg.lastSyncSummary}）`;
+          toast("已推送到云端");
+        } else {
+          if (plan.mode === "overwrite") saveLocalPreOverwriteBackup(syncPending.local);
+          if (window.TALK_WORDBOOKS?.replaceStore) {
+            window.TALK_WORDBOOKS.replaceStore(plan.nextSnapshot.wordbooks);
+            syncSavedFromWordbooks();
+          }
+          await applySyncedRecords(plan.nextSnapshot.wordCache, { mode: plan.mode });
+          if (plan.includeReader && window.TALK_READER?.importSyncData) {
+            await window.TALK_READER.importSyncData(plan.nextSnapshot.reader, { mode: plan.mode });
+          }
+          const wc = plan.summary.wordCache;
+          cfg.lastSyncAt = Date.now();
+          cfg.lastSyncSummary = `下载 ${plan.nextSnapshot.meta.wordCount} 词 / 补齐 ${wc.hydratedLocalTerms} 缓存`;
+          syncStatusMessage = `已下载到本地（${cfg.lastSyncSummary}）`;
+          toast("已从云端同步到本地");
+        }
+        if (state.draft) state.draft.cloudSync = cfg;
+        state.settings.cloudSync = cfg;
+        persistSettings(state.settings);
+        syncPending = null;
+        renderSettingsContent();
+      } catch (error) {
+        if (syncPending) syncPending.busy = false;
+        syncStatusMessage = `同步失败：${String(error?.message || error).slice(0, 120)}`;
+        toast(syncStatusMessage);
+        renderSyncConfirmSheet();
+      }
     }
   };
 

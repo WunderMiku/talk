@@ -21,8 +21,9 @@ js/
 ├── storage/
 │   ├── vault.js           WebCrypto AES-GCM 密钥封存与解封（talk.vault.v1）
 │   ├── idb-kv.js          通用 IndexedDB 键值库（talk.kv.v1），含无损 localStorage 迁移与内存读镜像
-│   ├── settings.js        模型配置/预设、偏好持久化、历史与收藏状态
-│   └── word-cache.js      IndexedDB 词条、意群、句子缓存（talk.words.v1）、O(1) 摘要统计与 JSON 导入导出
+│   ├── settings.js        模型配置/预设、云同步配置、偏好持久化、历史与收藏状态
+│   ├── word-cache.js      IndexedDB 词条、意群、句子缓存（talk.words.v1）、O(1) 摘要统计与 JSON 导入导出
+│   └── cloud-sync.js      多设备云同步（GitHub Private Gist / Google Drive appDataFolder）、互补合并/缓存填充引擎与二次确认预检规划
 ├── model/
 │   ├── stream-preview.js  流式输出渐进字段抽取
 │   ├── markdown.js        语境寻词 Markdown 与 [[...]] 锚点解析
@@ -140,7 +141,7 @@ memory                                   记法
 | IndexedDB | `talk.audio.v1` | Qwen 语音音频 Blob | 复用单连接 + 内存统计缓存，可一键清空 |
 | IndexedDB | `talk.themeDecks.v1` | 主题沙龙版本库 | 全量保留；首页展示队列（`talk.themeDisplay.v1`）最多 8 版 |
 | IndexedDB | `talk.vault.v1` | 解封 API key 的 AES-256-GCM `CryptoKey` | 不可导出（`extractable: false`） |
-| session / localStorage | `talk.model.v1` | 模型渠道配置与密文 API key | 默认仅会话保存，勾选「记住密钥」才写 `localStorage` |
+| localStorage | `talk.model.v1` / `talk.cloudSync.v1` | 模型渠道配置（默认会话，勾选记住才写 localStorage）与云同步配置（密文 Token 经 `vault.js` 封存） | 启动时解封 |
 | localStorage | `talk.prefs.v1` | 生成深度、学习阶段、先英后中直连、寻词长度、发音引擎、缓存提示等偏好 | 自动保存 |
 | localStorage | `talk.theme.v1` / `talk.lang.v1` | 当前主题 id / 界面语言（`zh` / `en` / `pure-en`） | 启动前同步读取 |
 | localStorage | `talk.history.v1` / `talk.saved.v1` | 最近查词历史 / 收藏快照 | 与书库保持同步 |

@@ -1724,4 +1724,148 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(await page.locator(".module-btn").allInnerTexts()).toEqual(["词典", "翻译", "精读"]);
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("Cloud Sync supports GitHub Gist & Google Drive UI, enforces two-step confirmation with danger gate, and hydrates uncached wordbook terms", async (state, t) => {
+    const page = await state.env.newPage();
+    let storedGist = {
+      id: "gist-mock-001",
+      updated_at: "2026-12-02T12:00:00Z",
+      files: {
+        "talk-sync-manifest.json": {
+          content: JSON.stringify({
+            app: "talk.",
+            schemaVersion: 1,
+            meta: {
+              exportedAt: "2026-12-02T12:00:00Z",
+              deviceName: "Remote Laptop",
+              wordCount: 2,
+              bookCount: 2,
+              cacheCount: 1,
+              readerDocCount: 0,
+              readerBlockCount: 0,
+              includeReader: true
+            },
+            encodings: { cache: "json", reader: "json" }
+          })
+        },
+        "talk-sync-wordbooks.json": {
+          content: JSON.stringify({
+            version: 1,
+            books: [
+              { id: "dense-stacks", name: "密集书库", system: true, items: [] },
+              { id: "tax:econ-work", name: "商业与职场", taxonomy: true, updatedAt: 2000, items: [
+                { term: "subsidy", addedAt: 1000, updatedAt: 2000 },
+                { term: "tariff", addedAt: 1100, updatedAt: 2000 }
+              ] }
+            ]
+          })
+        },
+        "talk-sync-cache.txt": {
+          content: JSON.stringify([
+            {
+              key: "subsidy",
+              at: 2000,
+              detail: "deep",
+              schema: 2,
+              data: {
+                word: "subsidy",
+                phonetic: "/ˈsʌb.sɪ.di/",
+                pos: "n.",
+                short: "Financial aid granted by a government.",
+                translation: "补贴；津贴",
+                posGroups: [{ pos: "n.", senses: [{ en: "Financial aid granted by a government.", zh: "补贴；津贴" }] }],
+                examples: [{ en: "Farmers received a modest subsidy.", zh: "农民获得了一笔补贴。" }]
+              }
+            }
+          ])
+        }
+      }
+    };
+
+    await page.route("https://api.github.com/**", async (route) => {
+      const url = route.request().url();
+      const method = route.request().method();
+      if (url.endsWith("/user")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ login: "mock-user" }) });
+      }
+      if (url.includes("/gists?per_page=")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([storedGist]) });
+      }
+      if (url.includes("/gists/gist-mock-001") && method === "GET") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(storedGist) });
+      }
+      if (url.includes("/gists/gist-mock-001") && method === "PATCH") {
+        const body = JSON.parse(route.request().postData() || "{}");
+        storedGist = { ...storedGist, updated_at: "2026-12-02T12:05:00Z", files: { ...storedGist.files, ...(body.files || {}) } };
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(storedGist) });
+      }
+      return route.fulfill({ status: 404, body: "{}" });
+    });
+
+    await page.open("/");
+
+    // Seed local wordbook with "subsidy" (uncached!) + "localword" (local-only).
+    await page.evaluate(() => {
+      window.TALK_WORDBOOKS.addTerm("subsidy", "dense-stacks");
+      window.TALK_WORDBOOKS.addTerm("localword", "dense-stacks");
+    });
+
+    // Open Settings -> Data -> Cloud Sync.
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="data"]');
+    await page.waitForSelector("#cloud-sync-card");
+
+    // Switching to Google Drive renders OAuth Client ID + Authorize button; switch back to GitHub.
+    await page.click('[data-action="sync-provider"][data-provider="gdrive"]');
+    await page.waitForSelector('[data-action="sync-gdrive-auth"]');
+    await page.click('[data-action="sync-provider"][data-provider="github"]');
+    await page.fill("#sync-github-token", "ghp_mock_test_token_123456");
+
+    // Test connection succeeds.
+    await page.click('[data-action="cloud-sync-test"]');
+    await page.waitForTimeout(150);
+    t.expect(await page.locator("#cloud-sync-status").innerText()).toContain("mock-user");
+
+    // Click Pull -> opens mandatory Two-Step Confirmation sheet (nothing written yet!).
+    await page.click('[data-action="cloud-sync-prepare"][data-direction="pull"]');
+    await page.waitForSelector(".sync-confirm-sheet");
+    const confirmText = await page.locator(".sync-confirm-sheet").innerText();
+    t.expect(confirmText).toContain("二次确认");
+    t.expect(confirmText).toContain("1 空白补齐");
+
+    // Switching to Force Overwrite locks confirm button until danger checkbox is checked.
+    await page.click('[data-action="cloud-sync-mode"][data-mode="overwrite"]');
+    await page.waitForSelector("#sync-danger-ack");
+    t.expect(await page.locator('[data-action="cloud-sync-commit"]').isDisabled()).toBe(true);
+    await page.click("#sync-danger-ack");
+    t.expect(await page.locator('[data-action="cloud-sync-commit"]').isDisabled()).toBe(false);
+
+    // Switch back to safe Complementary Merge and commit Pull!
+    await page.click('[data-action="cloud-sync-mode"][data-mode="merge"]');
+    await page.click('[data-action="cloud-sync-commit"]');
+    await page.waitForSelector("#cloud-sync-card");
+
+    // Verify local wordbook kept localword, added tariff, promoted subsidy -> tax:econ-work, AND hydrated subsidy cache!
+    const afterPull = await page.evaluate(() => ({
+      hasLocalword: window.TALK_WORDBOOKS.hasTerm("localword"),
+      hasTariff: window.TALK_WORDBOOKS.hasTerm("tariff"),
+      subsidyBookId: window.TALK_WORDBOOKS.findBookOf("subsidy")?.id || "",
+      subsidyCached: window.__TALK_BRIDGE__?.isWordCached?.("subsidy") || false
+    }));
+    t.expect(afterPull).toEqual({
+      hasLocalword: true,
+      hasTariff: true,
+      subsidyBookId: "tax:econ-work",
+      subsidyCached: true
+    });
+
+    // Click Push -> verify Two-Step Confirmation and successful commit.
+    await page.click('[data-action="cloud-sync-prepare"][data-direction="push"]');
+    await page.waitForSelector(".sync-confirm-sheet");
+    await page.click('[data-action="cloud-sync-commit"]');
+    await page.waitForSelector("#cloud-sync-card");
+    t.expect(await page.locator("#cloud-sync-status").innerText()).toContain("已推送到云端");
+    t.expect(page.errors).toEqual([]);
+  });
 });

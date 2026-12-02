@@ -1,0 +1,999 @@
+/* ============================================================
+   talk. — Cloud Sync Engine (GitHub Private Gist & Google Drive appDataFolder)
+   - Zero-billing cloud transports (no GCP billing account required)
+   - Pure-function complementary merge & cache hydration engine
+   - Dry-run diff planner for mandatory two-step push/pull confirmation
+   ============================================================ */
+
+export const SYNC_SCHEMA_VERSION = 1;
+export const DEFAULT_BOOK_ID = "dense-stacks";
+export const DEFAULT_BOOK_NAME = "密集书库";
+
+const DETAIL_RANK = { fast: 1, standard: 2, deep: 3 };
+
+function normTermKey(raw) {
+  let s = String(raw || "").trim();
+  if (s.startsWith("word:")) s = s.slice(5).trim();
+  else if (s.startsWith("chunk:")) s = s.slice(6).replace(/-/g, " ").trim();
+  return s.replace(/\s+/g, " ").toLowerCase();
+}
+
+function baseCacheTermKey(cacheKey) {
+  const raw = String(cacheKey || "").trim();
+  if (!raw) return "";
+  const strippedLang = raw.replace(/::(pure-en|en)$/i, "");
+  if (strippedLang.startsWith("chunk:")) {
+    return strippedLang.slice(6).replace(/-/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  }
+  return strippedLang.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function detailScore(detail) {
+  return DETAIL_RANK[String(detail || "standard").toLowerCase()] || 2;
+}
+
+function dataRichness(data) {
+  if (!data || typeof data !== "object") return 0;
+  let score = 0;
+  if (Array.isArray(data.posGroups)) score += data.posGroups.length * 3;
+  if (Array.isArray(data.senses)) score += data.senses.length * 2;
+  if (Array.isArray(data.examples)) score += data.examples.length * 2;
+  if (data.examplesByTheme && typeof data.examplesByTheme === "object") {
+    score += Object.keys(data.examplesByTheme).length * 2;
+  }
+  if (data.origin && typeof data.origin === "object" && data.origin.story) score += 4;
+  if (data.memory) score += 2;
+  if (Array.isArray(data.collocations) && data.collocations.length) score += 2;
+  if (Array.isArray(data.family) && data.family.length) score += 2;
+  return score;
+}
+
+function mergeExamplesByTheme(primaryMap, secondaryMap) {
+  const a = primaryMap && typeof primaryMap === "object" ? primaryMap : null;
+  const b = secondaryMap && typeof secondaryMap === "object" ? secondaryMap : null;
+  if (!a && !b) return { merged: undefined, addedThemes: 0 };
+  const out = {};
+  let addedThemes = 0;
+  if (a) {
+    for (const [k, v] of Object.entries(a)) {
+      if (Array.isArray(v) && v.length) out[k] = v;
+    }
+  }
+  if (b) {
+    for (const [k, v] of Object.entries(b)) {
+      if (!Array.isArray(v) || !v.length) continue;
+      if (!out[k]) {
+        out[k] = v;
+        addedThemes += 1;
+      }
+    }
+  }
+  return { merged: Object.keys(out).length ? out : undefined, addedThemes };
+}
+
+function pickBetterCacheRecord(localRec, remoteRec) {
+  const lSchema = Number(localRec.schema) || 0;
+  const rSchema = Number(remoteRec.schema) || 0;
+  const lDetail = detailScore(localRec.detail);
+  const rDetail = detailScore(remoteRec.detail);
+  const lRich = dataRichness(localRec.data);
+  const rRich = dataRichness(remoteRec.data);
+  const lAt = Number(localRec.at) || 0;
+  const rAt = Number(remoteRec.at) || 0;
+
+  let winner = localRec;
+  let loser = remoteRec;
+  let upgradedFromRemote = false;
+
+  if (
+    rSchema > lSchema ||
+    (rSchema === lSchema && rDetail > lDetail) ||
+    (rSchema === lSchema && rDetail === lDetail && rRich > lRich) ||
+    (rSchema === lSchema && rDetail === lDetail && rRich === lRich && rAt > lAt)
+  ) {
+    winner = remoteRec;
+    loser = localRec;
+    upgradedFromRemote = true;
+  }
+
+  const { merged, addedThemes } = mergeExamplesByTheme(
+    winner.data?.examplesByTheme,
+    loser.data?.examplesByTheme
+  );
+  const mergedData = merged
+    ? { ...winner.data, examplesByTheme: merged }
+    : winner.data;
+
+  return {
+    record: { ...winner, data: mergedData },
+    upgradedFromRemote,
+    mergedThemeExamples: addedThemes
+  };
+}
+
+function normalizeBookStore(raw) {
+  const books = Array.isArray(raw?.books) ? raw.books : [];
+  const cloned = books
+    .filter((b) => b && b.id && b.name)
+    .map((b) => ({
+      id: String(b.id),
+      name: String(b.name),
+      system: b.id === DEFAULT_BOOK_ID || Boolean(b.system),
+      taxonomy: Boolean(b.taxonomy || String(b.id).startsWith("tax:")),
+      createdAt: Number(b.createdAt) || 0,
+      updatedAt: Number(b.updatedAt) || Number(b.createdAt) || 0,
+      items: Array.isArray(b.items)
+        ? b.items
+            .map((it) => (typeof it === "string"
+              ? { term: it.trim(), addedAt: 0, updatedAt: 0 }
+              : {
+                  term: String(it?.term || "").trim(),
+                  addedAt: Number(it?.addedAt) || 0,
+                  updatedAt: Number(it?.updatedAt) || Number(it?.addedAt) || 0
+                }))
+            .filter((it) => it.term)
+        : []
+    }));
+  if (!cloned.some((b) => b.id === DEFAULT_BOOK_ID)) {
+    cloned.unshift({
+      id: DEFAULT_BOOK_ID,
+      name: DEFAULT_BOOK_NAME,
+      system: true,
+      taxonomy: false,
+      createdAt: Date.now(),
+      updatedAt: 0,
+      items: []
+    });
+  }
+  const deletedTerms = raw?.deletedTerms && typeof raw.deletedTerms === "object" && !Array.isArray(raw.deletedTerms)
+    ? { ...raw.deletedTerms }
+    : {};
+  return { version: 1, books: cloned, deletedTerms };
+}
+
+function collectTermLocations(store) {
+  const map = new Map();
+  for (const book of store.books) {
+    for (const item of book.items) {
+      const key = normTermKey(item.term);
+      if (!key || map.has(key)) continue;
+      map.set(key, {
+        key,
+        item,
+        bookId: book.id,
+        bookName: book.name,
+        bookSystem: Boolean(book.system || book.id === DEFAULT_BOOK_ID),
+        bookTaxonomy: Boolean(book.taxonomy || String(book.id).startsWith("tax:")),
+        bookUpdatedAt: Number(book.updatedAt) || 0
+      });
+    }
+  }
+  return map;
+}
+
+/**
+ * Pure-function Wordbook merge:
+ * - Aligns books by canonical ID first (`tax:*` / `dense-stacks`), then normalized name
+ * - Categorized shelf beats `dense-stacks`
+ * - Newer `updatedAt` wins shelf conflicts
+ * - Respects newer soft-delete tombstones (`deletedTerms`) in merge mode while guaranteeing zero accidental drops
+ */
+export function mergeWordbooks(localRaw, remoteRaw, { mode = "merge", primary = "local" } = {}) {
+  const local = normalizeBookStore(localRaw);
+  const remote = normalizeBookStore(remoteRaw);
+  const localTerms = collectTermLocations(local);
+  const remoteTerms = collectTermLocations(remote);
+
+  if (mode === "overwrite") {
+    const chosen = primary === "remote" ? remote : local;
+    const other = primary === "remote" ? local : remote;
+    const chosenTerms = collectTermLocations(chosen);
+    const otherTerms = collectTermLocations(other);
+    let wordsAdded = 0;
+    let wordsRemoved = 0;
+    for (const k of chosenTerms.keys()) {
+      if (!otherTerms.has(k)) wordsAdded += 1;
+    }
+    for (const k of otherTerms.keys()) {
+      if (!chosenTerms.has(k)) wordsRemoved += 1;
+    }
+    return {
+      store: chosen,
+      stats: {
+        totalWords: chosenTerms.size,
+        totalBooks: chosen.books.length,
+        wordsAdded: primary === "remote" ? wordsAdded : 0,
+        wordsRemoved: primary === "remote" ? wordsRemoved : 0,
+        remoteWordsAdded: primary === "local" ? wordsAdded : 0,
+        remoteWordsRemoved: primary === "local" ? wordsRemoved : 0,
+        reclassified: 0
+      }
+    };
+  }
+
+  // Merge deletedTerms tombstones (keep latest timestamp per key)
+  const deletedTerms = { ...local.deletedTerms };
+  for (const [k, ts] of Object.entries(remote.deletedTerms)) {
+    const t = Number(ts) || 0;
+    if (t > (Number(deletedTerms[k]) || 0)) deletedTerms[k] = t;
+  }
+
+  // Build unified book registry keyed by canonical id or matched custom name
+  const bookMap = new Map();
+  const nameToId = new Map();
+  const registerBook = (b) => {
+    const lowerName = b.name.toLowerCase();
+    let targetId = b.id;
+    if (!bookMap.has(targetId) && !b.system && !b.taxonomy && nameToId.has(lowerName)) {
+      targetId = nameToId.get(lowerName);
+    }
+    if (!bookMap.has(targetId)) {
+      bookMap.set(targetId, {
+        id: targetId,
+        name: b.name,
+        system: b.id === DEFAULT_BOOK_ID || b.system,
+        taxonomy: b.taxonomy,
+        createdAt: b.createdAt || Date.now(),
+        updatedAt: b.updatedAt || 0,
+        items: []
+      });
+      nameToId.set(lowerName, targetId);
+    } else {
+      const existing = bookMap.get(targetId);
+      existing.updatedAt = Math.max(existing.updatedAt || 0, b.updatedAt || 0);
+    }
+    return targetId;
+  };
+
+  for (const b of local.books) registerBook(b);
+  const remoteIdAlias = new Map();
+  for (const b of remote.books) {
+    remoteIdAlias.set(b.id, registerBook(b));
+  }
+
+  const allKeys = new Set([...localTerms.keys(), ...remoteTerms.keys()]);
+  let wordsAddedToLocal = 0;
+  let wordsRemovedFromLocal = 0;
+  let wordsAddedToRemote = 0;
+  let reclassified = 0;
+
+  for (const key of allKeys) {
+    const loc = localTerms.get(key) || null;
+    const rem = remoteTerms.get(key) || null;
+    const delAt = Number(deletedTerms[key]) || 0;
+    const locTs = loc ? Math.max(loc.item.updatedAt || 0, loc.item.addedAt || 0) : 0;
+    const remTs = rem ? Math.max(rem.item.updatedAt || 0, rem.item.addedAt || 0) : 0;
+
+    // Respect explicit deletion only if tombstoned strictly AFTER the surviving side's timestamp
+    if (loc && !rem && delAt > locTs) {
+      wordsRemovedFromLocal += 1;
+      continue;
+    }
+    if (rem && !loc && delAt > remTs) {
+      continue;
+    }
+
+    let chosenItem;
+    let targetBookId;
+    if (loc && !rem) {
+      chosenItem = loc.item;
+      targetBookId = loc.bookId;
+      wordsAddedToRemote += 1;
+    } else if (rem && !loc) {
+      chosenItem = rem.item;
+      targetBookId = remoteIdAlias.get(rem.bookId) || DEFAULT_BOOK_ID;
+      wordsAddedToLocal += 1;
+    } else {
+      // Present on both sides: categorized shelf beats dense-stacks; otherwise newer timestamp wins
+      const remMappedBook = remoteIdAlias.get(rem.bookId) || DEFAULT_BOOK_ID;
+      chosenItem = remTs > locTs ? rem.item : loc.item;
+      if (loc.bookSystem && !rem.bookSystem) {
+        targetBookId = remMappedBook;
+        reclassified += 1;
+      } else if (!loc.bookSystem && rem.bookSystem) {
+        targetBookId = loc.bookId;
+      } else if (loc.bookId !== remMappedBook) {
+        targetBookId = remTs > locTs ? remMappedBook : loc.bookId;
+        if (targetBookId !== loc.bookId) reclassified += 1;
+      } else {
+        targetBookId = loc.bookId;
+      }
+    }
+
+    const dest = bookMap.get(targetBookId) || bookMap.get(DEFAULT_BOOK_ID);
+    dest.items.push(chosenItem);
+  }
+
+  // Keep dense-stacks first, preserve non-empty books + system book
+  const books = [...bookMap.values()]
+    .filter((b) => b.id === DEFAULT_BOOK_ID || b.items.length > 0)
+    .sort((a, b) => (a.id === DEFAULT_BOOK_ID ? -1 : b.id === DEFAULT_BOOK_ID ? 1 : (b.updatedAt || 0) - (a.updatedAt || 0)));
+
+  const mergedStore = { version: 1, books, deletedTerms };
+  const finalTerms = collectTermLocations(mergedStore);
+  return {
+    store: mergedStore,
+    stats: {
+      totalWords: finalTerms.size,
+      totalBooks: books.length,
+      wordsAdded: wordsAddedToLocal,
+      wordsRemoved: wordsRemovedFromLocal,
+      remoteWordsAdded: wordsAddedToRemote,
+      remoteWordsRemoved: 0,
+      reclassified
+    }
+  };
+}
+
+/**
+ * Pure-function Word/Chunk Cache complementary merge & hydration:
+ * - Fills missing caches for words already in wordbooks (`hydratedTerms`)
+ * - Upgrades weaker entries (`deep > standard > fast`, higher `schema`)
+ * - Unions `examplesByTheme` across devices
+ */
+export function mergeWordCaches(localRecords, remoteRecords, wordbookTerms = [], { mode = "merge", primary = "local" } = {}) {
+  const localMap = new Map();
+  for (const rec of Array.isArray(localRecords) ? localRecords : []) {
+    if (rec?.key && rec?.data) localMap.set(String(rec.key), rec);
+  }
+  const remoteMap = new Map();
+  for (const rec of Array.isArray(remoteRecords) ? remoteRecords : []) {
+    if (rec?.key && rec?.data) remoteMap.set(String(rec.key), rec);
+  }
+
+  const wbTermSet = new Set((Array.isArray(wordbookTerms) ? wordbookTerms : []).map(normTermKey).filter(Boolean));
+  const localCachedBases = new Set([...localMap.keys()].map(baseCacheTermKey));
+  const remoteCachedBases = new Set([...remoteMap.keys()].map(baseCacheTermKey));
+
+  if (mode === "overwrite") {
+    const chosenMap = primary === "remote" ? remoteMap : localMap;
+    const otherMap = primary === "remote" ? localMap : remoteMap;
+    let added = 0;
+    let removed = 0;
+    let hydrated = 0;
+    const hydratedSeen = new Set();
+    for (const k of chosenMap.keys()) {
+      if (!otherMap.has(k)) {
+        added += 1;
+        const base = baseCacheTermKey(k);
+        if (primary === "remote" && wbTermSet.has(base) && !localCachedBases.has(base) && !hydratedSeen.has(base)) {
+          hydrated += 1;
+          hydratedSeen.add(base);
+        }
+      }
+    }
+    for (const k of otherMap.keys()) {
+      if (!chosenMap.has(k)) removed += 1;
+    }
+    return {
+      records: [...chosenMap.values()],
+      stats: {
+        totalCaches: chosenMap.size,
+        cachesAdded: primary === "remote" ? added : 0,
+        cachesRemoved: primary === "remote" ? removed : 0,
+        remoteCachesAdded: primary === "local" ? added : 0,
+        remoteCachesRemoved: primary === "local" ? removed : 0,
+        cachesUpgraded: 0,
+        themeExamplesMerged: 0,
+        hydratedLocalTerms: hydrated,
+        hydratedRemoteTerms: 0
+      }
+    };
+  }
+
+  const mergedMap = new Map();
+  let cachesAddedToLocal = 0;
+  let cachesAddedToRemote = 0;
+  let cachesUpgraded = 0;
+  let themeExamplesMerged = 0;
+  const hydratedLocalSet = new Set();
+  const hydratedRemoteSet = new Set();
+
+  const allKeys = new Set([...localMap.keys(), ...remoteMap.keys()]);
+  for (const key of allKeys) {
+    const loc = localMap.get(key) || null;
+    const rem = remoteMap.get(key) || null;
+    const base = baseCacheTermKey(key);
+    if (loc && !rem) {
+      mergedMap.set(key, loc);
+      cachesAddedToRemote += 1;
+      if (wbTermSet.has(base) && !remoteCachedBases.has(base)) hydratedRemoteSet.add(base);
+    } else if (rem && !loc) {
+      mergedMap.set(key, rem);
+      cachesAddedToLocal += 1;
+      if (wbTermSet.has(base) && !localCachedBases.has(base)) hydratedLocalSet.add(base);
+    } else if (loc && rem) {
+      const picked = pickBetterCacheRecord(loc, rem);
+      mergedMap.set(key, picked.record);
+      if (picked.upgradedFromRemote) cachesUpgraded += 1;
+      themeExamplesMerged += picked.mergedThemeExamples;
+    }
+  }
+
+  return {
+    records: [...mergedMap.values()],
+    stats: {
+      totalCaches: mergedMap.size,
+      cachesAdded: cachesAddedToLocal,
+      cachesRemoved: 0,
+      remoteCachesAdded: cachesAddedToRemote,
+      remoteCachesRemoved: 0,
+      cachesUpgraded,
+      themeExamplesMerged,
+      hydratedLocalTerms: hydratedLocalSet.size,
+      hydratedRemoteTerms: hydratedRemoteSet.size
+    }
+  };
+}
+
+/**
+ * Pure-function Intensive Reader docs & blocks merge (optional sync scope).
+ */
+export function mergeReaderData(localReader, remoteReader, { mode = "merge", primary = "local" } = {}) {
+  const lDocs = new Map((Array.isArray(localReader?.docs) ? localReader.docs : []).filter((d) => d?.docHash).map((d) => [d.docHash, d]));
+  const rDocs = new Map((Array.isArray(remoteReader?.docs) ? remoteReader.docs : []).filter((d) => d?.docHash).map((d) => [d.docHash, d]));
+  const lBlks = new Map((Array.isArray(localReader?.blocks) ? localReader.blocks : []).filter((b) => b?.cacheKey).map((b) => [b.cacheKey, b]));
+  const rBlks = new Map((Array.isArray(remoteReader?.blocks) ? remoteReader.blocks : []).filter((b) => b?.cacheKey).map((b) => [b.cacheKey, b]));
+
+  if (mode === "overwrite") {
+    const cDocs = primary === "remote" ? rDocs : lDocs;
+    const oDocs = primary === "remote" ? lDocs : rDocs;
+    const cBlks = primary === "remote" ? rBlks : lBlks;
+    const oBlks = primary === "remote" ? lBlks : rBlks;
+    let docsAdded = 0;
+    let docsRemoved = 0;
+    let blocksAdded = 0;
+    for (const k of cDocs.keys()) if (!oDocs.has(k)) docsAdded += 1;
+    for (const k of oDocs.keys()) if (!cDocs.has(k)) docsRemoved += 1;
+    for (const k of cBlks.keys()) if (!oBlks.has(k)) blocksAdded += 1;
+    return {
+      reader: { docs: [...cDocs.values()], blocks: [...cBlks.values()] },
+      stats: {
+        totalDocs: cDocs.size,
+        totalBlocks: cBlks.size,
+        docsAdded: primary === "remote" ? docsAdded : 0,
+        docsRemoved: primary === "remote" ? docsRemoved : 0,
+        remoteDocsAdded: primary === "local" ? docsAdded : 0,
+        remoteDocsRemoved: primary === "local" ? docsRemoved : 0,
+        blocksAdded: primary === "remote" ? blocksAdded : 0,
+        remoteBlocksAdded: primary === "local" ? blocksAdded : 0
+      }
+    };
+  }
+
+  const outDocs = new Map();
+  let docsAddedToLocal = 0;
+  let docsAddedToRemote = 0;
+  for (const hash of new Set([...lDocs.keys(), ...rDocs.keys()])) {
+    const l = lDocs.get(hash);
+    const r = rDocs.get(hash);
+    if (l && !r) {
+      outDocs.set(hash, l);
+      docsAddedToRemote += 1;
+    } else if (r && !l) {
+      outDocs.set(hash, r);
+      docsAddedToLocal += 1;
+    } else {
+      const pickR = (!l.overview && Boolean(r.overview)) || ((Number(r.updatedAt) || 0) > (Number(l.updatedAt) || 0));
+      outDocs.set(hash, pickR ? r : l);
+    }
+  }
+
+  const outBlks = new Map();
+  let blocksAddedToLocal = 0;
+  let blocksAddedToRemote = 0;
+  for (const key of new Set([...lBlks.keys(), ...rBlks.keys()])) {
+    const l = lBlks.get(key);
+    const r = rBlks.get(key);
+    if (l && !r) {
+      outBlks.set(key, l);
+      blocksAddedToRemote += 1;
+    } else if (r && !l) {
+      outBlks.set(key, r);
+      blocksAddedToLocal += 1;
+    } else {
+      const pickR = (Number(r.updatedAt) || 0) > (Number(l.updatedAt) || 0);
+      outBlks.set(key, pickR ? r : l);
+    }
+  }
+
+  return {
+    reader: { docs: [...outDocs.values()], blocks: [...outBlks.values()] },
+    stats: {
+      totalDocs: outDocs.size,
+      totalBlocks: outBlks.size,
+      docsAdded: docsAddedToLocal,
+      docsRemoved: 0,
+      remoteDocsAdded: docsAddedToRemote,
+      remoteDocsRemoved: 0,
+      blocksAdded: blocksAddedToLocal,
+      remoteBlocksAdded: blocksAddedToRemote
+    }
+  };
+}
+
+/**
+ * Dry-Run Sync Planner — computes exact next snapshot & diff stats in memory
+ * before showing the mandatory two-step confirmation UI.
+ */
+export function computeSyncPlan({
+  direction = "pull", // "push" | "pull"
+  mode = "merge",     // "merge" | "overwrite"
+  local = {},
+  remote = null,
+  includeReader = true,
+  deviceName = ""
+} = {}) {
+  const primary = direction === "push" ? "local" : "remote";
+  const remoteSafe = remote && typeof remote === "object"
+    ? remote
+    : { wordbooks: { version: 1, books: [] }, wordCache: [], reader: { docs: [], blocks: [] }, meta: null };
+
+  const wb = mergeWordbooks(local.wordbooks, remoteSafe.wordbooks, { mode, primary });
+  const mergedTerms = wb.store.books.flatMap((b) => b.items.map((it) => it.term));
+  const wc = mergeWordCaches(local.wordCache, remoteSafe.wordCache, mergedTerms, { mode, primary });
+  const rd = includeReader
+    ? mergeReaderData(local.reader, remoteSafe.reader, { mode, primary })
+    : {
+        reader: direction === "push" ? (remoteSafe.reader || { docs: [], blocks: [] }) : (local.reader || { docs: [], blocks: [] }),
+        stats: {
+          totalDocs: (local.reader?.docs || []).length,
+          totalBlocks: (local.reader?.blocks || []).length,
+          docsAdded: 0,
+          docsRemoved: 0,
+          remoteDocsAdded: 0,
+          remoteDocsRemoved: 0,
+          blocksAdded: 0,
+          remoteBlocksAdded: 0
+        }
+      };
+
+  const nextSnapshot = {
+    app: "talk.",
+    schemaVersion: SYNC_SCHEMA_VERSION,
+    meta: {
+      exportedAt: new Date().toISOString(),
+      deviceName: String(deviceName || "Talk Device").trim(),
+      wordCount: wb.stats.totalWords,
+      bookCount: wb.stats.totalBooks,
+      cacheCount: wc.stats.totalCaches,
+      readerDocCount: rd.stats.totalDocs,
+      readerBlockCount: rd.stats.totalBlocks,
+      includeReader: Boolean(includeReader)
+    },
+    wordbooks: wb.store,
+    wordCache: wc.records,
+    reader: rd.reader
+  };
+
+  return {
+    direction,
+    mode,
+    includeReader: Boolean(includeReader),
+    hasRemote: Boolean(remote && remote.meta),
+    remoteMeta: remote?.meta || null,
+    nextSnapshot,
+    summary: {
+      wordbooks: wb.stats,
+      wordCache: wc.stats,
+      reader: rd.stats,
+      isDestructive: mode === "overwrite" && (
+        (direction === "pull" && (wb.stats.wordsRemoved > 0 || wc.stats.cachesRemoved > 0 || rd.stats.docsRemoved > 0)) ||
+        (direction === "push" && (wb.stats.remoteWordsRemoved > 0 || wc.stats.remoteCachesRemoved > 0 || rd.stats.remoteDocsRemoved > 0))
+      )
+    }
+  };
+}
+
+/* ============================================================
+   Payload Compression Helpers (gzip + base64 with plain fallback)
+   ============================================================ */
+
+function bytesToBase64(bytes) {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(String(b64 || "").trim());
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export async function compressJsonToString(obj) {
+  const text = JSON.stringify(obj);
+  if (typeof CompressionStream === "undefined" || typeof Blob === "undefined") {
+    return { encoding: "json", content: text };
+  }
+  try {
+    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+    const buf = await new Response(stream).arrayBuffer();
+    return { encoding: "gzip+base64", content: bytesToBase64(new Uint8Array(buf)) };
+  } catch (_) {
+    return { encoding: "json", content: text };
+  }
+}
+
+export async function decompressJsonFromString(content, encoding = "json") {
+  const raw = String(content || "").trim();
+  if (!raw) return null;
+  if (encoding === "gzip+base64" && typeof DecompressionStream !== "undefined" && typeof Blob !== "undefined") {
+    const bytes = base64ToBytes(raw);
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    const text = await new Response(stream).text();
+    return JSON.parse(text);
+  }
+  return JSON.parse(raw);
+}
+
+/* ============================================================
+   Provider 1: GitHub Private Gist (0 billing, Web + Android APK)
+   ============================================================ */
+
+const GITHUB_API = "https://api.github.com";
+const GIST_MANIFEST_FILE = "talk-sync-manifest.json";
+const GIST_WORDBOOKS_FILE = "talk-sync-wordbooks.json";
+const GIST_CACHE_FILE = "talk-sync-cache.txt";
+const GIST_READER_FILE = "talk-sync-reader.txt";
+const GIST_DESCRIPTION = "talk. Cloud Sync Snapshot (private)";
+
+function githubHeaders(token) {
+  return {
+    Authorization: `Bearer ${String(token || "").trim()}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28"
+  };
+}
+
+async function readGistFileContent(fileObj, headers) {
+  if (!fileObj) return "";
+  if (fileObj.truncated && fileObj.raw_url) {
+    const res = await fetch(fileObj.raw_url, { headers });
+    if (!res.ok) throw new Error(`GitHub Gist raw fetch HTTP ${res.status}`);
+    return await res.text();
+  }
+  return String(fileObj.content || "");
+}
+
+async function findTalkGistId(token, explicitGistId = "") {
+  const cleanId = String(explicitGistId || "").trim();
+  if (cleanId) return cleanId;
+  const res = await fetch(`${GITHUB_API}/gists?per_page=50`, { headers: githubHeaders(token) });
+  if (!res.ok) throw new Error(`GitHub API HTTP ${res.status}`);
+  const list = await res.json();
+  if (!Array.isArray(list)) return "";
+  const hit = list.find((g) => g?.files && Boolean(g.files[GIST_MANIFEST_FILE]));
+  return hit?.id ? String(hit.id) : "";
+}
+
+export async function githubTestConnection(cfg) {
+  const token = String(cfg?.githubToken || "").trim();
+  if (!token) throw new Error("请先填写 GitHub Personal Access Token（需勾选 gist 权限）");
+  const userRes = await fetch(`${GITHUB_API}/user`, { headers: githubHeaders(token) });
+  if (!userRes.ok) throw new Error(`GitHub 鉴权失败（HTTP ${userRes.status}）`);
+  const user = await userRes.json();
+  const gistId = await findTalkGistId(token, cfg.githubGistId);
+  let remoteMeta = null;
+  if (gistId) {
+    const gRes = await fetch(`${GITHUB_API}/gists/${encodeURIComponent(gistId)}`, { headers: githubHeaders(token) });
+    if (gRes.ok) {
+      const gist = await gRes.json();
+      const rawManifest = await readGistFileContent(gist?.files?.[GIST_MANIFEST_FILE], githubHeaders(token));
+      try {
+        const parsed = JSON.parse(rawManifest);
+        remoteMeta = parsed?.meta || null;
+      } catch (_) { /* ignore */ }
+    }
+  }
+  return {
+    ok: true,
+    provider: "github",
+    account: user?.login || "GitHub",
+    gistId,
+    remoteMeta
+  };
+}
+
+export async function githubPullSnapshot(cfg) {
+  const token = String(cfg?.githubToken || "").trim();
+  if (!token) throw new Error("请先填写 GitHub Token");
+  const headers = githubHeaders(token);
+  const gistId = await findTalkGistId(token, cfg.githubGistId);
+  if (!gistId) return { snapshot: null, gistId: "", revision: "" };
+
+  const res = await fetch(`${GITHUB_API}/gists/${encodeURIComponent(gistId)}`, { headers });
+  if (res.status === 404) return { snapshot: null, gistId: "", revision: "" };
+  if (!res.ok) throw new Error(`拉取 GitHub Gist 失败（HTTP ${res.status}）`);
+  const gist = await res.json();
+  const files = gist?.files || {};
+  if (!files[GIST_MANIFEST_FILE]) return { snapshot: null, gistId, revision: gist.updated_at || "" };
+
+  const manifestText = await readGistFileContent(files[GIST_MANIFEST_FILE], headers);
+  const manifest = JSON.parse(manifestText);
+  const wbText = await readGistFileContent(files[GIST_WORDBOOKS_FILE], headers);
+  const wordbooks = wbText ? JSON.parse(wbText) : { version: 1, books: [] };
+
+  let wordCache = [];
+  if (files[GIST_CACHE_FILE]) {
+    const cacheText = await readGistFileContent(files[GIST_CACHE_FILE], headers);
+    const decoded = await decompressJsonFromString(cacheText, manifest?.encodings?.cache || "json");
+    if (Array.isArray(decoded)) wordCache = decoded;
+  }
+
+  let reader = { docs: [], blocks: [] };
+  if (files[GIST_READER_FILE]) {
+    const readerText = await readGistFileContent(files[GIST_READER_FILE], headers);
+    const decoded = await decompressJsonFromString(readerText, manifest?.encodings?.reader || "json");
+    if (decoded && typeof decoded === "object") reader = decoded;
+  }
+
+  return {
+    gistId,
+    revision: String(gist.updated_at || ""),
+    snapshot: {
+      app: "talk.",
+      schemaVersion: Number(manifest.schemaVersion) || SYNC_SCHEMA_VERSION,
+      meta: manifest.meta || null,
+      wordbooks,
+      wordCache,
+      reader
+    }
+  };
+}
+
+export async function githubPushSnapshot(cfg, snapshot) {
+  const token = String(cfg?.githubToken || "").trim();
+  if (!token) throw new Error("请先填写 GitHub Token");
+  const headers = { ...githubHeaders(token), "Content-Type": "application/json" };
+  const existingId = await findTalkGistId(token, cfg.githubGistId);
+
+  const encCache = await compressJsonToString(snapshot.wordCache || []);
+  const includeReader = Boolean(snapshot.meta?.includeReader);
+  const encReader = includeReader ? await compressJsonToString(snapshot.reader || { docs: [], blocks: [] }) : null;
+
+  const manifest = {
+    app: "talk.",
+    schemaVersion: SYNC_SCHEMA_VERSION,
+    meta: snapshot.meta,
+    encodings: {
+      cache: encCache.encoding,
+      ...(encReader ? { reader: encReader.encoding } : {})
+    }
+  };
+
+  const files = {
+    [GIST_MANIFEST_FILE]: { content: JSON.stringify(manifest, null, 2) },
+    [GIST_WORDBOOKS_FILE]: { content: JSON.stringify(snapshot.wordbooks || { version: 1, books: [] }, null, 2) },
+    [GIST_CACHE_FILE]: { content: encCache.content || "[]" }
+  };
+  if (encReader) {
+    files[GIST_READER_FILE] = { content: encReader.content || "{}" };
+  }
+
+  const url = existingId
+    ? `${GITHUB_API}/gists/${encodeURIComponent(existingId)}`
+    : `${GITHUB_API}/gists`;
+  const method = existingId ? "PATCH" : "POST";
+  const body = existingId
+    ? { description: GIST_DESCRIPTION, files }
+    : { description: GIST_DESCRIPTION, public: false, files };
+
+  const res = await fetch(url, { method, headers, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`推送到 GitHub Gist 失败（HTTP ${res.status}）`);
+  const saved = await res.json();
+  return {
+    ok: true,
+    provider: "github",
+    gistId: String(saved?.id || existingId || ""),
+    revision: String(saved?.updated_at || new Date().toISOString())
+  };
+}
+
+/* ============================================================
+   Provider 2: Google Drive appDataFolder (0 billing, OAuth2)
+   ============================================================ */
+
+const GDRIVE_API = "https://www.googleapis.com/drive/v3";
+const GDRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3";
+const GDRIVE_FILE_NAME = "talk-cloud-sync-v1.json";
+const GDRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
+
+export function buildGdriveAuthUrl(clientId, redirectUri = "") {
+  const cleanId = String(clientId || "").trim();
+  const redirect = String(redirectUri || (typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : "")).trim();
+  const params = new URLSearchParams({
+    client_id: cleanId,
+    redirect_uri: redirect,
+    response_type: "token",
+    scope: GDRIVE_SCOPE,
+    include_granted_scopes: "true",
+    prompt: "consent",
+    state: "talk-gdrive-sync"
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+}
+
+/**
+ * Captures OAuth2 implicit access_token from URL hash after returning from
+ * external browser / popup redirect and strips it from the address bar immediately.
+ */
+export function captureGdriveTokenFromHash() {
+  if (typeof window === "undefined") return "";
+  const hash = String(window.location.hash || "");
+  if (!hash.includes("access_token=") || !hash.includes("state=talk-gdrive-sync")) return "";
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const token = String(params.get("access_token") || "").trim();
+  if (token) {
+    try {
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    } catch (_) { /* no-op */ }
+  }
+  return token;
+}
+
+function gdriveHeaders(token) {
+  return { Authorization: `Bearer ${String(token || "").trim()}` };
+}
+
+async function findGdriveFile(token) {
+  const q = encodeURIComponent(`name='${GDRIVE_FILE_NAME}' and 'appDataFolder' in parents and trashed=false`);
+  const url = `${GDRIVE_API}/files?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime,size)&pageSize=5`;
+  const res = await fetch(url, { headers: gdriveHeaders(token) });
+  if (!res.ok) throw new Error(`Google Drive API HTTP ${res.status}`);
+  const data = await res.json();
+  return Array.isArray(data?.files) && data.files.length ? data.files[0] : null;
+}
+
+export async function gdriveTestConnection(cfg) {
+  const token = String(cfg?.gdriveAccessToken || "").trim();
+  if (!token) throw new Error("请先完成 Google Drive 授权或填入 Access Token");
+  const file = await findGdriveFile(token);
+  let remoteMeta = null;
+  if (file?.id) {
+    const res = await fetch(`${GDRIVE_API}/files/${encodeURIComponent(file.id)}?alt=media`, { headers: gdriveHeaders(token) });
+    if (res.ok) {
+      try {
+        const envelope = await res.json();
+        remoteMeta = envelope?.meta || null;
+      } catch (_) { /* ignore */ }
+    }
+  }
+  return {
+    ok: true,
+    provider: "gdrive",
+    account: "Google Drive (appDataFolder)",
+    fileId: file?.id || "",
+    remoteMeta
+  };
+}
+
+export async function gdrivePullSnapshot(cfg) {
+  const token = String(cfg?.gdriveAccessToken || "").trim();
+  if (!token) throw new Error("请先授权 Google Drive");
+  const file = await findGdriveFile(token);
+  if (!file?.id) return { snapshot: null, fileId: "", revision: "" };
+  const res = await fetch(`${GDRIVE_API}/files/${encodeURIComponent(file.id)}?alt=media`, { headers: gdriveHeaders(token) });
+  if (res.status === 404) return { snapshot: null, fileId: "", revision: "" };
+  if (!res.ok) throw new Error(`拉取 Google Drive 快照失败（HTTP ${res.status}）`);
+  const envelope = await res.json();
+  const wordCache = envelope?.cachePayload
+    ? await decompressJsonFromString(envelope.cachePayload, envelope?.encodings?.cache || "json")
+    : (Array.isArray(envelope?.wordCache) ? envelope.wordCache : []);
+  const reader = envelope?.readerPayload
+    ? await decompressJsonFromString(envelope.readerPayload, envelope?.encodings?.reader || "json")
+    : (envelope?.reader || { docs: [], blocks: [] });
+
+  return {
+    fileId: String(file.id),
+    revision: String(file.modifiedTime || ""),
+    snapshot: {
+      app: "talk.",
+      schemaVersion: Number(envelope.schemaVersion) || SYNC_SCHEMA_VERSION,
+      meta: envelope.meta || null,
+      wordbooks: envelope.wordbooks || { version: 1, books: [] },
+      wordCache: Array.isArray(wordCache) ? wordCache : [],
+      reader: reader && typeof reader === "object" ? reader : { docs: [], blocks: [] }
+    }
+  };
+}
+
+export async function gdrivePushSnapshot(cfg, snapshot) {
+  const token = String(cfg?.gdriveAccessToken || "").trim();
+  if (!token) throw new Error("请先授权 Google Drive");
+  const existing = await findGdriveFile(token);
+  const encCache = await compressJsonToString(snapshot.wordCache || []);
+  const includeReader = Boolean(snapshot.meta?.includeReader);
+  const encReader = includeReader ? await compressJsonToString(snapshot.reader || { docs: [], blocks: [] }) : null;
+
+  const envelope = {
+    app: "talk.",
+    schemaVersion: SYNC_SCHEMA_VERSION,
+    meta: snapshot.meta,
+    encodings: {
+      cache: encCache.encoding,
+      ...(encReader ? { reader: encReader.encoding } : {})
+    },
+    wordbooks: snapshot.wordbooks || { version: 1, books: [] },
+    cachePayload: encCache.content,
+    ...(encReader ? { readerPayload: encReader.content } : {})
+  };
+  const bodyJson = JSON.stringify(envelope);
+
+  if (existing?.id) {
+    const res = await fetch(`${GDRIVE_UPLOAD_API}/files/${encodeURIComponent(existing.id)}?uploadType=media`, {
+      method: "PATCH",
+      headers: { ...gdriveHeaders(token), "Content-Type": "application/json; charset=UTF-8" },
+      body: bodyJson
+    });
+    if (!res.ok) throw new Error(`更新 Google Drive 快照失败（HTTP ${res.status}）`);
+    const saved = await res.json();
+    return {
+      ok: true,
+      provider: "gdrive",
+      fileId: String(saved?.id || existing.id),
+      revision: String(saved?.modifiedTime || new Date().toISOString())
+    };
+  }
+
+  const boundary = `talk_sync_${Date.now().toString(36)}`;
+  const metadata = JSON.stringify({ name: GDRIVE_FILE_NAME, parents: ["appDataFolder"], mimeType: "application/json" });
+  const multipart =
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n` +
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${bodyJson}\r\n` +
+    `--${boundary}--`;
+  const res = await fetch(`${GDRIVE_UPLOAD_API}/files?uploadType=multipart`, {
+    method: "POST",
+    headers: {
+      ...gdriveHeaders(token),
+      "Content-Type": `multipart/related; boundary=${boundary}`
+    },
+    body: multipart
+  });
+  if (!res.ok) throw new Error(`创建 Google Drive 快照失败（HTTP ${res.status}）`);
+  const saved = await res.json();
+  return {
+    ok: true,
+    provider: "gdrive",
+    fileId: String(saved?.id || ""),
+    revision: String(saved?.modifiedTime || new Date().toISOString())
+  };
+}
+
+/* ============================================================
+   Unified Cloud Sync Facade
+   ============================================================ */
+
+export function normalizeCloudSyncConfig(raw) {
+  const base = raw && typeof raw === "object" ? raw : {};
+  return {
+    provider: base.provider === "gdrive" ? "gdrive" : "github",
+    githubToken: String(base.githubToken || ""),
+    githubGistId: String(base.githubGistId || ""),
+    gdriveClientId: String(base.gdriveClientId || ""),
+    gdriveAccessToken: String(base.gdriveAccessToken || ""),
+    deviceName: String(base.deviceName || "").trim() || "My Device",
+    includeReader: base.includeReader !== false,
+    lastSyncAt: Number(base.lastSyncAt) || 0,
+    lastSyncSummary: String(base.lastSyncSummary || "")
+  };
+}
+
+export async function testCloudConnection(cfg) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  return norm.provider === "gdrive" ? gdriveTestConnection(norm) : githubTestConnection(norm);
+}
+
+export async function pullCloudSnapshot(cfg) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  return norm.provider === "gdrive" ? gdrivePullSnapshot(norm) : githubPullSnapshot(norm);
+}
+
+export async function pushCloudSnapshot(cfg, snapshot) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  return norm.provider === "gdrive" ? gdrivePushSnapshot(norm, snapshot) : githubPushSnapshot(norm, snapshot);
+}

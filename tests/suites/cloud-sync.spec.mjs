@@ -1,0 +1,152 @@
+import { suite } from "../lib/harness.mjs";
+import {
+  mergeWordbooks,
+  mergeWordCaches,
+  mergeReaderData,
+  computeSyncPlan,
+  buildGdriveAuthUrl
+} from "../../js/storage/cloud-sync.js";
+
+suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_000 }, (s) => {
+  s.test("mergeWordbooks aligns canonical taxonomy books, prefers categorized shelf over dense-stacks, and respects newer deletions", async (_state, t) => {
+    const local = {
+      version: 1,
+      books: [
+        { id: "dense-stacks", name: "密集书库", system: true, items: [
+          { term: "subsidy", addedAt: 1000, updatedAt: 1000 },
+          { term: "ephemeral", addedAt: 1000, updatedAt: 1000 },
+          { term: "deleted_old", addedAt: 500, updatedAt: 500 }
+        ] },
+        { id: "tax:mind-emotion", name: "心智与情绪", taxonomy: true, items: [
+          { term: "solace", addedAt: 2000, updatedAt: 2000 }
+        ] }
+      ],
+      deletedTerms: {}
+    };
+    const remote = {
+      version: 1,
+      books: [
+        { id: "dense-stacks", name: "密集书库", system: true, items: [
+          { term: "luminous", addedAt: 1500, updatedAt: 1500 }
+        ] },
+        { id: "tax:econ-work", name: "Business, Economy & Work", taxonomy: true, items: [
+          { term: "subsidy", addedAt: 1000, updatedAt: 1200 },
+          { term: "tariff", addedAt: 1800, updatedAt: 1800 }
+        ] }
+      ],
+      deletedTerms: { deleted_old: 900 }
+    };
+
+    const res = mergeWordbooks(local, remote, { mode: "merge" });
+    t.expect(res.stats.totalWords).toBe(5);
+    t.expect(res.stats.wordsAdded).toBe(2); // luminous + tariff
+    t.expect(res.stats.wordsRemoved).toBe(1); // deleted_old tombstoned after 500
+    t.expect(res.stats.reclassified).toBe(1); // subsidy promoted from dense-stacks -> tax:econ-work
+
+    const econBook = res.store.books.find((b) => b.id === "tax:econ-work");
+    t.expect(Boolean(econBook)).toBe(true);
+    t.expect(econBook.items.map((i) => i.term).sort()).toEqual(["subsidy", "tariff"]);
+  });
+
+  s.test("mergeWordCaches hydrates uncached wordbook terms, upgrades fast->deep, and unions examplesByTheme", async (_state, t) => {
+    const localCaches = [
+      {
+        key: "serendipity",
+        at: 1000,
+        detail: "fast",
+        schema: 2,
+        data: {
+          word: "serendipity",
+          short: "happy chance",
+          examplesByTheme: { paper: [{ en: "Paper example", zh: "纸张例句" }] }
+        }
+      },
+      {
+        key: "localonly",
+        at: 1100,
+        detail: "standard",
+        schema: 2,
+        data: { word: "localonly", short: "only on device A" }
+      }
+    ];
+    const remoteCaches = [
+      {
+        key: "serendipity",
+        at: 900,
+        detail: "deep",
+        schema: 2,
+        data: {
+          word: "serendipity",
+          short: "fortunate accidental discovery",
+          origin: { story: "Walpole 1754" },
+          examplesByTheme: { constructivist: [{ en: "Bold example", zh: "构筑例句" }] }
+        }
+      },
+      {
+        key: "ephemeral",
+        at: 1200,
+        detail: "standard",
+        schema: 2,
+        data: { word: "ephemeral", short: "lasting a very short time" }
+      }
+    ];
+
+    // Local wordbook already has "ephemeral" (uncached locally) and "localonly" (uncached remotely).
+    const res = mergeWordCaches(localCaches, remoteCaches, ["serendipity", "ephemeral", "localonly"], { mode: "merge" });
+    t.expect(res.stats.totalCaches).toBe(3);
+    t.expect(res.stats.cachesAdded).toBe(1); // ephemeral
+    t.expect(res.stats.hydratedLocalTerms).toBe(1); // ephemeral filled!
+    t.expect(res.stats.hydratedRemoteTerms).toBe(1); // localonly fills remote!
+    t.expect(res.stats.cachesUpgraded).toBe(1); // serendipity upgraded fast -> deep
+    t.expect(res.stats.themeExamplesMerged).toBe(1); // paper theme example merged onto deep winner
+
+    const seren = res.records.find((r) => r.key === "serendipity");
+    t.expect(seren.detail).toBe("deep");
+    t.expect(Object.keys(seren.data.examplesByTheme).sort()).toEqual(["constructivist", "paper"]);
+  });
+
+  s.test("mergeReaderData fills missing blocks across devices and computeSyncPlan flags destructive overwrite", async (_state, t) => {
+    const localReader = {
+      docs: [{ docHash: "d1", title: "Essay A", updatedAt: 100 }],
+      blocks: [{ cacheKey: "d1:b1", docHash: "d1", data: { notes: [] }, updatedAt: 100 }]
+    };
+    const remoteReader = {
+      docs: [
+        { docHash: "d1", title: "Essay A", overview: { summary: "Full" }, updatedAt: 200 },
+        { docHash: "d2", title: "Essay B", updatedAt: 300 }
+      ],
+      blocks: [{ cacheKey: "d1:b2", docHash: "d1", data: { notes: [] }, updatedAt: 200 }]
+    };
+
+    const mergedRd = mergeReaderData(localReader, remoteReader, { mode: "merge" });
+    t.expect(mergedRd.stats.totalDocs).toBe(2);
+    t.expect(mergedRd.stats.totalBlocks).toBe(2);
+    t.expect(mergedRd.stats.docsAdded).toBe(1);
+    t.expect(mergedRd.stats.blocksAdded).toBe(1);
+
+    const overwritePull = computeSyncPlan({
+      direction: "pull",
+      mode: "overwrite",
+      includeReader: false,
+      local: {
+        wordbooks: { version: 1, books: [{ id: "dense-stacks", name: "密集书库", system: true, items: [{ term: "onlylocal" }] }] },
+        wordCache: [{ key: "onlylocal", at: 100, detail: "standard", schema: 2, data: { word: "onlylocal" } }],
+        reader: localReader
+      },
+      remote: {
+        meta: { exportedAt: "2026-12-02T00:00:00Z", deviceName: "Phone", wordCount: 1, cacheCount: 0 },
+        wordbooks: { version: 1, books: [{ id: "dense-stacks", name: "密集书库", system: true, items: [{ term: "onlyremote" }] }] },
+        wordCache: [],
+        reader: remoteReader
+      }
+    });
+    t.expect(overwritePull.summary.isDestructive).toBe(true);
+    t.expect(overwritePull.summary.wordbooks.wordsRemoved).toBe(1);
+    t.expect(overwritePull.summary.wordCache.cachesRemoved).toBe(1);
+    t.expect(overwritePull.includeReader).toBe(false);
+
+    const authUrl = buildGdriveAuthUrl("123.apps.googleusercontent.com", "https://example.com/talk/");
+    t.expect(authUrl).toContain("drive.appdata");
+    t.expect(authUrl).toContain("state=talk-gdrive-sync");
+  });
+});

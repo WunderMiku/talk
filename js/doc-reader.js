@@ -2487,6 +2487,41 @@ A more mature generation of tools will learn when to get out of the way—and wh
     refreshTheme() {
       renderIntoScreen();
     },
+    async exportSyncData() {
+      const docs = await dbListDocs();
+      let blocks = [];
+      const db = await openDb();
+      if (db) {
+        try { blocks = await db.getAll("blocks"); } catch (_) { blocks = [...memBlocks.values()]; }
+      } else {
+        blocks = [...memBlocks.values()];
+      }
+      return {
+        docs: (Array.isArray(docs) ? docs : []).filter((d) => d && d.docHash),
+        blocks: (Array.isArray(blocks) ? blocks : []).filter((b) => b && b.cacheKey && b.data)
+      };
+    },
+    async importSyncData(payload, { mode = "merge" } = {}) {
+      const docs = Array.isArray(payload?.docs) ? payload.docs : [];
+      const blocks = Array.isArray(payload?.blocks) ? payload.blocks : [];
+      if (mode === "overwrite") {
+        await dbClearDocs();
+      }
+      for (const doc of docs) {
+        if (doc && doc.docHash) await dbPutDoc(doc);
+      }
+      const db = await openDb();
+      for (const blk of blocks) {
+        if (!blk || !blk.cacheKey || !blk.data) continue;
+        memBlocks.set(blk.cacheKey, blk);
+        if (db) {
+          try { await db.put("blocks", blk); } catch (_) { /* no-op */ }
+        }
+      }
+      readerState.recentDocs = await dbListDocs();
+      renderIntoScreen();
+      return { docs: docs.length, blocks: blocks.length };
+    },
     onLangChange() {
       if (readerState.isBuiltinSample && readerState.doc) {
         const pureEn = isPureEn();

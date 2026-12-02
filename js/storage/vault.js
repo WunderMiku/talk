@@ -98,6 +98,10 @@ export async function unlockSettingsKeys(settings, activeProfileFn) {
   for (const profile of settings.profiles || []) {
     profile.apiKey = await unsealText(profile.apiKey);
   }
+  if (settings.cloudSync && typeof settings.cloudSync === "object") {
+    settings.cloudSync.githubToken = await unsealText(settings.cloudSync.githubToken);
+    settings.cloudSync.gdriveAccessToken = await unsealText(settings.cloudSync.gdriveAccessToken);
+  }
   const active = typeof activeProfileFn === "function" ? activeProfileFn(settings) : null;
   if (active) settings.apiKey = active.apiKey || "";
 }

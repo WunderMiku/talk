@@ -129,4 +129,32 @@ suite("wordbooks · engine & zero-loss audit (unit)", { timeout: 10_000 }, (s) =
     t.expect(denseTerms.includes("distaste")).toBe(true);
     t.expect(denseTerms.includes("touchy")).toBe(true);
   });
+
+  s.test("canonical 13-domain taxonomy normalizes IDs/aliases deterministically and resetAllToDense rescues all words with zero loss", async (_state, t) => {
+    const { wb } = loadWordbooks();
+    t.expect(wb.CANONICAL_TAXONOMY.length).toBe(13);
+    t.expect(wb.resolveCanonicalBook("tax:econ-work")?.id).toBe("tax:econ-work");
+    t.expect(wb.resolveCanonicalBook("Business, Economy & Work")?.id).toBe("tax:econ-work");
+    t.expect(wb.resolveCanonicalBook("科技与产品")?.id).toBe("tax:sci-tech");
+
+    wb.loadStore(["subsidy", "algorithm", "solace", "nuance"]);
+    const audit = wb.applyAiClassification("dense-stacks", [
+      { bookId: "tax:econ-work", book: "商业与职场", words: ["subsidy"] },
+      { book: "Science, Tech & Systems", words: ["algorithm"] },
+      { bookId: "tax:mind-emotion", book: "心智与情绪", words: ["solace"] }
+    ]);
+    t.expect(audit.lost).toBe(0);
+    t.expect(audit.moved).toBe(3);
+    t.expect(Boolean(wb.getBook("tax:econ-work"))).toBe(true);
+    t.expect(Boolean(wb.getBook("tax:sci-tech"))).toBe(true);
+    t.expect(Boolean(wb.getBook("tax:mind-emotion"))).toBe(true);
+
+    // Reset all back to 密集书库 cleanly with zero loss.
+    const reset = wb.resetAllToDense({ removeEmptyBooks: true });
+    t.expect(reset.lost).toBe(0);
+    t.expect(reset.moved).toBe(3);
+    t.expect(reset.removedBooks).toBe(3);
+    t.expect(wb.listBooks().length).toBe(1);
+    t.expect(wb.getBook("dense-stacks").items.length).toBe(4);
+  });
 });

@@ -174,6 +174,7 @@ export function createHistorySheet({
                 <div class="wb-pop-menu" role="menu">
                   <button class="wb-pop-item" type="button" data-action="wb-import-open">批量导入</button>
                   <button class="wb-pop-item" type="button" data-action="wb-export-json">导出 JSON</button>
+                  ${books.length > 1 ? `<button class="wb-pop-item" type="button" data-action="wb-reset-all-dense">全部归回密集书库</button>` : ""}
                 </div>` : ""}
             </div>
           </div>
@@ -189,7 +190,7 @@ export function createHistorySheet({
             return `
               <button class="wb-list-row" type="button" data-action="wb-open-book" data-book-id="${attr(book.id)}">
                 <span class="wb-row-main">
-                  <strong class="wb-row-title">${esc(book.name)}</strong>
+                  <strong class="wb-row-title">${esc(wb.displayBookName ? wb.displayBookName(book) : book.name)}</strong>
                   ${book.system ? '<span class="wb-pin-tag">未分类</span>' : ""}
                   ${runningTag}
                 </span>
@@ -222,7 +223,7 @@ export function createHistorySheet({
     return `
       ${auditBanner}
       <div class="wb-list-header">
-        <button class="wb-text-btn wb-back-link" type="button" data-action="wb-back-shelf">← ${esc(book.name)} <span class="wb-list-meta">${book.items.length}</span></button>
+        <button class="wb-text-btn wb-back-link" type="button" data-action="wb-back-shelf">← ${esc(wb.displayBookName ? wb.displayBookName(book) : book.name)} <span class="wb-list-meta">${book.items.length}</span></button>
         <div class="wb-text-actions">
           ${batchBtnHtml}
           ${book.items.length >= 2 && hasModelConfig() ? `<button class="wb-text-btn is-accent" type="button" data-action="wb-ai-sort" data-book-id="${attr(book.id)}" ${wordbookSorting ? "disabled" : ""}>${wordbookSorting ? "分册中…" : "AI 分册"}</button>` : ""}
@@ -604,6 +605,28 @@ export function createHistorySheet({
       syncSavedFromWordbooks();
       renderHistoryContent();
       toast(`已移至「${others[idx].name}」`);
+    },
+    "wb-reset-all-dense"({ event }) {
+      event.preventDefault();
+      wordbookMenuOpen = false;
+      const wb = window.TALK_WORDBOOKS;
+      if (!wb?.resetAllToDense) return;
+      const customBooks = wb.listBooks().filter((b) => !b.system);
+      if (!customBooks.length) return;
+      const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+      const ok = window.confirm(
+        i18nT(`将 ${customBooks.length} 本分册中的所有词条无损归回「密集书库」并移除旧分册？（不丢词，方便按标准分组重新整理）`)
+      );
+      if (!ok) {
+        renderHistoryContent();
+        return;
+      }
+      const res = wb.resetAllToDense({ removeEmptyBooks: true });
+      syncSavedFromWordbooks();
+      activeWordbookId = null;
+      wordbookAuditNote = `已归回密集书库：${res.before.uniqueWords} 词 → ${res.after.uniqueWords} 词（归回 ${res.moved} 词，清理 ${res.removedBooks} 本旧册，丢失 ${res.lost}）`;
+      renderHistoryContent();
+      toast("已全部归回密集书库 · 0 丢失");
     },
     async "wb-ai-sort"({ event, target }) {
       event.preventDefault();

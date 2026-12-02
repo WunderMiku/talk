@@ -45,6 +45,7 @@ import {
   chunkCacheKey,
   createWordCacheStore
 } from "./storage/word-cache.js";
+import { captureGdriveTokenFromHash, normalizeCloudSyncConfig } from "./storage/cloud-sync.js";
 import {
   initKvStore,
   kvGet,
@@ -86,7 +87,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "320"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "321"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -255,6 +256,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     cachePutChunk,
     exportWordCache,
     importWordCache,
+    exportAllRecords,
+    applySyncedRecords,
     wordCacheSummary,
     wordCacheStats,
     wordCacheEstimate,
@@ -610,6 +613,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     saveExampleStyles,
     wordCacheSummary,
     wordCacheStats,
+    exportAllRecords,
+    applySyncedRecords,
+    syncSavedFromWordbooks,
     themeCacheStatsSync,
     formatBytes,
     diagText,
@@ -2225,7 +2231,17 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   async function init() {
     await unlockStoredKeys();
-    if (hadPlainKeys()) persistSettings(state.settings);
+    const gdriveOAuthToken = captureGdriveTokenFromHash();
+    if (gdriveOAuthToken) {
+      const nextSync = normalizeCloudSyncConfig(state.settings.cloudSync);
+      nextSync.provider = "gdrive";
+      nextSync.gdriveAccessToken = gdriveOAuthToken;
+      state.settings.cloudSync = nextSync;
+      persistSettings(state.settings);
+      window.setTimeout(() => toast("已完成 Google Drive 授权，可前往「设置 → 数据」同步"), 600);
+    } else if (hadPlainKeys()) {
+      persistSettings(state.settings);
+    }
     setupInstallPrompt();
     setupViewportKeyboardSync();
     await initKvStore(KV_LEGACY_KEYS);

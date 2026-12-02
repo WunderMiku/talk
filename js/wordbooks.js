@@ -11,6 +11,54 @@
   const DEFAULT_BOOK_ID = "dense-stacks";
   const DEFAULT_BOOK_NAME = "密集书库";
 
+  /**
+   * Literature-grounded canonical semantic taxonomy (13 fixed domains + dense-stacks inbox).
+   * Synthesized from:
+   *   - USAS (UCREL Semantic Analysis System, Lancaster University / Longman Lexicon, McArthur 1981)
+   *   - CEFR Core Inventory / British Council–EAQUALS Thematic Domains (North et al. 2010)
+   *   - Academic Word List (Coxhead 2000) for abstract reasoning & discourse vocabulary
+   * Stable canonical IDs guarantee deterministic classification and cross-language cloud sync.
+   */
+  const CANONICAL_TAXONOMY = [
+    { id: "tax:discourse", name: "论证与思辨", en: "Reasoning & Discourse", usas: "A/Q · AWL", aliases: ["学术论证", "论证与逻辑", "思辨", "academic", "discourse", "reasoning", "reasoning & discourse"] },
+    { id: "tax:mind-emotion", name: "心智与情绪", en: "Mind & Emotion", usas: "X/E", aliases: ["心理与情绪", "情绪心理", "mind", "emotion", "psychology", "mind & emotion"] },
+    { id: "tax:society-law", name: "社会与法治", en: "Society, Politics & Law", usas: "G/S", aliases: ["社会政治", "政治法律", "社会与法律", "society", "politics", "law", "society, politics & law"] },
+    { id: "tax:econ-work", name: "商业与职场", en: "Business, Economy & Work", usas: "I", aliases: ["商业与经济", "经济职场", "金融商业", "business", "economy", "work", "business, economy & work"] },
+    { id: "tax:sci-tech", name: "科技与系统", en: "Science, Tech & Systems", usas: "Y/O", aliases: ["科技与产品", "科学技术", "科技工程", "science", "tech", "technology", "science, tech & systems"] },
+    { id: "tax:nature-env", name: "自然与生态", en: "Nature, Environment & Space", usas: "W/L", aliases: ["自然生态", "环境地理", "nature", "environment", "nature, environment & space"] },
+    { id: "tax:body-health", name: "身体与健康", en: "Body, Health & Medicine", usas: "B", aliases: ["健康医疗", "身体医疗", "body", "health", "medicine", "body, health & medicine"] },
+    { id: "tax:arts-culture", name: "文学与审美", en: "Arts, Literature & Aesthetics", usas: "K/C", aliases: ["文学艺术", "文化审美", "arts", "literature", "culture", "arts, literature & aesthetics"] },
+    { id: "tax:media-comm", name: "语言与表达", en: "Language, Media & Expression", usas: "Q", aliases: ["语言沟通", "媒体传播", "language", "media", "communication", "language, media & expression"] },
+    { id: "tax:people-rel", name: "人际与品格", en: "People, Character & Relations", usas: "S", aliases: ["人际关系", "人物性格", "people", "character", "relations", "people, character & relations"] },
+    { id: "tax:daily-life", name: "日常与出行", en: "Everyday Life & Travel", usas: "F/H/M", aliases: ["日常生活", "日常表达", "生活出行", "daily life", "travel", "everyday", "everyday life & travel"] },
+    { id: "tax:time-change", name: "时间与变化", en: "Time, Motion & Change", usas: "T/M/N", aliases: ["时间变化", "运动变化", "time", "motion", "change", "time, motion & change"] },
+    { id: "tax:idiom-style", name: "习语与搭配", en: "Idioms, Collocations & Spoken", usas: "Phrasal/Idiom", aliases: ["地道口语", "习语搭配", "固定搭配", "idioms", "collocations", "phrasal", "idioms, collocations & spoken"] }
+  ];
+
+  const TAXONOMY_BY_ID = new Map(CANONICAL_TAXONOMY.map((t) => [t.id, t]));
+  const TAXONOMY_LOOKUP = new Map();
+  for (const tax of CANONICAL_TAXONOMY) {
+    TAXONOMY_LOOKUP.set(tax.id.toLowerCase(), tax);
+    TAXONOMY_LOOKUP.set(tax.name.toLowerCase(), tax);
+    TAXONOMY_LOOKUP.set(tax.en.toLowerCase(), tax);
+    for (const alias of tax.aliases) TAXONOMY_LOOKUP.set(alias.toLowerCase(), tax);
+  }
+
+  function resolveCanonicalBook(raw) {
+    const clean = String(raw || "").trim().toLowerCase();
+    if (!clean) return null;
+    return TAXONOMY_LOOKUP.get(clean) || null;
+  }
+
+  function displayBookName(book) {
+    if (!book) return "";
+    const isEn = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isEnglish);
+    if (book.id === DEFAULT_BOOK_ID) return isEn ? "Core Wordbook" : DEFAULT_BOOK_NAME;
+    const tax = TAXONOMY_BY_ID.get(book.id) || resolveCanonicalBook(book.name);
+    if (tax) return isEn ? tax.en : tax.name;
+    return book.name;
+  }
+
   function cleanTerm(raw) {
     let s = String(raw || "").trim();
     if (!s) return "";
@@ -356,13 +404,23 @@
     return Boolean(findBookOf(term));
   }
 
-  function createBook(name) {
-    const clean = String(name || "").trim().slice(0, 24);
+  function createBook(name, options = {}) {
+    const clean = String(name || "").trim().slice(0, 36);
     if (!clean) return null;
     const store = loadStore();
-    const existing = store.books.find((b) => b.name.toLowerCase() === clean.toLowerCase());
+    const fixedId = String(options?.id || "").trim();
+    const existing = (fixedId && store.books.find((b) => b.id === fixedId))
+      || store.books.find((b) => b.name.toLowerCase() === clean.toLowerCase());
     if (existing) return existing;
-    const book = { id: slugId(clean), name: clean, system: false, createdAt: Date.now(), items: [] };
+    const book = {
+      id: fixedId || slugId(clean),
+      name: clean,
+      system: false,
+      taxonomy: Boolean(options?.taxonomy || TAXONOMY_BY_ID.has(fixedId)),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      items: []
+    };
     store.books.push(book);
     saveStore(store);
     return book;
@@ -405,11 +463,17 @@
     const clean = cleanTerm(term);
     const key = normKey(clean);
     if (!clean) return { added: false, book: null };
+    const store = loadStore();
+    if (store.deletedTerms && store.deletedTerms[key]) {
+      delete store.deletedTerms[key];
+    }
     const target = getBook(bookId) || getBook(DEFAULT_BOOK_ID);
     if (target.items.some((it) => normKey(it.term) === key)) {
       return { added: false, book: target };
     }
-    target.items.unshift({ term: clean, addedAt: Date.now() });
+    const now = Date.now();
+    target.items.unshift({ term: clean, addedAt: now, updatedAt: now });
+    target.updatedAt = now;
     saveStore();
     return { added: true, book: target };
   }
@@ -423,9 +487,16 @@
       if (bookId && book.id !== bookId) continue;
       const before = book.items.length;
       book.items = book.items.filter((it) => normKey(it.term) !== key);
-      if (book.items.length !== before) changed = true;
+      if (book.items.length !== before) {
+        book.updatedAt = Date.now();
+        changed = true;
+      }
     }
-    if (changed) saveStore(store);
+    if (changed) {
+      if (!store.deletedTerms || typeof store.deletedTerms !== "object") store.deletedTerms = {};
+      if (!hasTerm(key)) store.deletedTerms[key] = Date.now();
+      saveStore(store);
+    }
     return changed;
   }
 
@@ -575,21 +646,30 @@
 
     if (Array.isArray(groups)) {
       for (const group of groups) {
-        const bookName = String(group?.book || group?.name || group?.topic || "").trim().slice(0, 24);
+        const rawId = String(group?.bookId || group?.id || "").trim();
+        const rawBook = String(group?.book || group?.name || group?.topic || "").trim().slice(0, 36);
         const words = Array.isArray(group?.words) ? group.words : [];
-        if (!bookName || !words.length) continue;
+        if ((!rawId && !rawBook) || !words.length) continue;
+
+        // Resolve canonical literature-grounded taxonomy first for cross-device determinism.
+        const canonical = resolveCanonicalBook(rawId) || resolveCanonicalBook(rawBook);
+        const targetName = canonical ? canonical.name : rawBook;
+        const targetId = canonical ? canonical.id : "";
 
         // Resolve or create destination book FIRST before marking any word as moved
-        let dest = store.books.find((b) => b.name.toLowerCase() === bookName.toLowerCase());
+        let dest = (targetId && store.books.find((b) => b.id === targetId))
+          || store.books.find((b) => b.name.toLowerCase() === targetName.toLowerCase())
+          || (canonical && store.books.find((b) => resolveCanonicalBook(b.name)?.id === canonical.id));
         if (!dest) {
-          dest = createBook(bookName);
+          dest = createBook(targetName, canonical ? { id: canonical.id, taxonomy: true } : {});
           if (dest && !existingBookNames.has(dest.name)) {
-            createdBooks.push(dest.name);
+            createdBooks.push(displayBookName(dest));
             existingBookNames.add(dest.name);
           }
         }
         // If AI assigned words back to the same source book (e.g. "密集书库"), keep them safely in source!
         if (!dest || dest.id === source.id) continue;
+        dest.updatedAt = Date.now();
 
         const destKeys = new Set(dest.items.map((it) => normKey(it.term)));
         for (const w of words) {
@@ -597,7 +677,7 @@
           if (!k || movedKeys.has(k) || !sourceSnapshot.has(k)) continue;
           const item = sourceSnapshot.get(k);
           if (!destKeys.has(k)) {
-            dest.items.unshift(item);
+            dest.items.unshift({ ...item, updatedAt: Date.now() });
             destKeys.add(k);
           }
           movedKeys.add(k);
@@ -637,10 +717,71 @@
     return { before, after, moved, retained, createdBooks, lost, recovered };
   }
 
+  /**
+   * Resets all non-system wordbooks back into 密集书库 (dense-stacks) with
+   * strict zero-loss before/after audit so users can cleanly re-classify under
+   * the canonical 13-domain taxonomy.
+   */
+  function resetAllToDense({ removeEmptyBooks = true } = {}) {
+    const before = stats();
+    const store = loadStore();
+    const dense = store.books.find((b) => b.id === DEFAULT_BOOK_ID) || store.books[0];
+    if (!dense) return { before, after: before, moved: 0, removedBooks: 0, lost: 0 };
+
+    const denseKeys = new Set(dense.items.map((it) => normKey(it.term)));
+    let moved = 0;
+    let removedBooks = 0;
+    const now = Date.now();
+
+    for (const book of store.books) {
+      if (book.id === DEFAULT_BOOK_ID) continue;
+      for (const item of book.items) {
+        const k = normKey(item.term);
+        if (!k) continue;
+        if (!denseKeys.has(k)) {
+          dense.items.unshift({ ...item, updatedAt: now });
+          denseKeys.add(k);
+          moved += 1;
+        }
+      }
+      book.items = [];
+      book.updatedAt = now;
+    }
+
+    if (removeEmptyBooks) {
+      const kept = store.books.filter((b) => b.id === DEFAULT_BOOK_ID || b.items.length > 0);
+      removedBooks = store.books.length - kept.length;
+      store.books = kept;
+    }
+    dense.updatedAt = now;
+    saveStore(store);
+
+    const after = stats();
+    const lost = Math.max(0, before.uniqueWords - after.uniqueWords);
+    return { before, after, moved, removedBooks, lost };
+  }
+
+  function exportSnapshot() {
+    const store = loadStore();
+    return JSON.parse(JSON.stringify(store));
+  }
+
+  function replaceStore(nextRaw) {
+    const normalized = normalizeStoreShape(nextRaw, []);
+    if (nextRaw && typeof nextRaw.deletedTerms === "object" && !Array.isArray(nextRaw.deletedTerms)) {
+      normalized.deletedTerms = { ...nextRaw.deletedTerms };
+    }
+    saveStore(normalized);
+    return normalized;
+  }
+
   window.TALK_WORDBOOKS = {
     STORAGE_KEY,
     DEFAULT_BOOK_ID,
     DEFAULT_BOOK_NAME,
+    CANONICAL_TAXONOMY,
+    resolveCanonicalBook,
+    displayBookName,
     initStore,
     loadStore,
     saveStore,
@@ -656,12 +797,15 @@
     createBook,
     renameBook,
     deleteBook,
+    resetAllToDense,
     addTerm,
     removeTerm,
     moveTerm,
     importData,
     exportBookTxt,
     exportAllJson,
+    exportSnapshot,
+    replaceStore,
     usage,
     wouldFit,
     STORAGE_LIMIT,

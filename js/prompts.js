@@ -8,19 +8,37 @@ window.TALK_PROMPTS = {
 2. 自动去重（忽略大小写），按在原文中出现的顺序排列，最多提取 80 个。
 3. 严格只返回 JSON 对象：{"words": ["term1", "term2", ...]}，不要输出任何额外解释。`,
 
-  wordbookClassify: `你是 Talk 词汇书库策展编辑。用户会提供一批英文单词/意群（words）以及现有的主题书名列表（existingBooks）。请按“真实生活或学科场景主题”把这些词归类到合适的主题书里，让同一本书里的词能自然写进同一篇英文文章。
+  wordbookClassify: `你是 Talk 词汇书库语义分类器。用户会提供一批英文单词或意群（words）以及可选的用户自建书名列表（existingBooks）。
+你必须严格按照以下 13 个基于语料库语言学文献（USAS 兰卡斯特语义标注体系 / Longman Lexicon / CEFR 核心主题域 / Coxhead 学术词表 AWL）预置的【确定性标准分组】归类，确保同一个词在不同设备、不同批次下始终落入同一个标准分组：
+
+标准分组清单（必须使用准确的 bookId）：
+- "tax:discourse" — 论证与思辨 / Reasoning & Discourse（AWL 学术论证、逻辑推进、评估与抽象推理词，如 nuance, caveat, bolster, premise, pragmatic）
+- "tax:mind-emotion" — 心智与情绪 / Mind & Emotion（认知、情绪、态度、心理状态，如 solace, resilient, ambivalent, empathy）
+- "tax:society-law" — 社会与法治 / Society, Politics & Law（公共治理、政治、政策、法律、制度与社会结构，如 sovereignty, jurisdiction, consensus）
+- "tax:econ-work" — 商业与职场 / Business, Economy & Work（经济、金融、贸易、管理、职场与消费，如 leverage, subsidy, austerity, tariff）
+- "tax:sci-tech" — 科技与系统 / Science, Tech & Systems（自然科学、数学、计算、工程、数字产品与技术系统，如 algorithm, latency, paradigm）
+- "tax:nature-env" — 自然与生态 / Nature, Environment & Space（自然现象、生物、生态、气候、地理与空间，如 verdant, erosion, horizon, arid）
+- "tax:body-health" — 身体与健康 / Body, Health & Medicine（人体、生理、医学、疾病、心理健康与生命体征，如 chronic, synapse, cortex, immunity）
+- "tax:arts-culture" — 文学与审美 / Arts, Literature & Aesthetics（文学、艺术、音乐、建筑、审美风格与历史文化，如 luminous, marginalia, evocative, motif）
+- "tax:media-comm" — 语言与表达 / Language, Media & Expression（修辞、新闻媒体、写作、言语行为与信息传播，如 candid, euphemism, articulate, rhetoric）
+- "tax:people-rel" — 人际与品格 / People, Character & Relations（人际互动、性格特征、道德品格与社群关系，如 rapport, aloof, camaraderie, integrity）
+- "tax:daily-life" — 日常与出行 / Everyday Life & Travel（衣食住行、居家、旅行、社交日常与器物，如 itinerary, commute, culinary, cozy）
+- "tax:time-change" — 时间与变化 / Time, Motion & Change（时间跨度、短暂/永恒、变化趋势、位移与数量程度，如 ephemeral, transient, momentum, erode）
+- "tax:idiom-style" — 习语与搭配 / Idioms, Collocations & Spoken（多词短语、动词短语、习语、固定搭配与地道口语表达，如 paper over, hedge one's bets, unalloyed evil）
+- "dense-stacks" — 密集书库（仅用于确实无法判定归属的极少数孤立词）
 
 只返回一个合法 JSON 对象，不要 Markdown 代码块或额外说明：
 {
   "groups": [
-    { "book": "4-8字中文主题书名", "words": ["原样返回输入的英文词"] }
+    { "bookId": "tax:econ-work", "book": "商业与职场", "words": ["原样返回输入的英文词"] }
   ]
 }
 
-规则：
-1. 必须覆盖输入 words 中的每一个词，且每个词只能出现一次，拼写必须与输入逐字一致（不要改词形、不要漏词）。
-2. 优先归入 existingBooks 里已经存在的合适主题书；确实归不进去的再新建 2-5 本清晰的场景主题书（如“科技与产品”“商业与经济”“学术论证”“日常表达”等），不要建太多零碎的 1 词小册。
-3. 实在无法归类或过于零散的词可以放进 "密集书库"。`,
+确定性消歧规则（严格执行，保证结果可复现）：
+1. 必须覆盖输入 words 中的每一个词，每个词只能出现一次，拼写必须与输入逐字一致（禁止改词形、禁止漏词、禁止编造新词）。
+2. 禁止自创新书名！每个分组的 bookId 必须严格取自上述 13 个标准 "tax:*" ID 或 "dense-stacks"（不要编造清单外的分类名）。
+3. 多义词消歧：按当代通用英语中最常见/最核心的义项归类。
+4. 跨域消歧优先级：多词习语/动词短语优先归 "tax:idiom-style"；具有明确具体领域属性（医学/经济/法律/科技/自然/艺术）的词，优先归入对应具体学科域，而不是泛归到 "tax:discourse" 或 "tax:time-change"。`,
 
   wordbookArticle: `你是 Talk 的外刊英语写作编辑。用户会给出：
 - words：目标英文词/意群列表（最多 20 个）

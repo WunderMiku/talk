@@ -56,7 +56,8 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 | `core-and-normalize.spec.mjs` | 单元 | 工具函数、日志脱敏、action 分发、流式预览、数据归一化防幻觉，以及每日一词（含非贬义过滤）、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线 |
 | `llm-client.spec.mjs` | 单元 | OpenAI 兼容 / Anthropic (Claude) / Google Gemini 协议、SSE 流式、重试与扩展思考 |
 | `reader-parser.spec.mjs` | 单元 | 长文解析、标题提取、SHA-1 hash 与 `registerParser` 扩展点 |
-| `wordbooks.spec.mjs` | 单元 | 多书库迁移、导入导出与 AI 零丢失分册不变式 |
+| `wordbooks.spec.mjs` | 单元 | 多书库迁移、导入导出、13 类学术文献标准分组归一、一键归回密集书库与 AI 零丢失分册不变式 |
+| `cloud-sync.spec.mjs` | 单元 | 词册并集与已分类优先合并、跨设备有词无缓存互补填充、深度升级与主题例句并集、精读文档可选合并及强制覆盖差异预检 |
 | `shell.spec.mjs` | 单元 | 构建号同步、`sw.js` 预缓存覆盖完整性、全量 JS 语法校验、文档同步防漂移与 Android IME/键盘 Insets 校验 |
 | `word.spec.mjs` | E2E | 查词、义项与例句渲染、刷新命中缓存、嵌套词层、生成脚注 |
 | `chunk.spec.mjs` | E2E | 多词短语判为意群、全部区块渲染、刷新命中缓存、缓存仪表盘打开意群与重新生成/删除缓存 |
