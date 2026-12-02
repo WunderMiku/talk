@@ -1073,6 +1073,10 @@ export const GITHUB_TOKEN_CREATE_URL = "https://github.com/settings/tokens/new?d
 export const GDRIVE_ENABLE_API_URL = "https://console.cloud.google.com/apis/library/drive.googleapis.com";
 export const GDRIVE_CREDENTIALS_URL = "https://console.cloud.google.com/apis/credentials";
 
+export function isNativeApp() {
+  return Boolean(typeof window !== "undefined" && window.Capacitor?.isNativePlatform?.());
+}
+
 export function isValidGdriveClientId(value) {
   const clean = String(value || "").trim();
   return Boolean(clean && /\.apps\.googleusercontent\.com$/i.test(clean) && !/\s/.test(clean));

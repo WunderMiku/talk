@@ -19,6 +19,7 @@ import {
   pushCloudSnapshot,
   buildGdriveAuthUrl,
   requestGdriveTokenViaGis,
+  isNativeApp,
   currentRedirectUri,
   GITHUB_TOKEN_CREATE_URL,
   GDRIVE_ENABLE_API_URL,
@@ -1693,6 +1694,12 @@ export function createSettingsSheet({
         $("#sync-gdrive-client-id", overlayRoot || document)?.focus();
         return;
       }
+      // Inside Android/Capacitor WebView, GIS popup (`window.open`) loses `window.opener`
+      // and stalls on a blank screen after login; use full-page redirect back to `https://localhost/`.
+      if (isNativeApp()) {
+        window.location.href = buildGdriveAuthUrl(clientId, currentRedirectUri(), { silent: Boolean(cfg.gdriveAuthorized) });
+        return;
+      }
       syncBusy = true;
       syncStatusMessage = "正在通过 Google 授权…";
       refreshCloudSyncCard();
@@ -1771,6 +1778,10 @@ export function createSettingsSheet({
         if (cfg.provider === "gdrive" && !isGdriveTokenFresh(cfg)) {
           const clientId = effectiveGdriveClientId(cfg);
           if (clientId) {
+            if (isNativeApp()) {
+              window.location.href = buildGdriveAuthUrl(clientId, currentRedirectUri(), { silent: true });
+              return;
+            }
             syncStatusMessage = "正在自动续期 Google 令牌…";
             refreshCloudSyncCard();
             const renewed = await requestGdriveTokenViaGis(clientId, { silent: true });

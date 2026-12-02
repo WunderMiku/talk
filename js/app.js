@@ -50,6 +50,9 @@ import {
   normalizeCloudSyncConfig,
   effectiveGdriveClientId,
   requestGdriveTokenViaGis,
+  buildGdriveAuthUrl,
+  isNativeApp,
+  currentRedirectUri,
   cloudSyncBadgeState
 } from "./storage/cloud-sync.js";
 import {
@@ -93,7 +96,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "327"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "328"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -792,6 +795,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       if (badge.status === "expired" && badge.provider === "gdrive") {
         const clientId = effectiveGdriveClientId(cfg);
         if (clientId) {
+          if (isNativeApp()) {
+            window.location.href = buildGdriveAuthUrl(clientId, currentRedirectUri(), { silent: true });
+            return;
+          }
           cloudCorner?.classList.add("is-syncing");
           try {
             const renewed = await requestGdriveTokenViaGis(clientId, { silent: true });
