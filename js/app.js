@@ -47,12 +47,14 @@ import {
 } from "./storage/word-cache.js";
 import {
   captureGdriveTokenFromHash,
+  parseGdriveOAuthUrl,
+  buildApkReturnIntentUrl,
+  buildApkReturnSchemeUrl,
   normalizeCloudSyncConfig,
   effectiveGdriveClientId,
   requestGdriveTokenViaGis,
   buildGdriveAuthUrl,
   isNativeApp,
-  currentRedirectUri,
   cloudSyncBadgeState
 } from "./storage/cloud-sync.js";
 import {
@@ -96,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "328"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "329"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -796,7 +798,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         const clientId = effectiveGdriveClientId(cfg);
         if (clientId) {
           if (isNativeApp()) {
-            window.location.href = buildGdriveAuthUrl(clientId, currentRedirectUri(), { silent: true });
+            window.location.href = buildGdriveAuthUrl(clientId, "", { silent: true, nativeApk: true });
             return;
           }
           cloudCorner?.classList.add("is-syncing");
@@ -2294,21 +2296,86 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     "talk.translations.v3.en"
   ];
 
+  function applyGdriveOAuthResult(oauthRes) {
+    if (!oauthRes) return false;
+    if (oauthRes.error && !oauthRes.accessToken) {
+      toast(`Google 授权未完成：${String(oauthRes.error).slice(0, 100)}`);
+      return true;
+    }
+    if (!oauthRes.accessToken) return false;
+    const nextSync = normalizeCloudSyncConfig(state.settings.cloudSync);
+    nextSync.provider = "gdrive";
+    nextSync.gdriveAccessToken = oauthRes.accessToken;
+    nextSync.gdriveTokenExpiresAt = oauthRes.expiresAt || 0;
+    nextSync.gdriveAuthorized = true;
+    state.settings.cloudSync = nextSync;
+    if (state.draft) state.draft.cloudSync = { ...nextSync };
+    persistSettings(state.settings);
+    updateCloudCorner();
+    settingsSheetRef?.refreshCloudSyncCard?.();
+    window.setTimeout(() => toast("Google 云同步已连接"), 350);
+    return true;
+  }
+
+  function showApkOAuthBridgeOverlay(oauthRes) {
+    const intentUrl = buildApkReturnIntentUrl({
+      scheme: oauthRes.scheme,
+      accessToken: oauthRes.accessToken,
+      expiresIn: oauthRes.expiresIn,
+      error: oauthRes.error
+    });
+    const schemeUrl = buildApkReturnSchemeUrl({
+      scheme: oauthRes.scheme,
+      accessToken: oauthRes.accessToken,
+      expiresIn: oauthRes.expiresIn,
+      error: oauthRes.error
+    });
+    const ok = Boolean(oauthRes.accessToken);
+    const el = document.createElement("div");
+    el.className = "apk-oauth-bridge";
+    el.setAttribute("role", "dialog");
+    el.setAttribute("aria-modal", "true");
+    el.innerHTML = `
+      <div class="apk-oauth-bridge-card">
+        <span class="apk-oauth-bridge-mark">talk.</span>
+        <h2>${ok ? "Google 授权成功" : "Google 授权未完成"}</h2>
+        <p>${ok ? "正在将登录凭证带回 talk. 应用。如果浏览器拦截了自动跳转，请轻点下方按钮返回。" : esc(oauthRes.error || "请返回应用后重试。")}</p>
+        <a class="btn btn-primary apk-oauth-bridge-btn" href="${attr(intentUrl)}">返回 talk. 应用</a>
+        <a class="apk-oauth-bridge-alt" href="${attr(schemeUrl)}">备用返回链接</a>
+      </div>`;
+    document.body.appendChild(el);
+    // Attempt automatic handoff once; Chromium/Edge on Android may block non-gesture
+    // external-app launches, in which case the 1-tap button above always succeeds.
+    window.setTimeout(() => {
+      try { window.location.href = intentUrl; } catch (_) { /* wait for user tap */ }
+    }, 120);
+  }
+
+  function handleNativeOAuthCallbackUrl(rawUrl) {
+    const parsed = parseGdriveOAuthUrl(rawUrl);
+    if (!parsed) return false;
+    return applyGdriveOAuthResult(parsed);
+  }
+
   async function init() {
     await unlockStoredKeys();
     const gdriveOAuth = captureGdriveTokenFromHash();
-    if (gdriveOAuth?.accessToken) {
-      const nextSync = normalizeCloudSyncConfig(state.settings.cloudSync);
-      nextSync.provider = "gdrive";
-      nextSync.gdriveAccessToken = gdriveOAuth.accessToken;
-      nextSync.gdriveTokenExpiresAt = gdriveOAuth.expiresAt || 0;
-      nextSync.gdriveAuthorized = true;
-      state.settings.cloudSync = nextSync;
-      persistSettings(state.settings);
-      window.setTimeout(() => toast("已完成 Google Drive 授权，可前往「设置 → 数据」同步"), 600);
+    if (gdriveOAuth?.apkBridge) {
+      showApkOAuthBridgeOverlay(gdriveOAuth);
+    } else if (gdriveOAuth?.accessToken || gdriveOAuth?.error) {
+      applyGdriveOAuthResult(gdriveOAuth);
+    } else if (window.__TALK_PENDING_OAUTH_URL__) {
+      const pendingUrl = window.__TALK_PENDING_OAUTH_URL__;
+      window.__TALK_PENDING_OAUTH_URL__ = "";
+      handleNativeOAuthCallbackUrl(pendingUrl);
     } else if (hadPlainKeys()) {
       persistSettings(state.settings);
     }
+    window.addEventListener("talk:oauth-callback", (event) => {
+      const url = event?.detail?.url || window.__TALK_PENDING_OAUTH_URL__ || "";
+      window.__TALK_PENDING_OAUTH_URL__ = "";
+      if (url) handleNativeOAuthCallbackUrl(url);
+    });
     updateCloudCorner();
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") updateCloudCorner();

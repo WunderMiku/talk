@@ -43,6 +43,31 @@ if (!manifest.includes("windowSoftInputMode")) {
   console.log("Patched AndroidManifest.xml (windowSoftInputMode=adjustResize)");
 }
 
+if (!manifest.includes("android:launchMode=")) {
+  manifest = manifest.replace(
+    /(<activity\b[^>]*MainActivity[^>]*)(>)/,
+    '$1\n            android:launchMode="singleTask"$2'
+  );
+  await writeFile(manifestPath, manifest, "utf8");
+  console.log("Patched AndroidManifest.xml (launchMode=singleTask)");
+}
+
+if (!manifest.includes("custom_url_scheme")) {
+  const oauthIntentFilter = `
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="@string/custom_url_scheme" />
+            </intent-filter>`;
+  manifest = manifest.replace(
+    /(<activity\b[^>]*MainActivity[\s\S]*?)(<\/activity>)/,
+    `$1${oauthIntentFilter}\n        $2`
+  );
+  await writeFile(manifestPath, manifest, "utf8");
+  console.log("Patched AndroidManifest.xml (custom_url_scheme OAuth callback intent-filter)");
+}
+
 // 2. MainActivity.java — transparent bottom gesture bar + IME-aware safe-area insets + PrintManager bridge
 const mainActPath = path.join(ANDROID, "app/src/main/java/app/wundermiku/talk/MainActivity.java");
 if (existsSync(mainActPath)) {
@@ -114,6 +139,7 @@ public class MainActivity extends BridgeActivity {
             wv.addJavascriptInterface(new TalkPrintBridge(), "TalkPrintBridge");
             wv.addJavascriptInterface(new TalkSystemBars(), "TalkSystemBars");
             wv.addJavascriptInterface(new TalkHaptics(), "TalkHaptics");
+            wv.addJavascriptInterface(new TalkNativeMeta(), "TalkNativeMeta");
         }
     }
 
@@ -146,6 +172,25 @@ public class MainActivity extends BridgeActivity {
         if (webView == null || lastBottomDp < 0) return;
         final String js = "document.documentElement.style.setProperty('--native-safe-bottom','" + lastBottomDp + "px');";
         webView.post(() -> webView.evaluateJavascript(js, null));
+    }
+
+    private class TalkNativeMeta {
+        @JavascriptInterface
+        public String getPackageName() {
+            return MainActivity.this.getPackageName();
+        }
+
+        @JavascriptInterface
+        public String getScheme() {
+            try {
+                int id = getResources().getIdentifier("custom_url_scheme", "string", MainActivity.this.getPackageName());
+                if (id != 0) {
+                    String val = getString(id);
+                    if (val != null && !val.trim().isEmpty()) return val.trim();
+                }
+            } catch (Exception ignored) { }
+            return MainActivity.this.getPackageName();
+        }
     }
 
     private class TalkHaptics {

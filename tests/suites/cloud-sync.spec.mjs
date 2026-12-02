@@ -5,6 +5,10 @@ import {
   mergeReaderData,
   computeSyncPlan,
   buildGdriveAuthUrl,
+  buildApkReturnIntentUrl,
+  buildApkReturnSchemeUrl,
+  parseGdriveOAuthUrl,
+  APK_OAUTH_BRIDGE_URL,
   buildLocalSyncBundle,
   parseLocalSyncBundle,
   cloudSyncBadgeState,
@@ -178,5 +182,23 @@ suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_0
     const cleaned = normalizeCloudSyncConfig({ provider: "gdrive", gdriveClientId: "108625181652197546034" });
     t.expect(cleaned.gdriveClientId).toBe("");
     t.expect(effectiveGdriveClientId(cleaned)).toBe(BUILTIN_GDRIVE_CLIENT_ID);
+
+    // APK OAuth bridge: uses hosted HTTPS bridge redirect_uri + whitelisted package intent URI.
+    const apkAuthUrl = buildGdriveAuthUrl("123.apps.googleusercontent.com", "", { nativeApk: true, appScheme: "app.wundermiku.talk.neo" });
+    t.expect(apkAuthUrl).toContain(encodeURIComponent(APK_OAUTH_BRIDGE_URL));
+    t.expect(apkAuthUrl).toContain(encodeURIComponent("talk-gdrive-sync-apk:app.wundermiku.talk.neo"));
+
+    const intentUrl = buildApkReturnIntentUrl({ scheme: "app.wundermiku.talk.neo", accessToken: "ya29.apk", expiresIn: 3600 });
+    t.expect(intentUrl).toContain("intent://oauth-callback?");
+    t.expect(intentUrl).toContain("#Intent;scheme=app.wundermiku.talk.neo;package=app.wundermiku.talk.neo;end");
+
+    // Reject arbitrary schemes to prevent open-redirect abuse.
+    const safeIntent = buildApkReturnIntentUrl({ scheme: "evil.app", accessToken: "ya29.apk" });
+    t.expect(safeIntent).toContain("package=app.wundermiku.talk;end");
+
+    const parsedApkReturn = parseGdriveOAuthUrl(buildApkReturnSchemeUrl({ scheme: "app.wundermiku.talk", accessToken: "ya29.back", expiresIn: 1800 }), 1000);
+    t.expect(parsedApkReturn.accessToken).toBe("ya29.back");
+    t.expect(parsedApkReturn.expiresAt).toBe(1000 + 1800 * 1000);
+    t.expect(parsedApkReturn.isApkState).toBe(true);
   });
 });

@@ -803,19 +803,103 @@ const GDRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3";
 const GDRIVE_FILE_NAME = "talk-cloud-sync-v1.json";
 const GDRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 
-export function buildGdriveAuthUrl(clientId, redirectUri = "", { silent = false } = {}) {
+export const APK_OAUTH_BRIDGE_URL = "https://wundermiku.github.io/talk/";
+export const APK_OAUTH_STATE_PREFIX = "talk-gdrive-sync-apk:";
+export const DEFAULT_NATIVE_APP_SCHEME = "app.wundermiku.talk";
+
+export function sanitizeNativeAppScheme(raw) {
+  const clean = String(raw || "").trim().toLowerCase();
+  if (/^app\.wundermiku\.talk(\.[a-z0-9]+)?$/.test(clean)) return clean;
+  return DEFAULT_NATIVE_APP_SCHEME;
+}
+
+export function getNativeAppScheme() {
+  if (typeof window !== "undefined") {
+    try {
+      const nativeScheme = window.TalkNativeMeta?.getScheme?.() || window.TalkNativeMeta?.getPackageName?.();
+      if (nativeScheme) return sanitizeNativeAppScheme(nativeScheme);
+    } catch (_) { /* no-op */ }
+  }
+  return DEFAULT_NATIVE_APP_SCHEME;
+}
+
+export function buildGdriveAuthUrl(clientId, redirectUri = "", { silent = false, nativeApk = null, appScheme = "" } = {}) {
   const cleanId = String(clientId || "").trim();
-  const redirect = String(redirectUri || (typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : "")).trim();
+  const useApkBridge = nativeApk === null ? isNativeApp() : Boolean(nativeApk);
+  const redirect = String(
+    redirectUri
+    || (useApkBridge
+      ? APK_OAUTH_BRIDGE_URL
+      : (typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : ""))
+  ).trim();
+  const state = useApkBridge
+    ? `${APK_OAUTH_STATE_PREFIX}${sanitizeNativeAppScheme(appScheme || getNativeAppScheme())}`
+    : "talk-gdrive-sync";
   const params = new URLSearchParams({
     client_id: cleanId,
     redirect_uri: redirect,
     response_type: "token",
     scope: GDRIVE_SCOPE,
     include_granted_scopes: "true",
-    state: "talk-gdrive-sync"
+    state
   });
   if (!silent) params.set("prompt", "select_account");
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+}
+
+export function buildApkReturnIntentUrl({ scheme = DEFAULT_NATIVE_APP_SCHEME, accessToken = "", expiresIn = 3500, error = "" } = {}) {
+  const safeScheme = sanitizeNativeAppScheme(scheme);
+  const params = new URLSearchParams({ state: `${APK_OAUTH_STATE_PREFIX}${safeScheme}` });
+  if (accessToken) {
+    params.set("access_token", String(accessToken).trim());
+    params.set("expires_in", String(Math.max(60, Number(expiresIn) || 3500)));
+  } else if (error) {
+    params.set("error", String(error).trim());
+  }
+  return `intent://oauth-callback?${params.toString()}#Intent;scheme=${safeScheme};package=${safeScheme};end`;
+}
+
+export function buildApkReturnSchemeUrl({ scheme = DEFAULT_NATIVE_APP_SCHEME, accessToken = "", expiresIn = 3500, error = "" } = {}) {
+  const safeScheme = sanitizeNativeAppScheme(scheme);
+  const params = new URLSearchParams({ state: `${APK_OAUTH_STATE_PREFIX}${safeScheme}` });
+  if (accessToken) {
+    params.set("access_token", String(accessToken).trim());
+    params.set("expires_in", String(Math.max(60, Number(expiresIn) || 3500)));
+  } else if (error) {
+    params.set("error", String(error).trim());
+  }
+  return `${safeScheme}://oauth-callback?${params.toString()}`;
+}
+
+export function parseGdriveOAuthUrl(rawUrl, now = Date.now()) {
+  const text = String(rawUrl || "").trim();
+  if (!text) return null;
+  const hashIdx = text.indexOf("#");
+  const queryIdx = text.indexOf("?");
+  const hashPart = hashIdx >= 0 ? text.slice(hashIdx + 1) : "";
+  const queryPart = queryIdx >= 0 ? text.slice(queryIdx + 1, hashIdx >= 0 && hashIdx > queryIdx ? hashIdx : text.length) : "";
+  const hashParams = new URLSearchParams(hashPart);
+  const queryParams = new URLSearchParams(queryPart);
+  const pick = (key) => String(hashParams.get(key) || queryParams.get(key) || "").trim();
+
+  const state = pick("state");
+  const token = pick("access_token");
+  const error = pick("error_description") || pick("error");
+  const isTalkOAuth = state.startsWith("talk-gdrive-sync") || text.includes("://oauth-callback");
+  if (!isTalkOAuth || (!token && !error)) return null;
+
+  const isApkState = state.startsWith(APK_OAUTH_STATE_PREFIX);
+  const scheme = isApkState ? sanitizeNativeAppScheme(state.slice(APK_OAUTH_STATE_PREFIX.length)) : DEFAULT_NATIVE_APP_SCHEME;
+  const expiresIn = Math.max(60, Number(pick("expires_in")) || 3500);
+  return {
+    accessToken: token,
+    expiresIn,
+    expiresAt: token ? now + expiresIn * 1000 : 0,
+    state,
+    isApkState,
+    scheme,
+    error
+  };
 }
 
 let gisLoadPromise = null;
@@ -914,18 +998,14 @@ export async function requestGdriveTokenViaGis(clientId, { silent = false } = {}
  */
 export function captureGdriveTokenFromHash() {
   if (typeof window === "undefined") return null;
-  const hash = String(window.location.hash || "");
-  if (!hash.includes("access_token=") || !hash.includes("state=talk-gdrive-sync")) return null;
-  const params = new URLSearchParams(hash.replace(/^#/, ""));
-  const token = String(params.get("access_token") || "").trim();
-  if (!token) return null;
-  const expiresInSec = Math.max(60, Number(params.get("expires_in")) || 3500);
+  const parsed = parseGdriveOAuthUrl(window.location.href);
+  if (!parsed) return null;
   try {
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    window.history.replaceState(null, "", window.location.pathname);
   } catch (_) { /* no-op */ }
   return {
-    accessToken: token,
-    expiresAt: Date.now() + expiresInSec * 1000
+    ...parsed,
+    apkBridge: Boolean(parsed.isApkState && !isNativeApp())
   };
 }
 

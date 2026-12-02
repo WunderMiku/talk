@@ -95,6 +95,28 @@
     }, 32);
   }
 
+  // Handle Android deep-link OAuth return (e.g. app.wundermiku.talk://oauth-callback?access_token=...)
+  function handleIncomingAppUrl(rawUrl) {
+    const url = String(rawUrl || "").trim();
+    if (!url) return;
+    if (url.includes("oauth-callback") || url.includes("access_token=") || url.includes("state=talk-gdrive-sync")) {
+      window.__TALK_PENDING_OAUTH_URL__ = url;
+      window.dispatchEvent(new CustomEvent("talk:oauth-callback", { detail: { url } }));
+    }
+  }
+
+  if (appPlugin?.addListener) {
+    appPlugin.addListener("appUrlOpen", (data) => {
+      handleIncomingAppUrl(data?.url);
+      kickRepaint();
+    });
+  }
+  if (appPlugin?.getLaunchUrl) {
+    appPlugin.getLaunchUrl().then((res) => {
+      handleIncomingAppUrl(res?.url);
+    }).catch(() => {});
+  }
+
   if (appPlugin?.addListener) {
     appPlugin.addListener("appStateChange", (state) => {
       if (state && state.isActive) kickRepaint();

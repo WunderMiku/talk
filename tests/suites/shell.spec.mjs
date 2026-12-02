@@ -146,5 +146,7 @@ suite("shell · build versions, SW precache & static integrity (unit)", { timeou
     const nativeSetup = fs.readFileSync(path.join(ROOT, "scripts/setup-android-native.mjs"), "utf8");
     t.expect(nativeSetup.includes("WindowInsetsCompat.Type.ime()")).toBe(true);
     t.expect(nativeSetup.includes("adjustResize")).toBe(true);
+    t.expect(nativeSetup.includes("custom_url_scheme")).toBe(true);
+    t.expect(nativeSetup.includes("TalkNativeMeta")).toBe(true);
   });
 });

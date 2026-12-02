@@ -1694,10 +1694,10 @@ export function createSettingsSheet({
         $("#sync-gdrive-client-id", overlayRoot || document)?.focus();
         return;
       }
-      // Inside Android/Capacitor WebView, GIS popup (`window.open`) loses `window.opener`
-      // and stalls on a blank screen after login; use full-page redirect back to `https://localhost/`.
+      // Inside Android/Capacitor APK, open Google OAuth in the system browser and return via
+      // the hosted HTTPS bridge page -> Android intent:// -> app.wundermiku.talk://oauth-callback.
       if (isNativeApp()) {
-        window.location.href = buildGdriveAuthUrl(clientId, currentRedirectUri(), { silent: Boolean(cfg.gdriveAuthorized) });
+        window.location.href = buildGdriveAuthUrl(clientId, "", { silent: Boolean(cfg.gdriveAuthorized), nativeApk: true });
         return;
       }
       syncBusy = true;
@@ -1779,7 +1779,7 @@ export function createSettingsSheet({
           const clientId = effectiveGdriveClientId(cfg);
           if (clientId) {
             if (isNativeApp()) {
-              window.location.href = buildGdriveAuthUrl(clientId, currentRedirectUri(), { silent: true });
+              window.location.href = buildGdriveAuthUrl(clientId, "", { silent: true, nativeApk: true });
               return;
             }
             syncStatusMessage = "正在自动续期 Google 令牌…";
@@ -1935,6 +1935,12 @@ export function createSettingsSheet({
     renderSettingsContent,
     handleSyncBundleFile,
     refreshRssSettingsCard,
+    refreshCloudSyncCard: () => {
+      syncEditing = false;
+      syncBusy = false;
+      syncStatusMessage = "已连接 · Google Drive";
+      refreshCloudSyncCard();
+    },
     scheduleSettingsCommit,
     commitSettingsDraft,
     flushSettingsDraft,

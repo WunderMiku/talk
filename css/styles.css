@@ -12639,6 +12639,60 @@ html[data-lang-mode="pure-en"] .practice-natural-en {
   color: #fff;
   border-color: transparent;
 }
+
+.apk-oauth-bridge {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--paper, #f3f0e7) 96%, transparent);
+  backdrop-filter: blur(8px);
+}
+.apk-oauth-bridge-card {
+  width: min(100%, 360px);
+  padding: 28px 24px;
+  border-radius: 18px;
+  border: 1px solid var(--line, rgba(23, 24, 19, 0.14));
+  background: var(--card, #fbf9f3);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+}
+.apk-oauth-bridge-mark {
+  font-family: var(--serif, Georgia, serif);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: var(--ink, #171813);
+}
+.apk-oauth-bridge-card h2 {
+  margin: 0;
+  font-size: 19px;
+  color: var(--ink, #171813);
+}
+.apk-oauth-bridge-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted, #666);
+}
+.apk-oauth-bridge-btn {
+  width: 100%;
+  margin-top: 6px;
+  text-decoration: none;
+  justify-content: center;
+}
+.apk-oauth-bridge-alt {
+  font-size: 12.5px;
+  color: var(--muted, #666);
+  text-decoration: underline;
+  margin-top: 2px;
+}
 .sync-confirm-actions .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
