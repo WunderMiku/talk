@@ -141,7 +141,7 @@ export function createPracticeFeature({
           ${fb.demo ? `<span class="practice-demo-tag">演示诊脉</span>` : ""}
           <button class="link-btn practice-refine-btn" type="button" data-action="practice-again" data-attempt="${attr(fb.attempt)}">继续打磨</button>
         </div>
-        ${fb.attempt ? `<p class="practice-your-line"><span class="practice-row-tag">你的句子</span><span>${esc(fb.attempt)}</span></p>` : ""}
+        ${fb.attempt ? `<p class="practice-your-line"><span class="practice-row-tag">你的句子</span><span class="practice-your-text">${esc(fb.attempt)}</span></p>` : ""}
         ${fb.worked ? `<p class="practice-row"><span class="practice-row-tag is-ok">用对了</span><span>${esc(fb.worked)}</span></p>` : ""}
         ${fb.gap ? `<p class="practice-row"><span class="practice-row-tag is-gap">语境缝隙</span><span>${esc(fb.gap)}</span></p>` : ""}
         ${fb.natural ? `
@@ -207,7 +207,7 @@ export function createPracticeFeature({
     form.dataset.busy = "1";
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.textContent = "诊脉中…";
+      submitBtn.textContent = window.TALK_I18N?.t ? window.TALK_I18N.t("诊脉中…") : "诊脉中…";
     }
     if (feedbackHost) {
       feedbackHost.innerHTML = `<div class="practice-loading"><span class="loading-dots"><i></i><i></i><i></i></span><span>正在以母语编辑视角检查搭配与语域…</span></div>`;
@@ -237,7 +237,10 @@ export function createPracticeFeature({
         if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(feedbackHost);
       }
       const subEl = block ? $(".block-note", block) : null;
-      if (subEl) subEl.textContent = `已主动用过 ${nextCount} 次`;
+      if (subEl) {
+        const subText = `已主动用过 ${nextCount} 次`;
+        subEl.textContent = window.TALK_I18N?.t ? window.TALK_I18N.t(subText) : subText;
+      }
       if (input) input.value = "";
     } catch (error) {
       if (feedbackHost) {
@@ -247,7 +250,7 @@ export function createPracticeFeature({
       form.dataset.busy = "0";
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = `${icon("sparkle")} 诊脉`;
+        submitBtn.innerHTML = `${icon("sparkle")} ${window.TALK_I18N?.t ? window.TALK_I18N.t("诊脉") : "诊脉"}`;
       }
     }
   }

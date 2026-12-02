@@ -1178,6 +1178,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     if (!screen || screen.dataset.page !== "reader") return;
     screen.innerHTML = readerState.view === "doc" ? renderDocView() : renderInputPage();
     bindReaderDom(screen);
+    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(screen);
   }
 
   async function openRssArticle(article) {
@@ -1449,8 +1450,6 @@ A more mature generation of tools will learn when to get out of the way—and wh
     if (gloss) { gloss.hidden = true; gloss.innerHTML = ""; }
     const exp = root.querySelector("#reader-dock-expanded");
     if (exp) { exp.hidden = true; exp.innerHTML = ""; exp.dataset.loadedKey = ""; }
-    dock.dataset.detent = "compact";
-    dock.style.height = "";
     if (dock) {
       dock.hidden = true;
       dock.dataset.detent = "compact";
@@ -2146,8 +2145,9 @@ A more mature generation of tools will learn when to get out of the way—and wh
         const term = target.dataset.term || "";
         const saved = bridge()?.toggleSaveWord?.(term);
         target.classList.toggle("saved", Boolean(saved));
-        target.textContent = saved ? "✓ 已收" : "+ 词册";
-        target.title = saved ? "移出词册" : "收入 talk. 词册";
+        const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+        target.textContent = i18nT(saved ? "✓ 已收" : "+ 词册");
+        target.title = i18nT(saved ? "移出词册" : "收入 talk. 词册");
         bridge()?.toast?.(saved ? `已收入词册：${term}` : `已移出词册：${term}`);
       } else if (act === "speak-section") {
         const idx = Number(target.dataset.blockIndex);
@@ -2239,14 +2239,15 @@ A more mature generation of tools will learn when to get out of the way—and wh
         readerState.modalOpen = false;
         renderIntoScreen();
         const prevTitle = document.title;
-        const rawDocTitle = (readerState.doc?.title || readerState.overview?.titleZh || "长文").trim();
+        const rawDocTitle = (readerState.doc?.title || readerState.overview?.titleZh || (window.TALK_I18N?.lang === "en" ? "Article" : "长文")).trim();
         const cleanedTitle = rawDocTitle.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
         const safePdfTitle = cleanedTitle.length <= 120
           ? cleanedTitle
           : cleanedTitle.slice(0, 120).replace(/\s+\S*$/, "").trim() || cleanedTitle.slice(0, 120);
-        document.title = `${safePdfTitle}-精读`;
+        const pdfSuffix = window.TALK_I18N?.lang === "en" ? "-Reader" : "-精读";
+        document.title = `${safePdfTitle}${pdfSuffix}`;
         const restoreTitle = () => {
-          if (document.title === `${safePdfTitle}-精读`) document.title = prevTitle;
+          if (document.title === `${safePdfTitle}${pdfSuffix}`) document.title = prevTitle;
         };
         window.addEventListener("afterprint", restoreTitle, { once: true });
         window.setTimeout(() => {
@@ -2280,7 +2281,8 @@ A more mature generation of tools will learn when to get out of the way—and wh
           const open = slot.dataset.open === "1";
           slot.dataset.open = open ? "0" : "1";
           slot.textContent = open ? "________" : slot.dataset.answer;
-          target.textContent = open ? "核对答案" : "隐藏答案";
+          const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+        target.textContent = i18nT(open ? "核对答案" : "隐藏答案");
         }
       }
     });

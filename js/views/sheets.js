@@ -307,6 +307,7 @@ export function createSheetController({
     if (!payload) return;
     holder.innerHTML = wordSheetContent(payload);
     holder.scrollTop = 0;
+    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(holder);
     const content = $(".sheet-content", holder);
     if (content && !reduceMotion) {
       content.animate(
@@ -371,6 +372,7 @@ export function createSheetController({
       getStorageEstimate ? getStorageEstimate() : Promise.resolve({ usage: 0, quota: 0, persisted: false })
     ]);
     if (!holder.isConnected) return;
+    const dateLocale = window.TALK_I18N?.lang === "en" ? "en-US" : "zh-CN";
     const totalBytes = words.bytes + audio.bytes;
     const quotaText = quotaEst.quota > 0
       ? `本机可用配额 ${formatBytes(quotaEst.quota)}${quotaEst.persisted ? " · 已开启持久化" : ""}；书库、词条、寻词与精读均存 IndexedDB。`
@@ -404,11 +406,11 @@ export function createSheetController({
           ${recent.map((entry) => entry.kind === "chunk"
             ? `<button class="cache-word-item" type="button" data-action="lookup" data-type="chunk" data-query="${attr(entry.word)}">
                 <span><strong>${esc(entry.word)}</strong><small>意群 · ${esc(entry.detail)} · ${formatBytes(entry.bytes)}</small></span>
-                <span class="cache-word-date">${entry.at ? new Date(entry.at).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }) : "—"}</span>
+                <span class="cache-word-date">${entry.at ? new Date(entry.at).toLocaleDateString(dateLocale, { month: "numeric", day: "numeric" }) : "—"}</span>
               </button>`
             : `<button class="cache-word-item" type="button" data-action="word" data-word="${attr(entry.word)}">
                 <span><strong>${esc(entry.word)}</strong><small>${esc(entry.detail)} · ${formatBytes(entry.bytes)}</small></span>
-                <span class="cache-word-date">${entry.at ? new Date(entry.at).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }) : "—"}</span>
+                <span class="cache-word-date">${entry.at ? new Date(entry.at).toLocaleDateString(dateLocale, { month: "numeric", day: "numeric" }) : "—"}</span>
               </button>`).join("")}
         </div>` : `<p class="field-hint">还没有缓存词条。查一个模型词条后，它会出现在这里。</p>`}
         ${words.count > recent.length ? `<p class="field-hint">只显示最近 ${recent.length} 条，共 ${words.count} 条。</p>` : ""}
@@ -422,6 +424,7 @@ export function createSheetController({
         </div>
       </div>`;
     holder.scrollTop = 0;
+    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(holder);
   }
 
   function refreshCacheUi() {
@@ -478,7 +481,8 @@ export function createSheetController({
     },
     async "clear-audio-cache"({ event }) {
       event.preventDefault();
-      if (!window.confirm("清空所有已生成的语音缓存？")) return;
+      const msg = window.TALK_I18N?.t ? window.TALK_I18N.t("清空所有已生成的语音缓存？") : "清空所有已生成的语音缓存？";
+      if (!window.confirm(msg)) return;
       await clearAudioCache();
       refreshCacheUi();
       toast("语音缓存已清空");

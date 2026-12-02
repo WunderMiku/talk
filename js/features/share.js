@@ -61,6 +61,7 @@ function shareCardCanvas(data) {
 
   // title
   let y = 320;
+  const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
   const titleSize = data.kind === "句子" ? 66 : 104;
   ctx.fillStyle = ink;
   ctx.font = `800 ${titleSize}px ${family}`;
@@ -142,7 +143,7 @@ function shareCardCanvas(data) {
     y += 22;
     ctx.fillStyle = accentInk;
     ctx.font = `500 24px ${mono}`;
-    ctx.fillText("搭配", pad, y);
+    ctx.fillText(i18nT("搭配"), pad, y);
     ctx.fillStyle = ink;
     ctx.font = `500 30px ${family}`;
     const text = data.collocations.join("  ·  ");
@@ -153,7 +154,7 @@ function shareCardCanvas(data) {
   if (data.family?.length) {
     ctx.fillStyle = accentInk;
     ctx.font = `500 24px ${mono}`;
-    ctx.fillText("同根", pad, y);
+    ctx.fillText(i18nT("同根"), pad, y);
     ctx.fillStyle = ink;
     ctx.font = `500 30px ${family}`;
     ctx.fillText(data.family.join("  ·  "), pad + 84, y);
@@ -165,7 +166,7 @@ function shareCardCanvas(data) {
   ctx.fillRect(pad, H - 168, W - pad * 2, 2);
   ctx.fillStyle = ink;
   ctx.font = `700 40px ${family}`;
-  ctx.fillText("把词，看透。", pad, H - 96);
+  ctx.fillText(i18nT("把词，看透。"), pad, H - 96);
   ctx.textAlign = "right";
   ctx.fillStyle = muted;
   ctx.font = `500 24px ${mono}`;
@@ -185,7 +186,7 @@ function savedSharePick() {
 
 function defaultSharePick(sections) {
   const picked = [];
-  for (const pattern of [/词义|释义/, /例句/]) {
+  for (const pattern of [/词义|释义|Senses|Core sense|Whole meaning/i, /例句|Examples/i]) {
     const hit = sections.find((section) => pattern.test(section.label) && !picked.includes(section.index));
     if (hit) picked.push(hit.index);
   }
@@ -386,6 +387,7 @@ export function createShareController({ state, screen, activeWordData, exampleFo
       body.appendChild(clone);
     }
     document.body.appendChild(stage);
+    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(stage);
     try {
       const width = 390;
       const canvas = await window.htmlToImage.toCanvas(stage, {

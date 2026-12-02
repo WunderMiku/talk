@@ -120,7 +120,7 @@ export function createSettingsSheet({
 
   function settingsStatus(text) {
     const target = $("#settings-save-status");
-    if (target) target.textContent = text;
+    if (target) target.textContent = window.TALK_I18N?.t ? window.TALK_I18N.t(text) : text;
   }
 
   function commitSettingsDraft() {
@@ -978,7 +978,8 @@ export function createSettingsSheet({
       event.preventDefault();
       const profile = state.providerDraft;
       if (!profile || !state.draft) return;
-      if (!window.confirm(`删除「${profile.model || profile.name || "这个模型"}」？`)) return;
+      const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+      if (!window.confirm(i18nT(`删除「${profile.model || profile.name || "这个模型"}」？`))) return;
       state.draft.profiles = state.draft.profiles.filter((item) => item.id !== profile.id);
       state.draft = state.draft.profiles.length
         ? applyProfileToSettings(state.draft, state.draft.profiles[0])
@@ -991,7 +992,8 @@ export function createSettingsSheet({
       if (!state.draft || state.draft.profiles.length <= 1) return;
       const current = activeProfile(state.draft);
       if (!current) return;
-      if (!window.confirm(`删除「${current.name}」？`)) return;
+      const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+      if (!window.confirm(i18nT(`删除「${current.name}」？`))) return;
       state.draft.profiles = state.draft.profiles.filter((item) => item.id !== current.id);
       const next = state.draft.profiles[0];
       state.draft = applyProfileToSettings(state.draft, next);

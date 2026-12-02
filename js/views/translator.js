@@ -144,8 +144,10 @@ export function createTranslatorView({
       const check = button.querySelector(".translator-style-check");
       if (check) check.textContent = selected ? "✓" : "";
     });
+    const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+    const countText = i18nT(`已选 ${state.translatorStyles.length} / ${styles.length}`);
     $$(".translator-style-count").forEach((count) => {
-      count.textContent = `已选 ${state.translatorStyles.length} / ${styles.length}`;
+      if (count.textContent !== countText) count.textContent = countText;
     });
   }
 
@@ -195,13 +197,15 @@ export function createTranslatorView({
     const value = input?.value.trim() || "";
     const shown = workspaceInput ? workspaceInput.value : (input?.value || "");
     const activeSample = shown.trim() || value;
-    const text = state.translatorMode === "zh"
+    const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+    const rawText = state.translatorMode === "zh"
       ? "中 → 英"
       : state.translatorMode === "en"
         ? "英 → 英"
         : activeSample
           ? detectSourceLanguage(activeSample) === "zh" ? "自动 · 中 → 英" : "自动 · 英 → 英"
           : "自动识别";
+    const text = i18nT(rawText);
     $$(".translator-language").forEach((label) => {
       if (label.textContent !== text) label.textContent = text;
     });
@@ -210,7 +214,7 @@ export function createTranslatorView({
       applyInputMode(input, typingLang);
       applyInputMode(workspaceInput, typingLang);
     }
-    const charLabel = `${shown.length} 字`;
+    const charLabel = i18nT(`${shown.length} 字`);
     $$(".translator-char-count").forEach((label) => {
       if (label.textContent !== charLabel) label.textContent = charLabel;
     });

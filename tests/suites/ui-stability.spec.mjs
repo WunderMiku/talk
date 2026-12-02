@@ -1568,4 +1568,57 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(motionPage.errors).toEqual([]);
     await motionPage.close();
   });
+
+  s.test("English UI mode translates Home, Settings, Reader & Word chrome cleanly and restores Chinese losslessly", async (state, t) => {
+    const page = await state.env.newPage();
+    await page.open("/");
+
+    // Switch to English via Settings -> Appearance -> English.
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="en"]');
+    await page.waitForTimeout(80);
+
+    // Module bar must translate all 3 workspaces including Reader (精读).
+    const moduleLabels = await page.locator(".module-btn").allInnerTexts();
+    t.expect(moduleLabels).toEqual(["Dictionary", "Translate", "Reader"]);
+
+    // Settings footer & tabs should have no leftover Chinese chrome.
+    const settingsTabs = await page.locator(".settings-tab").allInnerTexts();
+    t.expect(settingsTabs.some((txt) => /[\u4e00-\u9fff]/.test(txt))).toBe(false);
+
+    // Close settings and verify Home + Reader chrome are translated.
+    await page.click('[data-action="save-settings"]');
+    await page.waitForTimeout(100);
+    t.expect(await page.evaluate(() => document.title)).toContain("English, in context");
+
+    // Typing into search input in English mode must keep detect label in English (no Chinese flicker).
+    await page.fill("#search-input", "ephemeral");
+    const detectLabel = await page.locator("#detect-label").innerText();
+    t.expect(/[\u4e00-\u9fff]/.test(detectLabel)).toBe(false);
+
+    // Open Reader workspace and verify its chrome has no untranslated Chinese headings/buttons.
+    await page.click('[data-action="module"][data-module="reader"]');
+    await page.waitForSelector(".reader-page");
+    await page.waitForTimeout(80);
+    const readerChrome = await page.evaluate(() => ({
+      eyebrow: document.querySelector(".reader-eyebrow")?.textContent?.trim() || "",
+      title: document.querySelector(".reader-title")?.textContent?.trim() || "",
+      startBtn: document.querySelector('[data-reader-action="start-read"]')?.textContent?.trim() || ""
+    }));
+    t.expect(/[\u4e00-\u9fff]/.test(readerChrome.eyebrow)).toBe(false);
+    t.expect(/[\u4e00-\u9fff]/.test(readerChrome.title)).toBe(false);
+    t.expect(readerChrome.startBtn).toBe("Start reading");
+
+    // Switch back to Chinese and verify exact restoration of module labels & title.
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="zh"]');
+    await page.waitForTimeout(80);
+    const zhModules = await page.locator(".module-btn").allInnerTexts();
+    t.expect(zhModules).toEqual(["词典", "翻译", "精读"]);
+    t.expect(page.errors).toEqual([]);
+  });
 });

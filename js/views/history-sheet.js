@@ -447,7 +447,8 @@ export function createHistorySheet({
     },
     "wb-create-book"({ event }) {
       event.preventDefault();
-      const name = window.prompt("新建主题词汇书名称（如：科技与产品、外刊高频）");
+      const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+      const name = window.prompt(i18nT("新建主题词汇书名称（如：科技与产品、外刊高频）"));
       if (!name || !name.trim() || !window.TALK_WORDBOOKS) return;
       const created = window.TALK_WORDBOOKS.createBook(name.trim());
       if (created) {
@@ -462,7 +463,8 @@ export function createHistorySheet({
       const bid = target.dataset.bookId;
       const book = window.TALK_WORDBOOKS?.getBook(bid);
       if (!book || book.system) return;
-      const next = window.prompt("重命名词汇书", book.name);
+      const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+      const next = window.prompt(i18nT("重命名词汇书"), book.name);
       if (next && next.trim() && window.TALK_WORDBOOKS.renameBook(bid, next.trim())) {
         renderHistoryContent();
         toast("已重命名");
@@ -474,7 +476,8 @@ export function createHistorySheet({
       const bid = target.dataset.bookId;
       const book = window.TALK_WORDBOOKS?.getBook(bid);
       if (!book || book.system) return;
-      if (!window.confirm(`删除「${book.name}」？里面的 ${book.items.length} 个词会自动退回「密集书库」，不会丢失。`)) return;
+      const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+      if (!window.confirm(i18nT(`删除「${book.name}」？里面的 ${book.items.length} 个词会自动退回「密集书库」，不会丢失。`))) return;
       const res = window.TALK_WORDBOOKS.deleteBook(bid, { rescueToDense: true });
       if (res.ok) {
         syncSavedFromWordbooks();

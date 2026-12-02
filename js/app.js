@@ -86,7 +86,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "317"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "318"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -1392,6 +1392,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       const value = contentValue(element.dataset.copy);
       if (value) element.textContent = value;
     });
+    if (window.TALK_I18N?.lang === "en") window.TALK_I18N.apply(root);
     if (root === document || root === app) scheduleInstantIndicatorSync();
   }
 
@@ -1910,18 +1911,20 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     if (!input || !label) return;
     const paradigmLabels = { word: "单词", chunk: "意群", sentence: "句子", reverse: "语境寻词" };
     const detected = state.mode === "auto" ? detectParadigm(input.value) : state.mode;
-    const nextLabel = state.mode === "auto"
+    const rawLabel = state.mode === "auto"
       ? `自动 · ${paradigmLabels[detected] || "单词"}`
       : `${paradigmLabels[state.mode] || "单词"}模式`;
+    const nextLabel = window.TALK_I18N?.t ? window.TALK_I18N.t(rawLabel) : rawLabel;
     if (label.textContent !== nextLabel) label.textContent = nextLabel;
     if (syncPlaceholder) {
-      const nextPlaceholder = state.mode === "sentence"
+      const rawPlaceholder = state.mode === "sentence"
         ? "粘贴一句想读懂的英文…"
         : state.mode === "word"
           ? "输入一个想查的单词…"
           : state.mode === "chunk"
             ? "输入一个搭配或短语，例如 take off…"
             : "输入一个单词、一个搭配，或一句中文…";
+      const nextPlaceholder = window.TALK_I18N?.t ? window.TALK_I18N.t(rawPlaceholder) : rawPlaceholder;
       if (input.placeholder !== nextPlaceholder) input.placeholder = nextPlaceholder;
     }
   }
@@ -2048,13 +2051,19 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   function toast(message) {
     if (!toastEl) return;
     if (state.toastTimer) window.clearTimeout(state.toastTimer);
-    toastEl.textContent = message;
+    toastEl.textContent = window.TALK_I18N?.t ? window.TALK_I18N.t(message) : message;
     toastEl.classList.add("show");
     state.toastTimer = window.setTimeout(() => {
       toastEl.classList.remove("show");
       state.toastTimer = null;
     }, 2300);
   }
+
+  window.addEventListener("talk:lang-change", () => {
+    document.title = pageTitle(state.route);
+    updateSearchMeta({ syncPlaceholder: true });
+    scheduleInstantIndicatorSync();
+  });
 
   let lastWordbookStorageWarn = 0;
   window.addEventListener("talk:wordbook-storage-error", () => {

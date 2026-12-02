@@ -453,7 +453,10 @@ export function createWordView({
       event.preventDefault();
       const targetWord = target.dataset.word || "";
       if (!targetWord) return;
-      if (!window.confirm("删除这个词的本地缓存？相关拼写也会一起删除。")) return;
+      const confirmMsg = window.TALK_I18N?.t
+        ? window.TALK_I18N.t("删除这个词的本地缓存？相关拼写也会一起删除。")
+        : "删除这个词的本地缓存？相关拼写也会一起删除。";
+      if (!window.confirm(confirmMsg)) return;
       const removed = await deleteWordCacheFor(targetWord);
       toast(removed ? "已删除这条缓存" : "没有找到对应缓存");
       if (state.wordLayers.length) closeTopWordLayer();

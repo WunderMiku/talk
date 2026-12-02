@@ -11036,38 +11036,51 @@ html.motion-ready .reveal.reveal-soft.is-in {
 }
 
 .reverse-turn .reverse-markdown {
-  font-size: 16.5px;
-  line-height: 1.82;
+  font-size: 16px;
+  line-height: 1.78;
   color: var(--ink);
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 .reverse-markdown > *:first-child { margin-top: 0; }
 .reverse-markdown > *:last-child { margin-bottom: 0; }
-.reverse-markdown p { margin: 0 0 14px; }
+.reverse-markdown p { margin: 0 0 13px; }
 .reverse-markdown h3,
 .reverse-markdown h4,
 .reverse-markdown h5 {
-  margin: 26px 0 8px;
-  font-size: 17px;
+  margin: 22px 0 8px;
+  font-size: 16.5px;
   font-weight: 700;
+  line-height: 1.4;
   letter-spacing: -0.01em;
 }
 .reverse-markdown ul,
 .reverse-markdown ol {
   margin: 0 0 16px;
-  padding-left: 1.25em;
+  padding-left: 1.2em;
 }
-.reverse-markdown li { margin: 4px 0; }
-.reverse-markdown blockquote {
-  margin: 18px 0;
-  padding: 10px 0 10px 14px;
-  border-left: 2px solid var(--border-strong);
+.reverse-markdown li {
+  margin: 7px 0;
+  padding-left: 2px;
+}
+.reverse-markdown li::marker {
   color: var(--muted);
+}
+.reverse-markdown blockquote {
+  margin: 16px 0;
+  padding: 10px 14px;
+  border-left: 2.5px solid var(--border-strong);
+  border-radius: 0 var(--radius-sm, 10px) var(--radius-sm, 10px) 0;
+  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  color: var(--ink-soft, var(--muted));
   font-size: 15.5px;
+  line-height: 1.7;
 }
 .reverse-markdown blockquote p { margin: 0 0 6px; }
 .reverse-markdown blockquote p:last-child { margin-bottom: 0; }
 .reverse-markdown strong { font-weight: 680; }
+.reverse-markdown del { opacity: 0.6; }
 .reverse-markdown code {
   padding: 1px 5px;
   border-radius: 5px;
@@ -11083,6 +11096,56 @@ html.motion-ready .reveal.reveal-soft.is-in {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 .reverse-markdown pre code { padding: 0; background: none; }
+
+/* Markdown pipe tables are automatically converted into stacked mobile cards */
+.reverse-markdown .rev-compare-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+.reverse-markdown .rev-compare-card {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 12px);
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+}
+.reverse-markdown .rev-compare-head {
+  font-size: 15.5px;
+  font-weight: 660;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.reverse-markdown .rev-compare-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+.reverse-markdown .rev-compare-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14.5px;
+  line-height: 1.62;
+}
+.reverse-markdown .rev-compare-k {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--muted);
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.reverse-markdown .rev-compare-v {
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--ink-soft, var(--ink));
+}
 
 .rev-anchor {
   display: inline;

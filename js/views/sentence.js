@@ -467,7 +467,7 @@ export function createSentenceView({
           ${blockHead(nextNo(), multi ? "整段意译" : "整句意译", "中文翻译")}
           <div class="translation-card">
             <span class="translation-label">${icon("quote")} ${multi ? "整段理解" : "整句理解"}</span>
-            <p class="translation-text" data-l2-mask>${esc(wholeTranslation || "连接模型后生成翻译。")}</p>
+            <p class="translation-text" data-l2-mask>${esc(wholeTranslation || (window.TALK_I18N?.t ? window.TALK_I18N.t("连接模型后生成翻译。") : "连接模型后生成翻译。"))}</p>
             ${sentence.tone ? `<span class="translation-tone" data-l2-mask>${esc(sentence.tone)}</span>` : ""}
           </div>
           ${(sentence.tone || sentence.syntax || sentence.structure) ? `

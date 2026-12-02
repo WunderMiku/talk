@@ -428,4 +428,30 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(ldRes.content).toContain("dedicated bus corridors cut commute times in half");
     t.expect(ldRes.paragraphs >= 2).toBe(true);
   });
+
+  s.test("markdownLite converts pipe tables into stacked mobile comparison cards and supports italic/strike", async (_state, t) => {
+    const md = [
+      "对比：",
+      "",
+      "| 表达 | 语气 | 适用场景 |",
+      "| --- | --- | --- |",
+      "| [[rain-soaked]] | *文学感* | 小说、散文 |",
+      "| rain-drenched | ~~偏弱~~ **画面感强** | 暴雨描写 |"
+    ].join("\n");
+    const html = markdownLite(md, true);
+    t.expect(html.includes("<table")).toBe(false);
+    t.expect(html.includes("| --- |")).toBe(false);
+    t.expect(html.includes("rev-compare-list")).toBe(true);
+    t.expect((html.match(/class="rev-compare-card"/g) || []).length).toBe(2);
+    t.expect(html.includes('data-text="rain-soaked"')).toBe(true);
+    t.expect(html.includes('data-text="rain-drenched"')).toBe(true);
+    t.expect(html.includes("<em>文学感</em>")).toBe(true);
+    t.expect(html.includes("<del>偏弱</del>")).toBe(true);
+    t.expect(html.includes("<strong>画面感强</strong>")).toBe(true);
+
+    // Streaming half-written table should not leak raw separator syntax.
+    const partial = "| 表达 | 语气 |\n| --- | --- |\n";
+    const partialHtml = markdownLite(partial, false);
+    t.expect(partialHtml.includes("| --- |")).toBe(false);
+  });
 });

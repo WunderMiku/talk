@@ -164,4 +164,29 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     t.expect(await page.locator(".reverse-turn.is-error").count()).toBe(0);
     t.expect(page.errors.filter((msg) => !msg.includes("status of 500"))).toEqual([]);
   });
+
+  s.test("converts Markdown tables into mobile-friendly comparison cards with clickable anchors", async (state, t) => {
+    const TABLE_NOTE = [
+      "按语境对比如下：",
+      "",
+      "| 表达 | 语气 | 场景 |",
+      "| --- | --- | --- |",
+      "| [[absurdity]] | 冷静客观 | 书面评论 |",
+      "| [[take off]] | 轻松口语 | 日常聊天 |"
+    ].join("\n");
+    state.env.server.mock.setFallback("*", { content: TABLE_NOTE });
+    const page = await state.env.newPage();
+    await page.open("/");
+    await page.fill("#search-input", "对比两个表达的语气");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("reverse");
+    await page.waitForSelector(".rev-compare-card");
+
+    t.expect(await page.locator(".rev-compare-card").count()).toBe(2);
+    t.expect(await page.locator(".reverse-markdown table").count()).toBe(0);
+    t.expect(await page.locator(".rev-compare-card .rev-anchor").count()).toBe(2);
+    t.expect(await page.evaluate(() => document.body.innerText.includes("| --- |"))).toBe(false);
+    state.env.server.mock.setFallback("*", { content: NOTE });
+    t.expect(page.errors).toEqual([]);
+  });
 });

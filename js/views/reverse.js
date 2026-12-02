@@ -223,15 +223,16 @@ export function createReverseView({
     const busy = isReverseBusy();
     sendBtn.classList.toggle("is-stop", busy);
     sendBtn.type = busy ? "button" : "submit";
+    const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
     if (busy) {
       sendBtn.dataset.action = "reverse-stop";
-      sendBtn.setAttribute("aria-label", "停止生成");
-      sendBtn.title = "停止生成";
+      sendBtn.setAttribute("aria-label", i18nT("停止生成"));
+      sendBtn.title = i18nT("停止生成");
       sendBtn.innerHTML = `<span class="stop-square" aria-hidden="true"></span>`;
     } else {
       delete sendBtn.dataset.action;
-      sendBtn.setAttribute("aria-label", "发送");
-      sendBtn.title = "发送";
+      sendBtn.setAttribute("aria-label", i18nT("发送"));
+      sendBtn.title = i18nT("发送");
       sendBtn.innerHTML = icon("arrowRight");
     }
   }
@@ -356,9 +357,10 @@ export function createReverseView({
     window.requestAnimationFrame(() => {
       const inp = document.querySelector("#reverse-input");
       if (inp) {
-        inp.placeholder = kind === "sentence"
+        const rawPh = kind === "sentence"
           ? "追问这句的语法、语气或更地道改写…"
           : `追问「${shorten(subject, 18)}」的用法、近义词或造句…`;
+        inp.placeholder = window.TALK_I18N?.t ? window.TALK_I18N.t(rawPh) : rawPh;
         inp.focus();
       }
     });

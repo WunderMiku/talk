@@ -26,6 +26,8 @@ export function inlineMarkup(text) {
   });
   let html = esc(working);
   html = html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  html = html.replace(/~~([^~\n]+)~~/g, "<del>$1</del>");
+  html = html.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
   html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
   html = html.replace(/\u0000(\d+)\u0000/g, (_match, index) => {
     const expression = slots[Number(index)] || "";
@@ -59,6 +61,54 @@ export function ensureMarkdownAnchors(source) {
   }).join("\n");
 }
 
+function splitTableRow(line) {
+  const trimmed = String(line || "").trim();
+  if (!trimmed.includes("|")) return null;
+  const stripped = trimmed.replace(/^\|/, "").replace(/\|$/, "");
+  const cells = [];
+  let cur = "";
+  for (let i = 0; i < stripped.length; i += 1) {
+    if (stripped[i] === "\\" && stripped[i + 1] === "|") {
+      cur += "|";
+      i += 1;
+    } else if (stripped[i] === "|") {
+      cells.push(cur.trim());
+      cur = "";
+    } else {
+      cur += stripped[i];
+    }
+  }
+  cells.push(cur.trim());
+  return cells.length >= 2 ? cells : null;
+}
+
+function isTableSeparator(line) {
+  const cells = splitTableRow(line);
+  if (!cells) return false;
+  return cells.every((cell) => /^:?-{2,}:?$/.test(cell.replace(/\s+/g, "")));
+}
+
+function renderTableAsCards(headers, rows, final) {
+  if (!rows.length) return "";
+  const cards = rows.map((cells) => {
+    const rawHead = String(cells[0] || "").trim();
+    const headSource = final && rawHead && !rawHead.includes("[[") && !/[\u4e00-\u9fff]/.test(rawHead) && /^[A-Za-z"'“(]/.test(rawHead)
+      ? `[[${rawHead.replace(/^\*\*|\*\*$/g, "").trim()}]]`
+      : rawHead;
+    const fields = [];
+    for (let i = 1; i < Math.max(headers.length, cells.length); i += 1) {
+      const value = String(cells[i] || "").trim();
+      if (!value || value === "-" || value === "—") continue;
+      const key = String(headers[i] || "").trim();
+      fields.push(
+        `<div class="rev-compare-row">${key ? `<span class="rev-compare-k">${inlineMarkup(key)}</span>` : ""}<span class="rev-compare-v">${inlineMarkup(value)}</span></div>`
+      );
+    }
+    return `<div class="rev-compare-card">${headSource ? `<div class="rev-compare-head">${inlineMarkup(headSource)}</div>` : ""}${fields.length ? `<div class="rev-compare-fields">${fields.join("")}</div>` : ""}</div>`;
+  });
+  return `<div class="rev-compare-list">${cards.join("")}</div>`;
+}
+
 export function markdownLite(source, final = true) {
   let text = String(source || "").replace(/\r\n/g, "\n");
   if (final) text = ensureMarkdownAnchors(text);
@@ -90,7 +140,9 @@ export function markdownLite(source, final = true) {
     listItems = [];
   };
 
-  for (const raw of text.split("\n")) {
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i += 1) {
+    const raw = lines[i];
     const line = raw.replace(/\s+$/, "");
     if (/^```/.test(line)) {
       flushParagraph(); flushQuote(); flushList();
@@ -103,6 +155,26 @@ export function markdownLite(source, final = true) {
     if (/^ {0,3}([-*_])(?: *\1){2,} *$/.test(line)) {
       flushParagraph(); flushQuote(); flushList();
       out.push('<hr class="rev-rule">');
+      continue;
+    }
+    // Convert any Markdown pipe table into mobile-friendly stacked comparison cards.
+    if (i + 1 < lines.length && splitTableRow(line) && isTableSeparator(lines[i + 1])) {
+      flushParagraph(); flushQuote(); flushList();
+      const headers = splitTableRow(line);
+      const rows = [];
+      i += 2;
+      while (i < lines.length) {
+        const rowLine = lines[i].replace(/\s+$/, "");
+        const rowCells = splitTableRow(rowLine);
+        if (!rowLine.trim() || !rowCells || isTableSeparator(rowLine)) {
+          i -= 1;
+          break;
+        }
+        rows.push(rowCells);
+        i += 1;
+      }
+      const cardsHtml = renderTableAsCards(headers, rows, final);
+      if (cardsHtml) out.push(cardsHtml);
       continue;
     }
     const heading = line.match(/^(#{1,4})\s+(.*)$/);
@@ -118,14 +190,14 @@ export function markdownLite(source, final = true) {
       quote.push(inlineMarkup(quoted[1]));
       continue;
     }
-    const bullets = line.match(/^[-*]\s+(.*)$/);
+    const bullets = line.match(/^\s*[-*•]\s+(.*)$/);
     if (bullets) {
       flushParagraph(); flushQuote();
       if (list !== "ul") { flushList(); list = "ul"; }
       listItems.push(`<li>${inlineMarkup(bullets[1])}</li>`);
       continue;
     }
-    const numbered = line.match(/^\d+[.)]\s+(.*)$/);
+    const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
     if (numbered) {
       flushParagraph(); flushQuote();
       if (list !== "ol") { flushList(); list = "ol"; }
