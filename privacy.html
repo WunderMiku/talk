@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — talk.</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <style>
+    :root {
+      --paper: #f3f0e7;
+      --card: #fbf9f3;
+      --ink: #171813;
+      --ink-soft: #3a3b33;
+      --muted: #6e6f65;
+      --line: rgba(23, 24, 19, 0.12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 18px 64px;
+      background: var(--paper);
+      color: var(--ink);
+      font: 400 16px/1.72 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Noto Sans SC", sans-serif;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 28px 26px 34px;
+    }
+    .brand {
+      font-weight: 800;
+      font-size: 24px;
+      letter-spacing: -0.04em;
+      text-decoration: none;
+      color: var(--ink);
+    }
+    h1 {
+      margin: 14px 0 6px;
+      font-size: 28px;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .meta {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    h2 {
+      margin: 24px 0 8px;
+      font-size: 18px;
+      line-height: 1.35;
+    }
+    p, li { color: var(--ink-soft); }
+    ul { padding-left: 20px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9em;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(23, 24, 19, 0.06);
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--line);
+      margin: 28px 0;
+    }
+    a { color: var(--ink); }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="brand" href="./">talk.</a>
+    <h1>Privacy Policy / 隐私政策</h1>
+    <p class="meta">Effective Date: 2026-12-02 · Application: <strong>talk.</strong> (<code>https://wundermiku.github.io/talk/</code>)</p>
+
+    <h2>1. Local-First, Serverless Design</h2>
+    <p>
+      <strong>talk.</strong> is an open-source, static, local-first English dictionary, translator, and intensive reader.
+      We operate <strong>no backend servers</strong> and do <strong>not</strong> collect, sell, share, or transmit your personal data, vocabulary lists, reading history, or API keys to the developer or any third-party analytics service.
+    </p>
+    <p>
+      All vocabulary entries, wordbooks, caches, and settings are stored exclusively on your own device (in browser <code>IndexedDB</code> and <code>localStorage</code>). Sensitive credentials such as AI API keys and sync tokens are sealed locally with WebCrypto AES-GCM.
+    </p>
+
+    <h2>2. Optional Google Drive Cloud Sync (Google API Limited Use)</h2>
+    <p>
+      If you choose to enable Google Drive Cloud Sync, <strong>talk.</strong> requests only the narrow, non-sensitive OAuth scope:
+    </p>
+    <ul>
+      <li><code>https://www.googleapis.com/auth/drive.appdata</code> — access strictly to a private hidden application folder (<code>appDataFolder</code>) inside your own Google Drive.</li>
+    </ul>
+    <p>
+      <strong>talk.</strong> cannot view, list, read, modify, or delete any other files in your Google Drive.
+      Sync only happens when you explicitly click Push or Pull and confirm the previewed changes. Your synced snapshot contains only your own wordbooks, cached dictionary entries, and (if opted in) reading booklets — never your AI API keys.
+    </p>
+    <p>
+      <strong>talk.</strong>'s use and transfer of information received from Google APIs strictly adheres to the
+      <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>,
+      including the Limited Use requirements.
+    </p>
+
+    <h2>3. Data Deletion &amp; Revoking Access</h2>
+    <ul>
+      <li>You can delete all local data anytime in <strong>Settings → Data</strong> or by clearing site data in your browser.</li>
+      <li>You can revoke Google Drive access anytime in your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account Permissions</a> and remove app data from Google Drive settings.</li>
+    </ul>
+
+    <hr />
+
+    <h2>中文说明</h2>
+    <p>
+      <strong>talk.</strong> 是一款纯前端静态、本地优先的英语词典与精读应用，<strong>没有开发者后端服务器</strong>，不会收集、上传或统计你的查词记录、词汇书、精读文章或任何 API 密钥。
+    </p>
+    <p>
+      当你主动开启 Google Drive 云同步时，本应用仅申请非敏感权限 <code>drive.appdata</code>，只在你自己的 Google 云盘隐藏应用空间中读写你本人的词册与缓存快照，<strong>无法访问你云盘中的任何其他文件</strong>。所有推送与下载均需你手动触发并二次确认，你随时可以在本机或 Google 账号权限页撤销授权并清除数据。
+    </p>
+
+    <h2>Contact / 联系方式</h2>
+    <p>
+      Questions or feedback: <a href="https://github.com/WunderMiku/talk/issues" target="_blank" rel="noopener noreferrer">github.com/WunderMiku/talk/issues</a>
+    </p>
+  </main>
+</body>
+</html>

@@ -1425,7 +1425,32 @@
     "已连接 · GitHub": "Connected · GitHub",
     "已连接 · Google Drive": "Connected · Google Drive",
     "同步将包含精读文档": "Sync will include Intensive Reader docs",
-    "仅同步词册与缓存": "Syncing wordbooks & caches only"
+    "仅同步词册与缓存": "Syncing wordbooks & caches only",
+    "跨设备同步": "Sync Across Devices",
+    "切换方式": "Change",
+    "词册 + 缓存互补": "Wordbooks + Caches",
+    "合并包互传": "Offline Merge Bundle",
+    "免账号 · 微信/隔空投送": "No account · Share file",
+    "导出合并包": "Export Bundle",
+    "导入合并包": "Import Bundle",
+    "同时包含精读文档": "Include Intensive Reader docs",
+    "在线云同步": "Cloud Sync",
+    "点开链接，拉到底点绿色按钮生成钥匙": "Open link, scroll down & tap Generate token",
+    "把复制的钥匙粘进来": "Paste the key you copied",
+    "创建 Web 凭据，把下方网址粘进重定向 URI": "Create a Web OAuth client with this redirect URL",
+    "粘入客户端 ID，点登录授权": "Paste Client ID, then sign in",
+    "使用 Google 账号登录": "Sign in with Google",
+    "本地合并包": "Local Merge Bundle",
+    "云同步状态": "Cloud sync status",
+    "云同步就绪 · GitHub": "Cloud sync ready · GitHub",
+    "云同步在线 · Google Drive": "Cloud sync active · Google Drive",
+    "云同步已暂停 · 点此 1 秒续期": "Google token expired · Tap to renew in 1s",
+    "令牌已过期": "Token expired",
+    "1 秒续期": "Renew (1s)",
+    "正在通过 Google 授权…": "Signing in with Google…",
+    "正在自动续期 Google 令牌…": "Renewing Google token…",
+    "Google 云同步已连接": "Google Drive sync connected",
+    "Google 云同步已续期": "Google Drive sync renewed"
   };
   Object.assign(DICT, EXTRA_EN_DICT);
 

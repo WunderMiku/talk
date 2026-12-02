@@ -1824,10 +1824,14 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.waitForSelector(".sync-wizard");
     await page.fill("#sync-github-token", "ghp_mock_test_token_123456");
 
-    // Connect succeeds and transitions cleanly into the Connected Card with Push / Pull actions.
+    // Connect succeeds and transitions cleanly into the Connected Card with Push / Pull actions + active corner cloud icon.
     await page.click('[data-action="cloud-sync-test"]');
     await page.waitForSelector(".sync-connected-bar");
     t.expect(await page.locator("#cloud-sync-status").innerText()).toContain("mock-user");
+    t.expect(await page.evaluate(() => {
+      const el = document.getElementById("cloud-corner");
+      return Boolean(el && !el.hidden && el.classList.contains("is-active"));
+    })).toBe(true);
 
     // Click Pull -> opens mandatory Two-Step Confirmation sheet (nothing written yet!).
     await page.click('[data-action="cloud-sync-prepare"][data-direction="pull"]');

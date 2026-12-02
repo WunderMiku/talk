@@ -9,11 +9,16 @@ import { qwenTtsProfile, qwenTtsEndpoint } from "../features/tts.js";
 import {
   normalizeCloudSyncConfig,
   isCloudSyncConfigured,
+  isGdriveTokenFresh,
+  effectiveGdriveClientId,
+  buildLocalSyncBundle,
+  parseLocalSyncBundle,
   computeSyncPlan,
   testCloudConnection,
   pullCloudSnapshot,
   pushCloudSnapshot,
   buildGdriveAuthUrl,
+  requestGdriveTokenViaGis,
   currentRedirectUri,
   GITHUB_TOKEN_CREATE_URL,
   GDRIVE_ENABLE_API_URL,
@@ -125,6 +130,7 @@ export function createSettingsSheet({
   getWord,
   scheduleThemeExamples,
   rssService = null,
+  onCloudSyncChanged = () => {},
   toast
 }) {
   const VALID_TABS = new Set(["model", "reading", "appearance", "data"]);
@@ -705,25 +711,45 @@ export function createSettingsSheet({
     const configured = isCloudSyncConfigured(cfg);
     const showWizard = !configured || syncEditing;
     const providerLabel = isGithub ? "GitHub" : "Google Drive";
+    const gdriveClientId = effectiveGdriveClientId(cfg);
+    const hasBuiltinGoogle = Boolean(gdriveClientId) && !cfg.gdriveClientId;
     const lastText = cfg.lastSyncAt
       ? `${new Date(cfg.lastSyncAt).toLocaleString(window.TALK_I18N?.isEnglish ? "en-US" : "zh-CN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}${cfg.lastSyncSummary ? ` · ${cfg.lastSyncSummary}` : ""}`
       : "";
 
+    const bundleBlock = `
+        <div class="sync-bundle-bar">
+          <div class="sync-bundle-head">
+            <strong>合并包互传</strong>
+            <span class="mono">免账号 · 微信/隔空投送</span>
+          </div>
+          <div class="cache-actions">
+            <button class="btn btn-secondary cache-action-btn" type="button" data-action="sync-bundle-export" ${syncBusy ? "disabled" : ""}>导出合并包</button>
+            <button class="btn btn-secondary cache-action-btn" type="button" data-action="sync-bundle-import" ${syncBusy ? "disabled" : ""}>导入合并包</button>
+            <input id="sync-bundle-file" type="file" accept=".json,.talksync.json,application/json" hidden />
+          </div>
+          <label class="sync-checkbox-row sync-bundle-opt">
+            <input id="sync-include-reader" type="checkbox" data-action="sync-toggle-reader" ${cfg.includeReader ? "checked" : ""} />
+            <span>同时包含精读文档</span>
+          </label>
+        </div>`;
+
     if (!showWizard) {
+      const tokenExpired = !isGithub && !isGdriveTokenFresh(cfg);
       return `
       <section class="settings-card cloud-sync-card" id="cloud-sync-card">
         <div class="settings-card-head">
-          <span class="settings-subhead">云同步</span>
-          <button class="link-btn" type="button" data-action="sync-edit-open">修改配置</button>
+          <span class="settings-subhead">跨设备同步</span>
+          <button class="link-btn" type="button" data-action="sync-edit-open">切换方式</button>
         </div>
+        ${bundleBlock}
+        <div class="settings-card-divider"></div>
         <div class="sync-connected-bar">
-          <span class="sync-connected-pill"><i aria-hidden="true"></i>已连接 · ${esc(providerLabel)}</span>
-          <span class="mono">${esc(cfg.deviceName)}</span>
+          <span class="sync-connected-pill${tokenExpired ? " is-expired" : ""}"><i aria-hidden="true"></i>${tokenExpired ? "令牌已过期" : `已连接 · ${esc(providerLabel)}`}</span>
+          ${tokenExpired
+            ? `<button class="link-btn" type="button" data-action="sync-gdrive-auth" ${syncBusy ? "disabled" : ""}>1 秒续期</button>`
+            : `<span class="mono">${esc(cfg.deviceName)}</span>`}
         </div>
-        <label class="sync-checkbox-row sync-connected-opt">
-          <input id="sync-include-reader" type="checkbox" data-action="sync-toggle-reader" ${cfg.includeReader ? "checked" : ""} />
-          <span>同时同步精读文档</span>
-        </label>
         <div class="cache-actions sync-actions-row">
           <button class="btn btn-primary cache-action-btn" type="button" data-action="cloud-sync-prepare" data-direction="push" ${syncBusy ? "disabled" : ""}>推到云端 ↑</button>
           <button class="btn btn-secondary cache-action-btn" type="button" data-action="cloud-sync-prepare" data-direction="pull" ${syncBusy ? "disabled" : ""}>下载到本地 ↓</button>
@@ -736,12 +762,17 @@ export function createSettingsSheet({
     return `
       <section class="settings-card cloud-sync-card" id="cloud-sync-card">
         <div class="settings-card-head">
-          <span class="settings-subhead">云同步</span>
-          ${configured ? `<button class="link-btn" type="button" data-action="sync-edit-cancel">返回</button>` : `<span class="mono">免费 · 2 步完成</span>`}
+          <span class="settings-subhead">跨设备同步</span>
+          ${configured ? `<button class="link-btn" type="button" data-action="sync-edit-cancel">返回</button>` : `<span class="mono">词册 + 缓存互补</span>`}
         </div>
-        <div class="level-row compact" role="group" aria-label="云同步渠道">
-          <button class="level-chip${isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="github" aria-pressed="${isGithub}">GitHub（推荐）</button>
-          <button class="level-chip${!isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="gdrive" aria-pressed="${!isGithub}">Google Drive</button>
+        ${bundleBlock}
+        <div class="settings-card-divider"></div>
+        <div class="sync-cloud-head">
+          <strong>在线云同步</strong>
+          <div class="level-row compact" role="group" aria-label="云同步渠道">
+            <button class="level-chip${!isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="gdrive" aria-pressed="${!isGithub}">Google Drive</button>
+            <button class="level-chip${isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="github" aria-pressed="${isGithub}">GitHub</button>
+          </div>
         </div>
 
         ${isGithub ? `
@@ -749,14 +780,14 @@ export function createSettingsSheet({
             <li class="sync-step">
               <span class="sync-step-num">1</span>
               <div class="sync-step-body">
-                <strong>打开 GitHub，滑到底部点绿色按钮生成钥匙</strong>
+                <strong>点开链接，拉到底点绿色按钮生成钥匙</strong>
                 <a class="btn btn-secondary sync-step-btn" href="${attr(GITHUB_TOKEN_CREATE_URL)}" target="_blank" rel="noopener noreferrer">${icon("external")} 前往 GitHub 获取钥匙</a>
               </div>
             </li>
             <li class="sync-step">
               <span class="sync-step-num">2</span>
               <div class="sync-step-body">
-                <strong>粘贴刚才复制的钥匙</strong>
+                <strong>把复制的钥匙粘进来</strong>
                 <input id="sync-github-token" type="password" autocomplete="off" placeholder="粘贴 GitHub 钥匙…" value="${attr(cfg.githubToken)}" />
               </div>
             </li>
@@ -777,6 +808,10 @@ export function createSettingsSheet({
               </label>
             </div>
           </details>
+        ` : hasBuiltinGoogle ? `
+          <div class="cache-actions sync-actions-row">
+            <button class="btn btn-primary cache-action-btn" type="button" data-action="sync-gdrive-auth" ${syncBusy ? "disabled" : ""}>${icon("external")} 使用 Google 账号登录</button>
+          </div>
         ` : `
           <ol class="sync-wizard">
             <li class="sync-step">
@@ -789,7 +824,7 @@ export function createSettingsSheet({
             <li class="sync-step">
               <span class="sync-step-num">2</span>
               <div class="sync-step-body">
-                <strong>创建 Web 应用凭据，把下面网址填进重定向 URI</strong>
+                <strong>创建 Web 凭据，把下方网址粘进重定向 URI</strong>
                 <div class="sync-step-row">
                   <a class="btn btn-secondary sync-step-btn" href="${attr(GDRIVE_CREDENTIALS_URL)}" target="_blank" rel="noopener noreferrer">${icon("external")} 去创建凭据</a>
                   <button class="btn btn-secondary sync-step-btn" type="button" data-action="sync-copy-redirect" data-uri="${attr(redirectUri)}">${icon("copy")} 复制当前网址</button>
@@ -799,13 +834,13 @@ export function createSettingsSheet({
             <li class="sync-step">
               <span class="sync-step-num">3</span>
               <div class="sync-step-body">
-                <strong>粘贴客户端 ID，去浏览器登录授权</strong>
+                <strong>粘入客户端 ID，点登录授权</strong>
                 <input id="sync-gdrive-client-id" type="text" autocomplete="off" placeholder="粘贴客户端 ID…" value="${attr(cfg.gdriveClientId)}" />
               </div>
             </li>
           </ol>
           <div class="cache-actions sync-actions-row">
-            <button class="btn btn-primary cache-action-btn" type="button" data-action="sync-gdrive-auth" ${syncBusy ? "disabled" : ""}>${icon("external")} 去谷歌登录并连接</button>
+            <button class="btn btn-primary cache-action-btn" type="button" data-action="sync-gdrive-auth" ${syncBusy ? "disabled" : ""}>${icon("external")} 使用 Google 账号登录</button>
           </div>
           <details class="sync-more">
             <summary>更多选项</summary>
@@ -833,7 +868,11 @@ export function createSettingsSheet({
     const wb = plan.summary.wordbooks;
     const wc = plan.summary.wordCache;
     const rd = plan.summary.reader;
-    const providerLabel = pending.provider === "gdrive" ? "Google Drive" : "GitHub Gist";
+    const providerLabel = pending.provider === "bundle"
+      ? "本地合并包"
+      : pending.provider === "gdrive"
+        ? "Google Drive"
+        : "GitHub";
     const remoteMeta = plan.remoteMeta;
     const remoteDesc = remoteMeta
       ? `${remoteMeta.deviceName || "Remote"} · ${new Date(remoteMeta.exportedAt).toLocaleString(window.TALK_I18N?.isEnglish ? "en-US" : "zh-CN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} · ${remoteMeta.wordCount || 0} 词 / ${remoteMeta.cacheCount || 0} 缓存`
@@ -1034,6 +1073,40 @@ export function createSettingsSheet({
       };
       localStorage.setItem("talk.cloudSync.preOverwriteBackup", JSON.stringify(backup));
     } catch (_) { /* ignore quota */ }
+  }
+
+  async function handleSyncBundleFile(file) {
+    if (!file) return;
+    const cfg = readCloudSyncDraft();
+    try {
+      const text = await file.text();
+      const remote = parseLocalSyncBundle(text);
+      const includeReader = Boolean(cfg.includeReader);
+      const local = await collectLocalSyncState(includeReader);
+      const plan = computeSyncPlan({
+        direction: "pull",
+        mode: "merge",
+        local,
+        remote,
+        includeReader,
+        deviceName: cfg.deviceName
+      });
+      syncPending = {
+        provider: "bundle",
+        direction: "pull",
+        mode: "merge",
+        includeReader,
+        deviceName: cfg.deviceName,
+        local,
+        remote,
+        plan,
+        confirmedDanger: false,
+        busy: false
+      };
+      renderSyncConfirmSheet();
+    } catch (error) {
+      toast(`合并包读取失败：${String(error?.message || error).slice(0, 100)}`);
+    }
   }
 
   function renderSettingsContent() {
@@ -1578,21 +1651,80 @@ export function createSettingsSheet({
       persistSettings(state.settings);
       toast(cfg.includeReader ? "同步将包含精读文档" : "仅同步词册与缓存");
     },
-    "sync-gdrive-auth"({ event }) {
+    async "sync-bundle-export"({ event }) {
       event.preventDefault();
+      if (syncBusy) return;
       const cfg = readCloudSyncDraft();
       persistSettings(state.settings);
-      if (!cfg.gdriveClientId) {
+      try {
+        const local = await collectLocalSyncState(cfg.includeReader);
+        const bundle = buildLocalSyncBundle({
+          local,
+          includeReader: cfg.includeReader,
+          deviceName: cfg.deviceName
+        });
+        const blob = new Blob([JSON.stringify(bundle)], { type: "application/json;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `talk-sync-${new Date().toISOString().slice(0, 10)}.talksync.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        const m = bundle.meta;
+        toast(`已导出合并包（${m.wordCount} 词 · ${m.cacheCount} 缓存${cfg.includeReader ? ` · ${m.readerDocCount} 篇精读` : ""}）`);
+      } catch (error) {
+        toast(`导出失败：${String(error?.message || error).slice(0, 100)}`);
+      }
+    },
+    "sync-bundle-import"({ event }) {
+      event.preventDefault();
+      $("#sync-bundle-file", overlayRoot || document)?.click();
+    },
+    async "sync-gdrive-auth"({ event }) {
+      event.preventDefault();
+      if (syncBusy) return;
+      const cfg = readCloudSyncDraft();
+      persistSettings(state.settings);
+      const clientId = effectiveGdriveClientId(cfg);
+      if (!clientId) {
         toast("请先粘贴客户端 ID");
         $("#sync-gdrive-client-id", overlayRoot || document)?.focus();
         return;
       }
-      const authUrl = buildGdriveAuthUrl(cfg.gdriveClientId);
-      const win = window.open(authUrl, "_blank", "noopener");
-      if (!win) {
-        window.location.href = authUrl;
-      } else {
-        toast("已打开谷歌登录页，授权后将自动返回连接");
+      syncBusy = true;
+      syncStatusMessage = "正在通过 Google 授权…";
+      refreshCloudSyncCard();
+      try {
+        // Use official GIS with prompt: '' when previously authorized for ~1s silent renewal.
+        const tokenRes = await requestGdriveTokenViaGis(clientId, { silent: Boolean(cfg.gdriveAuthorized) });
+        cfg.provider = "gdrive";
+        cfg.gdriveAccessToken = tokenRes.accessToken;
+        cfg.gdriveTokenExpiresAt = tokenRes.expiresAt;
+        cfg.gdriveAuthorized = true;
+        if (state.draft) state.draft.cloudSync = cfg;
+        state.settings.cloudSync = cfg;
+        persistSettings(state.settings);
+        syncEditing = false;
+        syncStatusMessage = "已连接 · Google Drive";
+        onCloudSyncChanged();
+        toast("Google 云同步已连接");
+      } catch (gisErr) {
+        // Fallback to standard browser redirect if GIS script cannot load (e.g. restricted WebView).
+        const msg = String(gisErr?.message || "");
+        if (/无法加载|超时|不可用/.test(msg)) {
+          const authUrl = buildGdriveAuthUrl(clientId, "", { silent: Boolean(cfg.gdriveAuthorized) });
+          const win = window.open(authUrl, "_blank", "noopener");
+          if (!win) window.location.href = authUrl;
+          else toast("已打开谷歌登录页，授权后将自动返回连接");
+        } else {
+          syncStatusMessage = `Google 授权未完成：${msg.slice(0, 100)}`;
+          toast(syncStatusMessage);
+        }
+      } finally {
+        syncBusy = false;
+        refreshCloudSyncCard();
       }
     },
     async "cloud-sync-test"({ event }) {
@@ -1615,6 +1747,7 @@ export function createSettingsSheet({
         syncStatusMessage = meta
           ? `已连接（${res.account}）· 云端 ${meta.wordCount || 0} 词 / ${meta.cacheCount || 0} 缓存`
           : `已连接（${res.account}）· 可直接推送`;
+        onCloudSyncChanged();
         toast("云同步已连接");
       } catch (error) {
         syncStatusMessage = `连接失败：${String(error?.message || error).slice(0, 120)}`;
@@ -1634,6 +1767,22 @@ export function createSettingsSheet({
       syncStatusMessage = direction === "push" ? "正在预检云端快照与合并差异…" : "正在下载云端快照预检差异…";
       refreshCloudSyncCard();
       try {
+        // Silent 1s GIS renewal (`prompt: ""`) if Google Drive token has expired.
+        if (cfg.provider === "gdrive" && !isGdriveTokenFresh(cfg)) {
+          const clientId = effectiveGdriveClientId(cfg);
+          if (clientId) {
+            syncStatusMessage = "正在自动续期 Google 令牌…";
+            refreshCloudSyncCard();
+            const renewed = await requestGdriveTokenViaGis(clientId, { silent: true });
+            cfg.gdriveAccessToken = renewed.accessToken;
+            cfg.gdriveTokenExpiresAt = renewed.expiresAt;
+            cfg.gdriveAuthorized = true;
+            if (state.draft) state.draft.cloudSync = cfg;
+            state.settings.cloudSync = cfg;
+            persistSettings(state.settings);
+            onCloudSyncChanged();
+          }
+        }
         const [local, pulled] = await Promise.all([
           collectLocalSyncState(cfg.includeReader),
           pullCloudSnapshot(cfg)
@@ -1758,6 +1907,7 @@ export function createSettingsSheet({
         if (state.draft) state.draft.cloudSync = cfg;
         state.settings.cloudSync = cfg;
         persistSettings(state.settings);
+        onCloudSyncChanged();
         syncPending = null;
         renderSettingsContent();
       } catch (error) {
@@ -1772,6 +1922,7 @@ export function createSettingsSheet({
   return {
     openSettingsSheet,
     renderSettingsContent,
+    handleSyncBundleFile,
     refreshRssSettingsCard,
     scheduleSettingsCommit,
     commitSettingsDraft,

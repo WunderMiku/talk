@@ -803,7 +803,7 @@ const GDRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3";
 const GDRIVE_FILE_NAME = "talk-cloud-sync-v1.json";
 const GDRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 
-export function buildGdriveAuthUrl(clientId, redirectUri = "") {
+export function buildGdriveAuthUrl(clientId, redirectUri = "", { silent = false } = {}) {
   const cleanId = String(clientId || "").trim();
   const redirect = String(redirectUri || (typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : "")).trim();
   const params = new URLSearchParams({
@@ -812,28 +812,121 @@ export function buildGdriveAuthUrl(clientId, redirectUri = "") {
     response_type: "token",
     scope: GDRIVE_SCOPE,
     include_granted_scopes: "true",
-    prompt: "consent",
     state: "talk-gdrive-sync"
   });
+  if (!silent) params.set("prompt", "select_account");
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }
 
+let gisLoadPromise = null;
+
 /**
- * Captures OAuth2 implicit access_token from URL hash after returning from
- * external browser / popup redirect and strips it from the address bar immediately.
+ * Lazy-loads Google Identity Services (GIS) on demand so offline users pay zero cost.
+ */
+export function loadGoogleGis(timeoutMs = 8000) {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return Promise.reject(new Error("Browser environment required"));
+  }
+  if (window.google?.accounts?.oauth2?.initTokenClient) {
+    return Promise.resolve(window.google.accounts.oauth2);
+  }
+  if (gisLoadPromise) return gisLoadPromise;
+  gisLoadPromise = new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      gisLoadPromise = null;
+      reject(new Error("Google 登录组件加载超时"));
+    }, timeoutMs);
+    const done = () => {
+      window.clearTimeout(timer);
+      if (window.google?.accounts?.oauth2?.initTokenClient) {
+        resolve(window.google.accounts.oauth2);
+      } else {
+        gisLoadPromise = null;
+        reject(new Error("Google 登录组件不可用"));
+      }
+    };
+    const existing = document.querySelector('script[data-talk-gis="1"]');
+    if (existing) {
+      existing.addEventListener("load", done, { once: true });
+      existing.addEventListener("error", () => {
+        window.clearTimeout(timer);
+        gisLoadPromise = null;
+        reject(new Error("无法加载 Google 登录组件"));
+      }, { once: true });
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.dataset.talkGis = "1";
+    script.onload = done;
+    script.onerror = () => {
+      window.clearTimeout(timer);
+      gisLoadPromise = null;
+      reject(new Error("无法加载 Google 登录组件"));
+    };
+    document.head.appendChild(script);
+  });
+  return gisLoadPromise;
+}
+
+/**
+ * Requests a Google Drive appDataFolder access token via official GIS.
+ * Passing `prompt: ""` skips both password and consent screen once previously
+ * granted, renewing an expired token in ~1 second.
+ */
+export async function requestGdriveTokenViaGis(clientId, { silent = false } = {}) {
+  const cleanId = String(clientId || "").trim();
+  if (!cleanId) throw new Error("缺少 Google 客户端 ID");
+  const oauth2 = await loadGoogleGis();
+  return new Promise((resolve, reject) => {
+    const tokenClient = oauth2.initTokenClient({
+      client_id: cleanId,
+      scope: GDRIVE_SCOPE,
+      callback: (resp) => {
+        if (resp?.error) {
+          reject(new Error(resp.error_description || resp.error));
+          return;
+        }
+        const token = String(resp?.access_token || "").trim();
+        if (!token) {
+          reject(new Error("未获取到 Google 访问令牌"));
+          return;
+        }
+        const expiresInSec = Math.max(60, Number(resp?.expires_in) || 3500);
+        resolve({
+          accessToken: token,
+          expiresAt: Date.now() + expiresInSec * 1000
+        });
+      },
+      error_callback: (err) => {
+        reject(new Error(err?.message || err?.type || "Google 授权已取消"));
+      }
+    });
+    tokenClient.requestAccessToken({ prompt: silent ? "" : "select_account" });
+  });
+}
+
+/**
+ * Captures OAuth2 implicit access_token & expires_in from URL hash after returning
+ * from external browser redirect and strips it from the address bar immediately.
  */
 export function captureGdriveTokenFromHash() {
-  if (typeof window === "undefined") return "";
+  if (typeof window === "undefined") return null;
   const hash = String(window.location.hash || "");
-  if (!hash.includes("access_token=") || !hash.includes("state=talk-gdrive-sync")) return "";
+  if (!hash.includes("access_token=") || !hash.includes("state=talk-gdrive-sync")) return null;
   const params = new URLSearchParams(hash.replace(/^#/, ""));
   const token = String(params.get("access_token") || "").trim();
-  if (token) {
-    try {
-      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-    } catch (_) { /* no-op */ }
-  }
-  return token;
+  if (!token) return null;
+  const expiresInSec = Math.max(60, Number(params.get("expires_in")) || 3500);
+  try {
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+  } catch (_) { /* no-op */ }
+  return {
+    accessToken: token,
+    expiresAt: Date.now() + expiresInSec * 1000
+  };
 }
 
 function gdriveHeaders(token) {
@@ -968,9 +1061,64 @@ export async function gdrivePushSnapshot(cfg, snapshot) {
    Unified Cloud Sync Facade & Guided Setup Helpers
    ============================================================ */
 
+/**
+ * Built-in public Google OAuth Client ID for 1-click zero-input Google Drive sign-in.
+ * A Client ID is a public app identifier (NOT a secret); each user still signs into
+ * their own Google Drive appDataFolder. Paste your Google OAuth Web Client ID here
+ * once created to enable 1-tap login across all devices.
+ */
+export const BUILTIN_GDRIVE_CLIENT_ID = "";
+
 export const GITHUB_TOKEN_CREATE_URL = "https://github.com/settings/tokens/new?description=talk-cloud-sync&scopes=gist";
 export const GDRIVE_ENABLE_API_URL = "https://console.cloud.google.com/apis/library/drive.googleapis.com";
 export const GDRIVE_CREDENTIALS_URL = "https://console.cloud.google.com/apis/credentials";
+
+export function effectiveGdriveClientId(cfg) {
+  return String(cfg?.gdriveClientId || BUILTIN_GDRIVE_CLIENT_ID || "").trim();
+}
+
+export function buildLocalSyncBundle({ local, includeReader = true, deviceName = "" } = {}) {
+  const plan = computeSyncPlan({
+    direction: "push",
+    mode: "overwrite",
+    local,
+    remote: null,
+    includeReader,
+    deviceName: deviceName || detectDefaultDeviceName()
+  });
+  return {
+    format: "talk.sync-bundle",
+    ...plan.nextSnapshot
+  };
+}
+
+export function parseLocalSyncBundle(rawText) {
+  const parsed = JSON.parse(String(rawText || "").trim());
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("不是有效的 Talk 合并包文件");
+  }
+  const hasWordbooks = parsed.wordbooks && Array.isArray(parsed.wordbooks.books);
+  const hasCache = Array.isArray(parsed.wordCache);
+  if (!hasWordbooks && !hasCache) {
+    throw new Error("文件里没有找到 Talk 词册或缓存数据");
+  }
+  return {
+    app: "talk.",
+    schemaVersion: Number(parsed.schemaVersion) || SYNC_SCHEMA_VERSION,
+    meta: parsed.meta || {
+      exportedAt: new Date().toISOString(),
+      deviceName: "合并包文件",
+      wordCount: hasWordbooks ? parsed.wordbooks.books.reduce((n, b) => n + (b.items?.length || 0), 0) : 0,
+      cacheCount: hasCache ? parsed.wordCache.length : 0,
+      includeReader: Boolean(parsed.reader?.docs?.length)
+    },
+    wordbooks: hasWordbooks ? parsed.wordbooks : { version: 1, books: [] },
+    wordCache: hasCache ? parsed.wordCache : [],
+    reader: parsed.reader && typeof parsed.reader === "object"
+      ? { docs: Array.isArray(parsed.reader.docs) ? parsed.reader.docs : [], blocks: Array.isArray(parsed.reader.blocks) ? parsed.reader.blocks : [] }
+      : { docs: [], blocks: [] }
+  };
+}
 
 export function currentRedirectUri() {
   if (typeof window === "undefined") return "";
@@ -989,11 +1137,40 @@ export function detectDefaultDeviceName() {
   return "My Device";
 }
 
+export function isGdriveTokenFresh(cfg, now = Date.now()) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  if (!norm.gdriveAccessToken.trim()) return false;
+  if (!norm.gdriveTokenExpiresAt) return true;
+  return now < norm.gdriveTokenExpiresAt - 60_000;
+}
+
 export function isCloudSyncConfigured(cfg) {
   const norm = normalizeCloudSyncConfig(cfg);
   return norm.provider === "gdrive"
-    ? Boolean(norm.gdriveAccessToken.trim())
+    ? Boolean(norm.gdriveAccessToken.trim() || norm.gdriveAuthorized)
     : Boolean(norm.githubToken.trim());
+}
+
+/**
+ * Computes corner cloud indicator state:
+ * - "none": sync never connected (hide corner icon)
+ * - "active": green dot — ready / token valid
+ * - "expired": grey dot — Google Drive token expired; 1-tap GIS silent renewal (`prompt: ""`)
+ */
+export function cloudSyncBadgeState(cfg, now = Date.now()) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  if (norm.provider === "github") {
+    if (!norm.githubToken.trim()) return { visible: false, status: "none", provider: "github", label: "" };
+    return { visible: true, status: "active", provider: "github", label: "云同步就绪 · GitHub" };
+  }
+  const hasToken = Boolean(norm.gdriveAccessToken.trim());
+  if (!hasToken && !norm.gdriveAuthorized) {
+    return { visible: false, status: "none", provider: "gdrive", label: "" };
+  }
+  if (hasToken && isGdriveTokenFresh(norm, now)) {
+    return { visible: true, status: "active", provider: "gdrive", label: "云同步在线 · Google Drive" };
+  }
+  return { visible: true, status: "expired", provider: "gdrive", label: "云同步已暂停 · 点此 1 秒续期" };
 }
 
 export function normalizeCloudSyncConfig(raw) {
@@ -1004,6 +1181,8 @@ export function normalizeCloudSyncConfig(raw) {
     githubGistId: String(base.githubGistId || ""),
     gdriveClientId: String(base.gdriveClientId || ""),
     gdriveAccessToken: String(base.gdriveAccessToken || ""),
+    gdriveTokenExpiresAt: Number(base.gdriveTokenExpiresAt) || 0,
+    gdriveAuthorized: Boolean(base.gdriveAuthorized || base.gdriveAccessToken),
     deviceName: String(base.deviceName || "").trim() || detectDefaultDeviceName(),
     includeReader: base.includeReader !== false,
     lastSyncAt: Number(base.lastSyncAt) || 0,

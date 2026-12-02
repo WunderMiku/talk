@@ -45,7 +45,13 @@ import {
   chunkCacheKey,
   createWordCacheStore
 } from "./storage/word-cache.js";
-import { captureGdriveTokenFromHash, normalizeCloudSyncConfig } from "./storage/cloud-sync.js";
+import {
+  captureGdriveTokenFromHash,
+  normalizeCloudSyncConfig,
+  effectiveGdriveClientId,
+  requestGdriveTokenViaGis,
+  cloudSyncBadgeState
+} from "./storage/cloud-sync.js";
 import {
   initKvStore,
   kvGet,
@@ -87,7 +93,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "323"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "325"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -96,7 +102,21 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const workspaceRoot = document.getElementById("workspace-root");
   const overlayRoot = document.getElementById("overlay-root");
   const cacheCorner = document.getElementById("cache-corner");
+  const cloudCorner = document.getElementById("cloud-corner");
   const toastEl = document.getElementById("toast");
+
+  function updateCloudCorner() {
+    if (!cloudCorner) return;
+    const badge = cloudSyncBadgeState(state.settings?.cloudSync);
+    cloudCorner.hidden = !badge.visible;
+    cloudCorner.classList.toggle("is-active", badge.status === "active");
+    cloudCorner.classList.toggle("is-expired", badge.status === "expired");
+    const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+    const label = i18nT(badge.label || "云同步状态");
+    cloudCorner.dataset.status = badge.status;
+    cloudCorner.setAttribute("aria-label", label);
+    cloudCorner.title = label;
+  }
 
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const usableApiKey = (value) => LLM.usableApiKey(value);
@@ -626,6 +646,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     getWord,
     scheduleThemeExamples,
     rssService,
+    onCloudSyncChanged: updateCloudCorner,
     toast
   });
   settingsSheetRef = settingsSheet;
@@ -762,6 +783,36 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     "cache-status"({ event }) {
       event.preventDefault();
       toast(cacheCorner?.dataset.label || "缓存状态");
+    },
+    async "cloud-status"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      const cfg = normalizeCloudSyncConfig(state.settings?.cloudSync);
+      const badge = cloudSyncBadgeState(cfg);
+      if (badge.status === "expired" && badge.provider === "gdrive") {
+        const clientId = effectiveGdriveClientId(cfg);
+        if (clientId) {
+          cloudCorner?.classList.add("is-syncing");
+          try {
+            const renewed = await requestGdriveTokenViaGis(clientId, { silent: true });
+            cfg.gdriveAccessToken = renewed.accessToken;
+            cfg.gdriveTokenExpiresAt = renewed.expiresAt;
+            cfg.gdriveAuthorized = true;
+            state.settings.cloudSync = cfg;
+            if (state.draft) state.draft.cloudSync = cfg;
+            persistSettings(state.settings);
+            updateCloudCorner();
+            toast("Google 云同步已续期");
+            return;
+          } catch (_) {
+            // Fall through to Settings -> Data if silent renewal wasn't possible.
+          } finally {
+            cloudCorner?.classList.remove("is-syncing");
+          }
+        }
+      }
+      state.settingsTab = "data";
+      settingsSheet.openSettingsSheet();
     },
     module({ event, target }) {
       event.preventDefault();
@@ -1775,6 +1826,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       });
       return;
     }
+    if (target.id === "sync-bundle-file") {
+      const file = target.files?.[0];
+      target.value = "";
+      if (!file) return;
+      void settingsSheet.handleSyncBundleFile(file);
+      return;
+    }
     if (target.id === "translator-input") {
       updateTranslatorLanguage();
       return;
@@ -2231,17 +2289,24 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   async function init() {
     await unlockStoredKeys();
-    const gdriveOAuthToken = captureGdriveTokenFromHash();
-    if (gdriveOAuthToken) {
+    const gdriveOAuth = captureGdriveTokenFromHash();
+    if (gdriveOAuth?.accessToken) {
       const nextSync = normalizeCloudSyncConfig(state.settings.cloudSync);
       nextSync.provider = "gdrive";
-      nextSync.gdriveAccessToken = gdriveOAuthToken;
+      nextSync.gdriveAccessToken = gdriveOAuth.accessToken;
+      nextSync.gdriveTokenExpiresAt = gdriveOAuth.expiresAt || 0;
+      nextSync.gdriveAuthorized = true;
       state.settings.cloudSync = nextSync;
       persistSettings(state.settings);
       window.setTimeout(() => toast("已完成 Google Drive 授权，可前往「设置 → 数据」同步"), 600);
     } else if (hadPlainKeys()) {
       persistSettings(state.settings);
     }
+    updateCloudCorner();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") updateCloudCorner();
+    });
+    window.setInterval(updateCloudCorner, 60_000);
     setupInstallPrompt();
     setupViewportKeyboardSync();
     await initKvStore(KV_LEGACY_KEYS);

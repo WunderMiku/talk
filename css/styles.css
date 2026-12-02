@@ -4062,6 +4062,74 @@ html.motion-ready .reveal.is-in .reveal {
   transform: scale(0.88);
 }
 
+.cloud-corner {
+  position: absolute;
+  left: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 150;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 86%, transparent);
+  color: var(--muted);
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: opacity 0.2s ease, transform 0.25s var(--ease-spring), color 0.2s ease;
+}
+.cloud-corner[hidden] {
+  display: none;
+}
+.cloud-corner svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cloud-corner-dot {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--card);
+  background: var(--muted);
+}
+.cloud-corner.is-active {
+  color: var(--ink);
+}
+.cloud-corner.is-active .cloud-corner-dot {
+  background: var(--sage, #2e8b57);
+}
+.cloud-corner.is-expired {
+  opacity: 0.72;
+  color: var(--muted);
+}
+.cloud-corner.is-expired .cloud-corner-dot {
+  background: #9ca3af;
+}
+.cloud-corner.is-syncing {
+  animation: pulse 0.9s ease-in-out infinite;
+}
+.cloud-corner:active {
+  transform: scale(0.9);
+}
+.sync-connected-pill.is-expired i {
+  background: #9ca3af;
+}
+@media print {
+  .cloud-corner { display: none !important; }
+}
+
 /* ============================================================
    Cache display mode
    ============================================================ */
@@ -12355,6 +12423,29 @@ html[data-lang-mode="pure-en"] .practice-natural-en {
 }
 .cloud-sync-card .sync-actions-row {
   margin-top: 12px;
+}
+.sync-bundle-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.sync-bundle-head,
+.sync-cloud-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sync-bundle-head strong,
+.sync-cloud-head strong {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.sync-bundle-opt {
+  margin-top: 2px;
 }
 .cloud-sync-card .sync-status-line {
   margin-top: 8px;

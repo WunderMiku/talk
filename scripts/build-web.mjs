@@ -8,6 +8,7 @@ const DIST = path.join(ROOT, "dist");
 
 const FILES = [
   "index.html",
+  "privacy.html",
   "favicon.svg",
   "manifest.webmanifest",
   "sw.js",

@@ -4,7 +4,10 @@ import {
   mergeWordCaches,
   mergeReaderData,
   computeSyncPlan,
-  buildGdriveAuthUrl
+  buildGdriveAuthUrl,
+  buildLocalSyncBundle,
+  parseLocalSyncBundle,
+  cloudSyncBadgeState
 } from "../../js/storage/cloud-sync.js";
 
 suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_000 }, (s) => {
@@ -148,5 +151,24 @@ suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_0
     const authUrl = buildGdriveAuthUrl("123.apps.googleusercontent.com", "https://example.com/talk/");
     t.expect(authUrl).toContain("drive.appdata");
     t.expect(authUrl).toContain("state=talk-gdrive-sync");
+
+    const bundle = buildLocalSyncBundle({
+      local: {
+        wordbooks: { version: 1, books: [{ id: "dense-stacks", name: "密集书库", system: true, items: [{ term: "solace" }] }] },
+        wordCache: [{ key: "solace", at: 100, detail: "deep", schema: 2, data: { word: "solace" } }],
+        reader: localReader
+      },
+      includeReader: true,
+      deviceName: "Phone"
+    });
+    const parsedBundle = parseLocalSyncBundle(JSON.stringify(bundle));
+    t.expect(parsedBundle.wordCache.length).toBe(1);
+    t.expect(parsedBundle.reader.docs.length).toBe(1);
+
+    // Corner cloud indicator states: hidden when unconfigured, green when fresh, grey when Google token expired.
+    t.expect(cloudSyncBadgeState({ provider: "github", githubToken: "" }).visible).toBe(false);
+    t.expect(cloudSyncBadgeState({ provider: "github", githubToken: "ghp_123" }).status).toBe("active");
+    t.expect(cloudSyncBadgeState({ provider: "gdrive", gdriveAccessToken: "ya29.ok", gdriveTokenExpiresAt: 500_000 }, 100_000).status).toBe("active");
+    t.expect(cloudSyncBadgeState({ provider: "gdrive", gdriveAccessToken: "ya29.old", gdriveTokenExpiresAt: 100_000, gdriveAuthorized: true }, 200_000).status).toBe("expired");
   });
 });
