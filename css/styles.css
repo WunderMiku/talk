@@ -12359,7 +12359,116 @@ html[data-lang-mode="pure-en"] .practice-natural-en {
 .cloud-sync-card .sync-status-line {
   margin-top: 8px;
   margin-bottom: 0;
+  font-size: 12px;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+.sync-connected-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  margin-top: 6px;
+}
+.sync-connected-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.sync-connected-pill i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sage, #2e8b57);
+  flex-shrink: 0;
+}
+.sync-connected-opt {
+  margin-top: 10px;
+}
+
+.sync-wizard {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sync-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.sync-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.sync-step-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sync-step-body strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.sync-step-body input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  font-family: var(--sans);
+}
+.sync-step-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sync-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 12.5px;
+  padding: 7px 12px;
+  text-decoration: none;
+}
+.sync-more {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.sync-more > summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+.sync-more .sync-fields {
+  margin-top: 10px;
 }
 
 .sync-confirm-sheet {

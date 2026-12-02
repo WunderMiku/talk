@@ -1816,15 +1816,17 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="settings-tab"][data-tab="data"]');
     await page.waitForSelector("#cloud-sync-card");
 
-    // Switching to Google Drive renders OAuth Client ID + Authorize button; switch back to GitHub.
+    // Switching to Google Drive renders 3-step guide with Copy Redirect URL + Sign in button; switch back to GitHub 2-step guide.
     await page.click('[data-action="sync-provider"][data-provider="gdrive"]');
+    await page.waitForSelector('[data-action="sync-copy-redirect"]');
     await page.waitForSelector('[data-action="sync-gdrive-auth"]');
     await page.click('[data-action="sync-provider"][data-provider="github"]');
+    await page.waitForSelector(".sync-wizard");
     await page.fill("#sync-github-token", "ghp_mock_test_token_123456");
 
-    // Test connection succeeds.
+    // Connect succeeds and transitions cleanly into the Connected Card with Push / Pull actions.
     await page.click('[data-action="cloud-sync-test"]');
-    await page.waitForTimeout(150);
+    await page.waitForSelector(".sync-connected-bar");
     t.expect(await page.locator("#cloud-sync-status").innerText()).toContain("mock-user");
 
     // Click Pull -> opens mandatory Two-Step Confirmation sheet (nothing written yet!).

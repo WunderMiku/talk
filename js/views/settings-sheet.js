@@ -8,11 +8,16 @@ import { DIAG_KEY } from "../core/diagnostics.js";
 import { qwenTtsProfile, qwenTtsEndpoint } from "../features/tts.js";
 import {
   normalizeCloudSyncConfig,
+  isCloudSyncConfigured,
   computeSyncPlan,
   testCloudConnection,
   pullCloudSnapshot,
   pushCloudSnapshot,
-  buildGdriveAuthUrl
+  buildGdriveAuthUrl,
+  currentRedirectUri,
+  GITHUB_TOKEN_CREATE_URL,
+  GDRIVE_ENABLE_API_URL,
+  GDRIVE_CREDENTIALS_URL
 } from "../storage/cloud-sync.js";
 
 const PROTOCOL_OPTIONS = [
@@ -668,6 +673,7 @@ export function createSettingsSheet({
 
   let syncPending = null; // { direction, mode, includeReader, local, remote, plan, confirmedDanger, busy }
   let syncBusy = false;
+  let syncEditing = false;
   let syncStatusMessage = "";
 
   function readCloudSyncDraft() {
@@ -685,7 +691,7 @@ export function createSettingsSheet({
       githubGistId: ghGist ? ghGist.value.trim() : base.githubGistId,
       gdriveClientId: gdClient ? gdClient.value.trim() : base.gdriveClientId,
       gdriveAccessToken: gdToken ? gdToken.value.trim() : base.gdriveAccessToken,
-      deviceName: devName ? (devName.value.trim() || "My Device") : base.deviceName,
+      deviceName: devName ? (devName.value.trim() || base.deviceName) : base.deviceName,
       includeReader: incReader ? Boolean(incReader.checked) : base.includeReader
     });
     if (state.draft) state.draft.cloudSync = next;
@@ -696,63 +702,127 @@ export function createSettingsSheet({
   function cloudSyncCardHtml(draft) {
     const cfg = normalizeCloudSyncConfig(draft?.cloudSync || state.settings?.cloudSync);
     const isGithub = cfg.provider === "github";
+    const configured = isCloudSyncConfigured(cfg);
+    const showWizard = !configured || syncEditing;
+    const providerLabel = isGithub ? "GitHub" : "Google Drive";
     const lastText = cfg.lastSyncAt
       ? `${new Date(cfg.lastSyncAt).toLocaleString(window.TALK_I18N?.isEnglish ? "en-US" : "zh-CN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}${cfg.lastSyncSummary ? ` · ${cfg.lastSyncSummary}` : ""}`
-      : "尚未同步";
+      : "";
+
+    if (!showWizard) {
+      return `
+      <section class="settings-card cloud-sync-card" id="cloud-sync-card">
+        <div class="settings-card-head">
+          <span class="settings-subhead">云同步</span>
+          <button class="link-btn" type="button" data-action="sync-edit-open">修改配置</button>
+        </div>
+        <div class="sync-connected-bar">
+          <span class="sync-connected-pill"><i aria-hidden="true"></i>已连接 · ${esc(providerLabel)}</span>
+          <span class="mono">${esc(cfg.deviceName)}</span>
+        </div>
+        <label class="sync-checkbox-row sync-connected-opt">
+          <input id="sync-include-reader" type="checkbox" data-action="sync-toggle-reader" ${cfg.includeReader ? "checked" : ""} />
+          <span>同时同步精读文档</span>
+        </label>
+        <div class="cache-actions sync-actions-row">
+          <button class="btn btn-primary cache-action-btn" type="button" data-action="cloud-sync-prepare" data-direction="push" ${syncBusy ? "disabled" : ""}>推到云端 ↑</button>
+          <button class="btn btn-secondary cache-action-btn" type="button" data-action="cloud-sync-prepare" data-direction="pull" ${syncBusy ? "disabled" : ""}>下载到本地 ↓</button>
+        </div>
+        ${(syncStatusMessage || lastText) ? `<p class="sync-status-line" id="cloud-sync-status">${esc(syncStatusMessage || lastText)}</p>` : `<p class="sync-status-line" id="cloud-sync-status" hidden></p>`}
+      </section>`;
+    }
+
+    const redirectUri = currentRedirectUri();
     return `
       <section class="settings-card cloud-sync-card" id="cloud-sync-card">
         <div class="settings-card-head">
           <span class="settings-subhead">云同步</span>
-          <span class="mono">免绑卡 · 二次确认</span>
+          ${configured ? `<button class="link-btn" type="button" data-action="sync-edit-cancel">返回</button>` : `<span class="mono">免费 · 2 步完成</span>`}
         </div>
         <div class="level-row compact" role="group" aria-label="云同步渠道">
-          <button class="level-chip${isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="github" aria-pressed="${isGithub}">GitHub Gist</button>
+          <button class="level-chip${isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="github" aria-pressed="${isGithub}">GitHub（推荐）</button>
           <button class="level-chip${!isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="gdrive" aria-pressed="${!isGithub}">Google Drive</button>
         </div>
+
         ${isGithub ? `
-          <p class="api-note">0 绑卡、Web 与 Android 通用。去 GitHub 生成仅勾选 <code>gist</code> 权限的 Token，词册与缓存存在私密 Gist（自带版本历史），Token 经 AES-GCM 加密存本机。</p>
-          <div class="sync-fields">
-            <label class="sync-field">
-              <span>GitHub Token (gist)</span>
-              <input id="sync-github-token" type="password" autocomplete="off" placeholder="ghp_… / github_pat_…" value="${attr(cfg.githubToken)}" />
-            </label>
-            <label class="sync-field">
-              <span>Gist ID（留空自动创建）</span>
-              <input id="sync-github-gist-id" type="text" autocomplete="off" placeholder="留空首次推送自动建私密 Gist" value="${attr(cfg.githubGistId)}" />
-            </label>
+          <ol class="sync-wizard">
+            <li class="sync-step">
+              <span class="sync-step-num">1</span>
+              <div class="sync-step-body">
+                <strong>打开 GitHub，滑到底部点绿色按钮生成钥匙</strong>
+                <a class="btn btn-secondary sync-step-btn" href="${attr(GITHUB_TOKEN_CREATE_URL)}" target="_blank" rel="noopener noreferrer">${icon("external")} 前往 GitHub 获取钥匙</a>
+              </div>
+            </li>
+            <li class="sync-step">
+              <span class="sync-step-num">2</span>
+              <div class="sync-step-body">
+                <strong>粘贴刚才复制的钥匙</strong>
+                <input id="sync-github-token" type="password" autocomplete="off" placeholder="粘贴 GitHub 钥匙…" value="${attr(cfg.githubToken)}" />
+              </div>
+            </li>
+          </ol>
+          <div class="cache-actions sync-actions-row">
+            <button class="btn btn-primary cache-action-btn" type="button" data-action="cloud-sync-test" ${syncBusy ? "disabled" : ""}>${syncBusy ? "连接中…" : "连接云同步"}</button>
           </div>
-        ` : `
-          <p class="api-note">0 绑卡 · 存在你的 Google Drive 隐藏应用空间（appDataFolder），不污染网盘根目录。填写 GCP OAuth Client ID 后可跳转外部浏览器授权，或直接粘贴 Access Token。</p>
-          <div class="sync-fields">
-            <label class="sync-field">
-              <span>Google OAuth Client ID</span>
-              <input id="sync-gdrive-client-id" type="text" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com" value="${attr(cfg.gdriveClientId)}" />
-            </label>
-            <div class="sync-inline-action">
-              <button class="btn btn-secondary settings-compact-btn" type="button" data-action="sync-gdrive-auth">${icon("external")} 去浏览器授权 Google Drive</button>
+          <details class="sync-more">
+            <summary>更多选项</summary>
+            <div class="sync-fields">
+              <label class="sync-field">
+                <span>已有 Gist ID（选填）</span>
+                <input id="sync-github-gist-id" type="text" autocomplete="off" placeholder="留空自动创建" value="${attr(cfg.githubGistId)}" />
+              </label>
+              <label class="sync-field">
+                <span>设备名称</span>
+                <input id="sync-device-name" type="text" autocomplete="off" value="${attr(cfg.deviceName)}" />
+              </label>
             </div>
-            <label class="sync-field">
-              <span>Access Token（授权后自动填入）</span>
-              <input id="sync-gdrive-token" type="password" autocomplete="off" placeholder="ya29.…" value="${attr(cfg.gdriveAccessToken)}" />
-            </label>
+          </details>
+        ` : `
+          <ol class="sync-wizard">
+            <li class="sync-step">
+              <span class="sync-step-num">1</span>
+              <div class="sync-step-body">
+                <strong>打开谷歌云盘接口页，点「启用」</strong>
+                <a class="btn btn-secondary sync-step-btn" href="${attr(GDRIVE_ENABLE_API_URL)}" target="_blank" rel="noopener noreferrer">${icon("external")} 前往启用接口</a>
+              </div>
+            </li>
+            <li class="sync-step">
+              <span class="sync-step-num">2</span>
+              <div class="sync-step-body">
+                <strong>创建 Web 应用凭据，把下面网址填进重定向 URI</strong>
+                <div class="sync-step-row">
+                  <a class="btn btn-secondary sync-step-btn" href="${attr(GDRIVE_CREDENTIALS_URL)}" target="_blank" rel="noopener noreferrer">${icon("external")} 去创建凭据</a>
+                  <button class="btn btn-secondary sync-step-btn" type="button" data-action="sync-copy-redirect" data-uri="${attr(redirectUri)}">${icon("copy")} 复制当前网址</button>
+                </div>
+              </div>
+            </li>
+            <li class="sync-step">
+              <span class="sync-step-num">3</span>
+              <div class="sync-step-body">
+                <strong>粘贴客户端 ID，去浏览器登录授权</strong>
+                <input id="sync-gdrive-client-id" type="text" autocomplete="off" placeholder="粘贴客户端 ID…" value="${attr(cfg.gdriveClientId)}" />
+              </div>
+            </li>
+          </ol>
+          <div class="cache-actions sync-actions-row">
+            <button class="btn btn-primary cache-action-btn" type="button" data-action="sync-gdrive-auth" ${syncBusy ? "disabled" : ""}>${icon("external")} 去谷歌登录并连接</button>
           </div>
+          <details class="sync-more">
+            <summary>更多选项</summary>
+            <div class="sync-fields">
+              <label class="sync-field">
+                <span>手动粘贴令牌（选填）</span>
+                <input id="sync-gdrive-token" type="password" autocomplete="off" placeholder="已授权时会自动填入" value="${attr(cfg.gdriveAccessToken)}" />
+              </label>
+              <label class="sync-field">
+                <span>设备名称</span>
+                <input id="sync-device-name" type="text" autocomplete="off" value="${attr(cfg.deviceName)}" />
+              </label>
+              <button class="btn btn-secondary settings-compact-btn" type="button" data-action="cloud-sync-test" ${syncBusy ? "disabled" : ""}>测试令牌</button>
+            </div>
+          </details>
         `}
-        <div class="sync-fields sync-meta-fields">
-          <label class="sync-field">
-            <span>本机设备名</span>
-            <input id="sync-device-name" type="text" autocomplete="off" placeholder="如 MacBook / 手机" value="${attr(cfg.deviceName)}" />
-          </label>
-          <label class="sync-checkbox-row">
-            <input id="sync-include-reader" type="checkbox" data-action="sync-toggle-reader" ${cfg.includeReader ? "checked" : ""} />
-            <span>同步精读文档与段落精析缓存（可选）</span>
-          </label>
-        </div>
-        <div class="cache-actions sync-actions-row">
-          <button class="btn btn-secondary cache-action-btn" type="button" data-action="cloud-sync-test" ${syncBusy ? "disabled" : ""}>测试连接</button>
-          <button class="btn btn-primary cache-action-btn" type="button" data-action="cloud-sync-prepare" data-direction="push" ${syncBusy ? "disabled" : ""}>推到云端 ↑</button>
-          <button class="btn btn-secondary cache-action-btn" type="button" data-action="cloud-sync-prepare" data-direction="pull" ${syncBusy ? "disabled" : ""}>下载到本地 ↓</button>
-        </div>
-        <p class="api-note sync-status-line" id="cloud-sync-status">${esc(syncStatusMessage || `最近同步：${lastText}`)}</p>
+        ${syncStatusMessage ? `<p class="sync-status-line" id="cloud-sync-status">${esc(syncStatusMessage)}</p>` : `<p class="sync-status-line" id="cloud-sync-status" hidden></p>`}
       </section>`;
   }
 
@@ -1475,22 +1545,45 @@ export function createSettingsSheet({
       const cfg = readCloudSyncDraft();
       if (cfg.provider === nextProvider) return;
       cfg.provider = nextProvider;
+      syncStatusMessage = "";
       if (state.draft) state.draft.cloudSync = cfg;
       state.settings.cloudSync = cfg;
       persistSettings(state.settings);
       refreshCloudSyncCard();
     },
+    "sync-edit-open"({ event }) {
+      event.preventDefault();
+      syncEditing = true;
+      syncStatusMessage = "";
+      refreshCloudSyncCard();
+    },
+    "sync-edit-cancel"({ event }) {
+      event.preventDefault();
+      syncEditing = false;
+      syncStatusMessage = "";
+      refreshCloudSyncCard();
+    },
+    async "sync-copy-redirect"({ event, target }) {
+      event.preventDefault();
+      const uri = target.dataset.uri || currentRedirectUri();
+      try {
+        await navigator.clipboard.writeText(uri);
+        toast("已复制当前网址");
+      } catch (_) {
+        toast(uri);
+      }
+    },
     "sync-toggle-reader"() {
       const cfg = readCloudSyncDraft();
       persistSettings(state.settings);
-      toast(cfg.includeReader ? "同步将包含精读文档与段落缓存" : "同步仅包含词册与词条缓存");
+      toast(cfg.includeReader ? "同步将包含精读文档" : "仅同步词册与缓存");
     },
     "sync-gdrive-auth"({ event }) {
       event.preventDefault();
       const cfg = readCloudSyncDraft();
       persistSettings(state.settings);
       if (!cfg.gdriveClientId) {
-        toast("请先填写 Google OAuth Client ID");
+        toast("请先粘贴客户端 ID");
         $("#sync-gdrive-client-id", overlayRoot || document)?.focus();
         return;
       }
@@ -1499,7 +1592,7 @@ export function createSettingsSheet({
       if (!win) {
         window.location.href = authUrl;
       } else {
-        toast("已在新窗口打开 Google 授权页；授权返回后将自动填入令牌");
+        toast("已打开谷歌登录页，授权后将自动返回连接");
       }
     },
     async "cloud-sync-test"({ event }) {
@@ -1508,7 +1601,7 @@ export function createSettingsSheet({
       const cfg = readCloudSyncDraft();
       persistSettings(state.settings);
       syncBusy = true;
-      syncStatusMessage = "正在测试云端连接…";
+      syncStatusMessage = "正在连接…";
       refreshCloudSyncCard();
       try {
         const res = await testCloudConnection(cfg);
@@ -1516,11 +1609,12 @@ export function createSettingsSheet({
           cfg.githubGistId = res.gistId;
           persistSettings(state.settings);
         }
+        syncEditing = false;
         const meta = res.remoteMeta;
         syncStatusMessage = meta
-          ? `连接成功（${res.account}）· 云端已有 ${meta.wordCount || 0} 词 / ${meta.cacheCount || 0} 缓存`
-          : `连接成功（${res.account}）· 云端尚无快照，可直接推送`;
-        toast("云同步连接成功");
+          ? `已连接（${res.account}）· 云端 ${meta.wordCount || 0} 词 / ${meta.cacheCount || 0} 缓存`
+          : `已连接（${res.account}）· 可直接推送`;
+        toast("云同步已连接");
       } catch (error) {
         syncStatusMessage = `连接失败：${String(error?.message || error).slice(0, 120)}`;
         toast(syncStatusMessage);

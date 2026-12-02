@@ -965,8 +965,36 @@ export async function gdrivePushSnapshot(cfg, snapshot) {
 }
 
 /* ============================================================
-   Unified Cloud Sync Facade
+   Unified Cloud Sync Facade & Guided Setup Helpers
    ============================================================ */
+
+export const GITHUB_TOKEN_CREATE_URL = "https://github.com/settings/tokens/new?description=talk-cloud-sync&scopes=gist";
+export const GDRIVE_ENABLE_API_URL = "https://console.cloud.google.com/apis/library/drive.googleapis.com";
+export const GDRIVE_CREDENTIALS_URL = "https://console.cloud.google.com/apis/credentials";
+
+export function currentRedirectUri() {
+  if (typeof window === "undefined") return "";
+  return `${window.location.origin}${window.location.pathname}`;
+}
+
+export function detectDefaultDeviceName() {
+  if (typeof navigator === "undefined") return "My Device";
+  const ua = String(navigator.userAgent || "");
+  if (/iPhone/i.test(ua)) return "iPhone";
+  if (/iPad/i.test(ua)) return "iPad";
+  if (/Android/i.test(ua)) return "Android";
+  if (/Macintosh|Mac OS X/i.test(ua)) return "Mac";
+  if (/Windows/i.test(ua)) return "Windows PC";
+  if (/Linux/i.test(ua)) return "Linux";
+  return "My Device";
+}
+
+export function isCloudSyncConfigured(cfg) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  return norm.provider === "gdrive"
+    ? Boolean(norm.gdriveAccessToken.trim())
+    : Boolean(norm.githubToken.trim());
+}
 
 export function normalizeCloudSyncConfig(raw) {
   const base = raw && typeof raw === "object" ? raw : {};
@@ -976,7 +1004,7 @@ export function normalizeCloudSyncConfig(raw) {
     githubGistId: String(base.githubGistId || ""),
     gdriveClientId: String(base.gdriveClientId || ""),
     gdriveAccessToken: String(base.gdriveAccessToken || ""),
-    deviceName: String(base.deviceName || "").trim() || "My Device",
+    deviceName: String(base.deviceName || "").trim() || detectDefaultDeviceName(),
     includeReader: base.includeReader !== false,
     lastSyncAt: Number(base.lastSyncAt) || 0,
     lastSyncSummary: String(base.lastSyncSummary || "")
