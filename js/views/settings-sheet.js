@@ -1601,6 +1601,7 @@ export function createSettingsSheet({
       const cfg = readCloudSyncDraft();
       persistSettings(state.settings);
       syncBusy = true;
+      syncEditing = true;
       syncStatusMessage = "正在连接…";
       refreshCloudSyncCard();
       try {
