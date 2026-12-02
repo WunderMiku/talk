@@ -1067,7 +1067,7 @@ export async function gdrivePushSnapshot(cfg, snapshot) {
  * their own Google Drive appDataFolder. Paste your Google OAuth Web Client ID here
  * once created to enable 1-tap login across all devices.
  */
-export const BUILTIN_GDRIVE_CLIENT_ID = "";
+export const BUILTIN_GDRIVE_CLIENT_ID = "452409388184-5dd7n8uaqdn3jsrdofsevftp2ihgtq3u.apps.googleusercontent.com";
 
 export const GITHUB_TOKEN_CREATE_URL = "https://github.com/settings/tokens/new?description=talk-cloud-sync&scopes=gist";
 export const GDRIVE_ENABLE_API_URL = "https://console.cloud.google.com/apis/library/drive.googleapis.com";

@@ -1816,10 +1816,10 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="settings-tab"][data-tab="data"]');
     await page.waitForSelector("#cloud-sync-card");
 
-    // Switching to Google Drive renders 3-step guide with Copy Redirect URL + Sign in button; switch back to GitHub 2-step guide.
+    // Switching to Google Drive renders 1-click zero-input Sign in button when built-in Client ID is configured; switch back to GitHub 2-step guide.
     await page.click('[data-action="sync-provider"][data-provider="gdrive"]');
-    await page.waitForSelector('[data-action="sync-copy-redirect"]');
     await page.waitForSelector('[data-action="sync-gdrive-auth"]');
+    t.expect(await page.locator("#sync-gdrive-client-id").count()).toBe(0);
     await page.click('[data-action="sync-provider"][data-provider="github"]');
     await page.waitForSelector(".sync-wizard");
     await page.fill("#sync-github-token", "ghp_mock_test_token_123456");
