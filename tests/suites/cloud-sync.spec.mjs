@@ -7,7 +7,10 @@ import {
   buildGdriveAuthUrl,
   buildLocalSyncBundle,
   parseLocalSyncBundle,
-  cloudSyncBadgeState
+  cloudSyncBadgeState,
+  normalizeCloudSyncConfig,
+  effectiveGdriveClientId,
+  BUILTIN_GDRIVE_CLIENT_ID
 } from "../../js/storage/cloud-sync.js";
 
 suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_000 }, (s) => {
@@ -170,5 +173,10 @@ suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_0
     t.expect(cloudSyncBadgeState({ provider: "github", githubToken: "ghp_123" }).status).toBe("active");
     t.expect(cloudSyncBadgeState({ provider: "gdrive", gdriveAccessToken: "ya29.ok", gdriveTokenExpiresAt: 500_000 }, 100_000).status).toBe("active");
     t.expect(cloudSyncBadgeState({ provider: "gdrive", gdriveAccessToken: "ya29.old", gdriveTokenExpiresAt: 100_000, gdriveAuthorized: true }, 200_000).status).toBe("expired");
+
+    // Stale non-Client-ID values (e.g. a numeric project ID) auto-clear and fall back to BUILTIN_GDRIVE_CLIENT_ID.
+    const cleaned = normalizeCloudSyncConfig({ provider: "gdrive", gdriveClientId: "108625181652197546034" });
+    t.expect(cleaned.gdriveClientId).toBe("");
+    t.expect(effectiveGdriveClientId(cleaned)).toBe(BUILTIN_GDRIVE_CLIENT_ID);
   });
 });

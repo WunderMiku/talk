@@ -1073,8 +1073,15 @@ export const GITHUB_TOKEN_CREATE_URL = "https://github.com/settings/tokens/new?d
 export const GDRIVE_ENABLE_API_URL = "https://console.cloud.google.com/apis/library/drive.googleapis.com";
 export const GDRIVE_CREDENTIALS_URL = "https://console.cloud.google.com/apis/credentials";
 
+export function isValidGdriveClientId(value) {
+  const clean = String(value || "").trim();
+  return Boolean(clean && /\.apps\.googleusercontent\.com$/i.test(clean) && !/\s/.test(clean));
+}
+
 export function effectiveGdriveClientId(cfg) {
-  return String(cfg?.gdriveClientId || BUILTIN_GDRIVE_CLIENT_ID || "").trim();
+  const custom = String(cfg?.gdriveClientId || "").trim();
+  if (isValidGdriveClientId(custom)) return custom;
+  return String(BUILTIN_GDRIVE_CLIENT_ID || custom || "").trim();
 }
 
 export function buildLocalSyncBundle({ local, includeReader = true, deviceName = "" } = {}) {
@@ -1175,11 +1182,15 @@ export function cloudSyncBadgeState(cfg, now = Date.now()) {
 
 export function normalizeCloudSyncConfig(raw) {
   const base = raw && typeof raw === "object" ? raw : {};
+  const rawClientId = String(base.gdriveClientId || "").trim();
+  const gdriveClientId = (BUILTIN_GDRIVE_CLIENT_ID && (!isValidGdriveClientId(rawClientId) || rawClientId === BUILTIN_GDRIVE_CLIENT_ID))
+    ? ""
+    : rawClientId;
   return {
     provider: base.provider === "gdrive" ? "gdrive" : "github",
     githubToken: String(base.githubToken || ""),
     githubGistId: String(base.githubGistId || ""),
-    gdriveClientId: String(base.gdriveClientId || ""),
+    gdriveClientId,
     gdriveAccessToken: String(base.gdriveAccessToken || ""),
     gdriveTokenExpiresAt: Number(base.gdriveTokenExpiresAt) || 0,
     gdriveAuthorized: Boolean(base.gdriveAuthorized || base.gdriveAccessToken),
