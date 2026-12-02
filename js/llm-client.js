@@ -299,7 +299,7 @@
     try {
       return JSON.parse(slice);
     } catch (error) {
-      throw new Error(`模型 JSON 解析失败：${error.message}`);
+      throw new Error(`模型 JSON 解析失败：${error.message}`, { cause: error });
     }
   }
 

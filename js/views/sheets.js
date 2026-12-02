@@ -215,14 +215,14 @@ export function createSheetController({
         window.clearTimeout(state.sheetCloseTimer);
         state.sheetCloseTimer = null;
       }
-      overlayRoot.innerHTML = "";
+      overlayRoot.replaceChildren();
       return;
     }
     backdrop?.classList.remove("show");
     sheet?.classList.remove("show");
     if (state.sheetCloseTimer) window.clearTimeout(state.sheetCloseTimer);
     state.sheetCloseTimer = window.setTimeout(() => {
-      overlayRoot.innerHTML = "";
+      overlayRoot.replaceChildren();
       state.sheetCloseTimer = null;
     }, 300);
   }

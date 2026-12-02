@@ -500,12 +500,12 @@ export function createTranslatorView({
     updateScrollLock();
     const panel = $(".translation-workspace", workspaceRoot);
     if (immediate || !panel) {
-      workspaceRoot.innerHTML = "";
+      workspaceRoot.replaceChildren();
       return;
     }
     panel.classList.remove("show");
     window.setTimeout(() => {
-      if (!state.workspaceOpen) workspaceRoot.innerHTML = "";
+      if (!state.workspaceOpen) workspaceRoot.replaceChildren();
     }, 300);
   }
 

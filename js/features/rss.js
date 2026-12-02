@@ -763,7 +763,7 @@ async function fetchRemoteText(targetUrl, {
       }
       throw new Error(`HTTP ${res?.status || 0}`);
     } catch (err) {
-      throw new Error(`拉取失败：${err?.message || "网络错误"}`);
+      throw new Error(`拉取失败：${err?.message || "网络错误"}`, { cause: err });
     }
   }
 

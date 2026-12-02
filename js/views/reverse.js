@@ -149,7 +149,7 @@ export function createReverseView({
   function reverseSuggestions() {
     const thread = currentReverseThread();
     const sent = new Set(thread.filter((turn) => turn.role === "user").map((turn) => String(turn.content || "").trim()));
-    const last = [...thread].reverse().find((turn) => turn.role === "assistant" && turn.content && !turn.error);
+    const last = thread.findLast((turn) => turn.role === "assistant" && turn.content && !turn.error);
     const anchors = [...new Set(
       [...String(last?.content || "").matchAll(REVERSE_ANCHOR_RE)]
         .map((hit) => hit[1].replace(/\s+/g, " ").trim())
@@ -628,7 +628,7 @@ export function createReverseView({
     "reverse-copy"({ event }) {
       event.preventDefault();
       const thread = currentReverseThread();
-      const last = [...thread].reverse().find((turn) => turn.role === "assistant" && turn.content);
+      const last = thread.findLast((turn) => turn.role === "assistant" && turn.content);
       if (!last) return;
       void copyText(stripReverseAnchors(String(last.content)).trim()).then((copied) => {
         toast(copied ? "正文已复制" : "这个浏览器不允许复制");

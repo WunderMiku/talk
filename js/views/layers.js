@@ -961,7 +961,7 @@ export function createLayerController({
     state.wordLayers.forEach((item) => item.deckGesture?.destroy?.());
     state.wordLayers = [];
     if (immediate) {
-      layerRoot.innerHTML = "";
+      layerRoot.replaceChildren();
     } else {
       const closingLayers = $$(".word-layer", layerRoot);
       closingLayers.forEach((layer) => {
@@ -973,7 +973,7 @@ export function createLayerController({
       clearAllLayersTimer = window.setTimeout(() => {
         clearAllLayersTimer = 0;
         if (!state.wordLayers.length) {
-          layerRoot.innerHTML = "";
+          layerRoot.replaceChildren();
         } else {
           closingLayers.forEach((layer) => {
             if (layer.isConnected && layer.classList.contains("is-closing")) layer.remove();

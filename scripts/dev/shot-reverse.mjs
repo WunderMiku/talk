@@ -18,7 +18,7 @@ for (const [name, viewport] of [["reverse", { width: 390, height: 844 }], ["reve
   await page.waitForTimeout(1400);
   await page.evaluate(() => {
     const pop = document.querySelector("#decision-popover");
-    if (pop) { pop.hidden = true; pop.classList.remove("is-open"); pop.innerHTML = ""; }
+    if (pop) { pop.hidden = true; pop.classList.remove("is-open"); pop.replaceChildren(); }
     document.querySelector(".reverse-annotated")?.classList.remove("has-docket");
     document.querySelectorAll(".desk-pair.is-active").forEach((el) => el.classList.remove("is-active"));
   });

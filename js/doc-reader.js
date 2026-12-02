@@ -1447,9 +1447,9 @@ A more mature generation of tools will learn when to get out of the way—and wh
     dockState.sentence = "";
     const dock = root.querySelector("#reader-lookup-dock");
     const gloss = root.querySelector("#reader-dock-gloss");
-    if (gloss) { gloss.hidden = true; gloss.innerHTML = ""; }
+    if (gloss) { gloss.hidden = true; gloss.replaceChildren(); }
     const exp = root.querySelector("#reader-dock-expanded");
-    if (exp) { exp.hidden = true; exp.innerHTML = ""; exp.dataset.loadedKey = ""; }
+    if (exp) { exp.hidden = true; exp.replaceChildren(); exp.dataset.loadedKey = ""; }
     if (dock) {
       dock.hidden = true;
       dock.dataset.detent = "compact";
@@ -1460,7 +1460,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
       if (gEl) gEl.style.opacity = "";
       dockState.lastGloss = null;
       const exp = root.querySelector("#reader-dock-expanded");
-      if (exp) { exp.hidden = true; exp.innerHTML = ""; exp.dataset.loadedKey = ""; }
+      if (exp) { exp.hidden = true; exp.replaceChildren(); exp.dataset.loadedKey = ""; }
     }
   }
 
@@ -1596,7 +1596,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     dockState.lastGloss = null;
     label.textContent = phrase;
     const gloss = root.querySelector("#reader-dock-gloss");
-    if (gloss) { gloss.hidden = true; gloss.innerHTML = ""; }
+    if (gloss) { gloss.hidden = true; gloss.replaceChildren(); }
     dock.hidden = false;
     syncDockGeometry(root);
 
