@@ -48,12 +48,19 @@ export function createReverseView({
   renderHistoryContent,
   toast
 }) {
+  function reverseLangSuffix() {
+    const cur = uiLang();
+    if (cur === "pure-en") return ".pure-en";
+    if (cur === "en") return ".en";
+    return "";
+  }
+
   function reverseThreadsKey() {
-    return "talk.reverse.threads.v1" + (uiLang() === "en" ? ".en" : "");
+    return "talk.reverse.threads.v1" + reverseLangSuffix();
   }
 
   function reverseFirstKey() {
-    return "talk.reverse.v2" + (uiLang() === "en" ? ".en" : "");
+    return "talk.reverse.v2" + reverseLangSuffix();
   }
 
   function readStoreMap(key) {

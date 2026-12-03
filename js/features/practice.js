@@ -11,7 +11,10 @@ const PRACTICE_KV_KEY = "talk.practice.v1";
 function practiceKey(kind, term) {
   const normKind = kind === "chunk" ? "chunk" : "word";
   const normTerm = String(term || "").trim().toLowerCase().replace(/\s+/g, " ");
-  return normTerm ? `${normKind}:${normTerm}` : "";
+  if (!normTerm) return "";
+  const lang = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+  const suffix = lang === "pure-en" ? "::pure-en" : lang === "en" ? "::en" : "";
+  return `${normKind}:${normTerm}${suffix}`;
 }
 
 function normalizeVerdict(raw) {

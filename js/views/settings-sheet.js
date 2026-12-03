@@ -132,6 +132,7 @@ export function createSettingsSheet({
   scheduleThemeExamples,
   rssService = null,
   onCloudSyncChanged = () => {},
+  onLangChange = () => {},
   toast
 }) {
   const VALID_TABS = new Set(["model", "reading", "appearance", "data"]);
@@ -1477,6 +1478,7 @@ export function createSettingsSheet({
       window.TALK_I18N?.set(next);
       if (state.draft) state.draft.lang = next;
       renderSettingsContent();
+      onLangChange(next);
       window.TALK_I18N?.apply(document.body);
       toast(
         next === "pure-en"

@@ -1714,14 +1714,15 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     }));
     t.expect(readerDocCheck).toEqual({ hasCjk: false, zhCards: 0, primaryEnCover: true });
 
-    // Switch back to Chinese and verify lossless restoration.
+    // Switch back to Chinese and verify lossless live restoration across chrome & active Reader article.
     await page.click('[data-action="settings"]');
     await page.waitForSelector(".settings-sheet");
     await page.click('[data-action="settings-tab"][data-tab="appearance"]');
     await page.click('[data-action="lang"][data-lang="zh"]');
-    await page.waitForTimeout(80);
+    await page.waitForTimeout(120);
     t.expect(await page.evaluate(() => document.documentElement.dataset.langMode)).toBe("zh");
     t.expect(await page.locator(".module-btn").allInnerTexts()).toEqual(["词典", "翻译", "精读"]);
+    t.expect(await page.evaluate(() => document.querySelectorAll(".pdf-zh-card").length > 0)).toBe(true);
     t.expect(page.errors).toEqual([]);
   });
 

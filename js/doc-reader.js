@@ -247,8 +247,34 @@ A more mature generation of tools will learn when to get out of the way—and wh
     return "\n\nIMPORTANT: The interface language is English. Write all commentary, glosses, nuances, summaries, and reading tips in clear English with no Chinese characters.";
   }
 
+  function readerLangKey() {
+    return isPureEn() ? "pure-en" : isEnUi() ? "en" : "zh";
+  }
+
   function readerBlockCacheHash(docHash) {
     return isPureEn() ? `${docHash}::pure-en` : isEnUi() ? `${docHash}::en` : docHash;
+  }
+
+  function getDocOverviewForLang(doc) {
+    if (!doc || typeof doc !== "object") return null;
+    const lang = readerLangKey();
+    if (doc.overviews && typeof doc.overviews === "object" && doc.overviews[lang]) {
+      return doc.overviews[lang];
+    }
+    if (lang === "zh" && doc.overview) return doc.overview;
+    return null;
+  }
+
+  function withDocOverviewForLang(doc, ov) {
+    const lang = readerLangKey();
+    const overviews = { ...(doc?.overviews && typeof doc.overviews === "object" ? doc.overviews : {}) };
+    if (doc?.overview && !overviews.zh) overviews.zh = doc.overview;
+    if (ov) overviews[lang] = ov;
+    return {
+      ...doc,
+      overviews,
+      overview: overviews.zh || (lang === "zh" ? ov : doc?.overview || null)
+    };
   }
 
   function esc(str) {
@@ -1407,10 +1433,11 @@ A more mature generation of tools will learn when to get out of the way—and wh
     readerState.overviewError = "";
     readerState.blockResults = new Map();
 
-    // Stage A: Overview (check cache first)
+    // Stage A: Overview (check per-language cache first)
     const cachedDoc = force ? null : await dbGetDoc(doc.docHash);
-    if (cachedDoc?.overview) {
-      readerState.overview = cachedDoc.overview;
+    const cachedOverview = getDocOverviewForLang(cachedDoc);
+    if (cachedOverview) {
+      readerState.overview = cachedOverview;
       readerState.overviewState = "done";
     }
 
@@ -1441,7 +1468,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
         if (seq !== readerState.runSeq) return;
         readerState.overview = ov;
         readerState.overviewState = "done";
-        await dbPutDoc({ ...doc, level, overview: ov, updatedAt: Date.now() });
+        await dbPutDoc(withDocOverviewForLang({ ...(cachedDoc || doc), ...doc, level, updatedAt: Date.now() }, ov));
         readerState.recentDocs = await dbListDocs();
         renderIntoScreen();
       } catch (err) {
@@ -1451,7 +1478,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
         renderIntoScreen();
       }
     } else {
-      await dbPutDoc({ ...doc, level, overview: readerState.overview, updatedAt: Date.now() });
+      await dbPutDoc(withDocOverviewForLang({ ...(cachedDoc || doc), ...doc, level, updatedAt: Date.now() }, readerState.overview));
       readerState.recentDocs = await dbListDocs();
     }
 
@@ -1533,8 +1560,9 @@ A more mature generation of tools will learn when to get out of the way—and wh
     readerState.abortController?.abort();
     readerState.runSeq += 1;
     readerState.doc = stored;
-    readerState.overview = stored.overview || null;
-    readerState.overviewState = stored.overview ? "done" : "idle";
+    const langOv = getDocOverviewForLang(stored);
+    readerState.overview = langOv;
+    readerState.overviewState = langOv ? "done" : "idle";
     readerState.blockResults = new Map();
     const passages = (stored.blocks || []).filter((b) => b.type === "passage");
     for (const p of passages) {
@@ -2522,7 +2550,8 @@ A more mature generation of tools will learn when to get out of the way—and wh
       renderIntoScreen();
       return { docs: docs.length, blocks: blocks.length };
     },
-    onLangChange() {
+    async onLangChange() {
+      quickGlossCache.clear();
       if (readerState.isBuiltinSample && readerState.doc) {
         const pureEn = isPureEn();
         readerState.overview = pureEn ? BUILTIN_SAMPLE_OVERVIEW_EN : BUILTIN_SAMPLE_OVERVIEW;
@@ -2532,6 +2561,12 @@ A more mature generation of tools will learn when to get out of the way—and wh
           const sampleData = sampleBlocks[idx];
           if (sampleData) readerState.blockResults.set(p.index, { status: "done", data: sampleData });
         });
+        renderIntoScreen();
+        return;
+      }
+      if (readerState.view === "doc" && readerState.doc?.docHash) {
+        await openRecentDoc(readerState.doc.docHash);
+        return;
       }
       renderIntoScreen();
     }

@@ -245,14 +245,14 @@ export function createWordCacheStore({
   }
 
   function cacheGetChunk(query) {
-    const key = chunkCacheKey(query);
+    const key = chunkCacheKey(query) + langSuffix();
     const hit = wordCache.get(key);
     if (!hit?.data || hit.data.kind !== "chunk") return null;
     return { ...ensureChunk(hit.data), cached: true };
   }
 
   function cachePutChunk(query, data, detail = state.settings?.detailLevel || "standard") {
-    const key = chunkCacheKey(query);
+    const key = chunkCacheKey(query) + langSuffix();
     if (!key || !data) return;
     const record = { key, at: Date.now(), detail, schema: WORD_CACHE_SCHEMA, data: { ...data, kind: "chunk" } };
     record.bytes = cacheRecordBytes(record);
@@ -348,7 +348,10 @@ export function createWordCacheStore({
     const target = normalizeWord(word);
     if (!target) return 0;
     const keys = [...wordCache.entries()]
-      .filter(([key, record]) => key === target || normalizeWord(record?.data?.word) === target)
+      .filter(([key, record]) => {
+        const baseKey = String(key || "").replace(/::(?:pure-en|en)$/i, "");
+        return baseKey === target || normalizeWord(record?.data?.word) === target;
+      })
       .map(([key]) => key);
     for (const key of keys) await removeWordRecord(key);
     refreshCacheBorders();
@@ -409,7 +412,7 @@ export function createWordCacheStore({
       const isChunk = data.kind === "chunk" || String(entry.key || "").startsWith(CHUNK_CACHE_PREFIX);
       let key = "";
       if (isChunk) {
-        const phrase = String(data.chunk || String(entry.key || "").replace(/^chunk:/, "").replace(/::en$/, "").replace(/-/g, " ")).trim();
+        const phrase = String(data.chunk || String(entry.key || "").replace(/^chunk:/, "").replace(/::(?:pure-en|en)$/i, "").replace(/-/g, " ")).trim();
         if (!phrase) continue;
         key = String(entry.key || "").startsWith(CHUNK_CACHE_PREFIX) ? String(entry.key) : chunkCacheKey(phrase);
       } else {
@@ -457,8 +460,8 @@ export function createWordCacheStore({
       entries: slice.map((entry) => {
         const isChunk = entry.data.kind === "chunk" || String(entry.key).startsWith(CHUNK_CACHE_PREFIX);
         const display = isChunk
-          ? (entry.data.chunk || String(entry.key).replace(/^chunk:/, "").replace(/::en$/, "").replace(/-/g, " "))
-          : (entry.data.word || entry.key);
+          ? (entry.data.chunk || String(entry.key).replace(/^chunk:/, "").replace(/::(?:pure-en|en)$/i, "").replace(/-/g, " "))
+          : (entry.data.word || String(entry.key).replace(/::(?:pure-en|en)$/i, ""));
         return {
           key: entry.key,
           kind: isChunk ? "chunk" : "word",

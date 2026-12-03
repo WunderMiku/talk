@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "330"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "331"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -652,6 +652,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     scheduleThemeExamples,
     rssService,
     onCloudSyncChanged: updateCloudCorner,
+    onLangChange: handleLanguageSwitch,
     toast
   });
   settingsSheetRef = settingsSheet;
@@ -940,6 +941,68 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }
     if (direction === "back" && route.name === "home") setRevealMode("instant-top");
     renderRoute(route, direction, { instant, moduleSwitch });
+  }
+
+  function handleLanguageSwitch() {
+    applyContentCopy();
+    applyInputMode();
+    closeAllWordLayers({ immediate: true });
+    state.translatorResult = null;
+    if (state.workspaceOpen && state.module === "translator") {
+      translator.renderWorkspace?.();
+    }
+    if (state.module === "reader") {
+      void window.TALK_READER?.onLangChange?.();
+    }
+    const route = state.route;
+    if (route) {
+      if (route.name === "home" || route.name === "translator") {
+        refreshThemedPage();
+      } else if (route.name === "word" && route.word) {
+        const key = normalizeWord(route.word);
+        const hit = cacheGetWord(key) || (uiLang() === "zh" ? DATA.words[key] : null);
+        if (hit) {
+          route.result = hit;
+          refreshThemedPage();
+        } else if (hasModelConfig()) {
+          void runSearch(route.word, "word", { replace: true });
+        } else {
+          refreshThemedPage();
+        }
+      } else if (route.name === "chunk") {
+        const phrase = route.query || route.result?.chunk || "";
+        const hit = phrase ? cacheGetChunk(phrase) : null;
+        if (hit) {
+          route.result = hit;
+          refreshThemedPage();
+        } else if (phrase && hasModelConfig()) {
+          void runSearch(phrase, "chunk", { replace: true });
+        } else {
+          refreshThemedPage();
+        }
+      } else if (route.name === "sentence" && route.query) {
+        if (hasModelConfig()) {
+          void runSearch(route.query, "sentence", { replace: true });
+        } else {
+          refreshThemedPage();
+        }
+      } else if (route.name === "reverse") {
+        const query = route.query || state.reverseThread?.query || "";
+        state.reverseThread = null;
+        const nextId = query ? reverseIdFor(query) : "";
+        const saved = nextId ? getReverseThread(nextId) : null;
+        if (saved) {
+          state.reverseThread = saved;
+          route.id = nextId;
+          refreshThemedPage();
+        } else if (query && hasModelConfig()) {
+          void runSearch(query, "reverse", { replace: true });
+        } else {
+          navigate({ name: "home" }, { replace: true, instant: true });
+        }
+      }
+    }
+    refreshCacheBorders();
   }
 
   function refreshThemedPage() {
@@ -2023,7 +2086,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   function openWordRoute(word) {
     const raw = String(word || "").trim();
     if (raw.toLowerCase().startsWith("chunk:")) {
-      const phrase = raw.slice(6).replace(/::en$/i, "").replace(/-/g, " ").trim();
+      const phrase = raw.slice(6).replace(/::(?:pure-en|en)$/i, "").replace(/-/g, " ").trim();
       if (phrase) runSearch(phrase, "chunk");
       return;
     }
@@ -2290,10 +2353,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const KV_LEGACY_KEYS = [
     "talk.reverse.threads.v1",
     "talk.reverse.threads.v1.en",
+    "talk.reverse.threads.v1.pure-en",
     "talk.reverse.v2",
     "talk.reverse.v2.en",
+    "talk.reverse.v2.pure-en",
     "talk.translations.v3",
-    "talk.translations.v3.en"
+    "talk.translations.v3.en",
+    "talk.translations.v3.pure-en"
   ];
 
   function applyGdriveOAuthResult(oauthRes) {

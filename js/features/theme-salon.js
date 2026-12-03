@@ -87,8 +87,10 @@ export function createThemeSalon({
 
   function activeDeckPool() {
     const decks = Array.isArray(state.themeDecks) ? state.themeDecks : [];
-    if (!isPureEn()) return decks;
-    return decks.filter((deck) => !deckHasCjk(deck));
+    const cur = uiLang();
+    if (cur === "pure-en") return decks.filter((deck) => !deckHasCjk(deck));
+    if (cur === "en") return decks.filter((deck) => deck.lang === "en" || (!deck.lang && !deckHasCjk(deck)));
+    return decks.filter((deck) => deck.lang !== "pure-en" && deck.lang !== "en");
   }
   async function themeDecksRead() {
     const db = await themeDbOpen();
