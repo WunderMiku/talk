@@ -1,0 +1,573 @@
+/* ============================================================
+   talk. — Pure English Literary Serif System & Anti-Tofu Fallback
+   Self-hosted SIL OFL-1.1 Variable WOFF2 pairing (Fraunces + Newsreader)
+   scoped exclusively to html[data-lang-mode="pure-en"] across all 7 themes.
+   ============================================================ */
+
+@font-face {
+  font-family: "TalkFraunces";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/fraunces-latin-full-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF;
+}
+
+@font-face {
+  font-family: "TalkFraunces";
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/fraunces-latin-full-italic.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF;
+}
+
+@font-face {
+  font-family: "TalkNewsreader";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../fonts/newsreader-latin-opsz-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF;
+}
+
+@font-face {
+  font-family: "TalkNewsreader";
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../fonts/newsreader-latin-opsz-italic.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF;
+}
+
+/* Metric-matched upright CJK fallback (both normal & italic resolve upright to
+   prevent synthetic oblique CJK and Android WebView italic-CJK tofu boxes). */
+@font-face {
+  font-family: "TalkCjkLiterary";
+  font-style: normal;
+  font-weight: 100 900;
+  size-adjust: 93%;
+  ascent-override: 92%;
+  descent-override: 22%;
+  src:
+    local("Songti SC"),
+    local("STSong"),
+    local("Noto Serif CJK SC"),
+    local("Source Han Serif SC"),
+    local("Noto Serif SC"),
+    local("Hiragino Mincho ProN"),
+    local("PingFang SC"),
+    local("Hiragino Sans GB"),
+    local("MiSans"),
+    local("HarmonyOS Sans SC"),
+    local("Noto Sans CJK SC"),
+    local("Noto Sans SC"),
+    local("Source Han Sans SC"),
+    local("Microsoft YaHei"),
+    local("WenQuanYi Micro Hei");
+  unicode-range: U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: "TalkCjkLiterary";
+  font-style: italic;
+  font-weight: 100 900;
+  size-adjust: 93%;
+  ascent-override: 92%;
+  descent-override: 22%;
+  src:
+    local("Songti SC"),
+    local("STSong"),
+    local("Noto Serif CJK SC"),
+    local("Source Han Serif SC"),
+    local("Noto Serif SC"),
+    local("Hiragino Mincho ProN"),
+    local("PingFang SC"),
+    local("Hiragino Sans GB"),
+    local("MiSans"),
+    local("HarmonyOS Sans SC"),
+    local("Noto Sans CJK SC"),
+    local("Noto Sans SC"),
+    local("Source Han Sans SC"),
+    local("Microsoft YaHei"),
+    local("WenQuanYi Micro Hei");
+  unicode-range: U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+/* Tokens override theme sans defaults without touching any theme file */
+html[data-lang-mode="pure-en"],
+html[data-lang-mode="pure-en"][data-theme] {
+  --pure-en-cjk-fallback:
+    "TalkCjkLiterary", "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC",
+    "Noto Serif SC", "Hiragino Mincho ProN", "PingFang SC", "Hiragino Sans GB", "MiSans",
+    "HarmonyOS Sans SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC",
+    "Microsoft YaHei", "WenQuanYi Micro Hei", "Apple Color Emoji", "Segoe UI Emoji",
+    "Noto Color Emoji", serif, sans-serif;
+  --pure-en-display:
+    "TalkFraunces", "Fraunces", Georgia, "Palatino Linotype", "Book Antiqua",
+    "Times New Roman", var(--pure-en-cjk-fallback);
+  --pure-en-serif:
+    "TalkNewsreader", "Newsreader", "Iowan Old Style", "Palatino Linotype",
+    "Book Antiqua", Georgia, Cambria, "Times New Roman", var(--pure-en-cjk-fallback);
+  --pure-en-ipa:
+    "TalkNewsreader", "Charis SIL", "Doulos SIL", "Lucida Grande", "Segoe UI",
+    "Roboto", "Noto Sans", system-ui, var(--pure-en-cjk-fallback);
+  --font: var(--pure-en-serif);
+  --sans: var(--pure-en-serif);
+  --font-ui: var(--pure-en-serif);
+  --font-sans: var(--pure-en-serif);
+  --display: var(--pure-en-display);
+  --font-display: var(--pure-en-display);
+  --serif: var(--pure-en-display);
+  --lh-display: 1.18;
+  --lh-display-phrase: 1.22;
+  --lh-ui-single: 1.38;
+  --hero-subrow-gap: 12px;
+}
+
+html[data-lang-mode="pure-en"] body {
+  font-family: var(--pure-en-serif);
+  font-size-adjust: from-font;
+  font-optical-sizing: auto;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures contextual;
+}
+
+@supports not (font-size-adjust: from-font) {
+  html[data-lang-mode="pure-en"] body {
+    line-height: 1.56;
+  }
+  html[data-lang-mode="pure-en"] .sense-en.is-primary,
+  html[data-lang-mode="pure-en"] .pdf-en-prose p,
+  html[data-lang-mode="pure-en"] .sheet-definition {
+    line-height: 1.68;
+  }
+}
+
+/* ---------- Tier 1: Monumental Display, Brand & Watermarks (Fraunces) ---------- */
+html[data-lang-mode="pure-en"][data-theme] .home-title,
+html[data-lang-mode="pure-en"][data-theme] .translator-title,
+html[data-lang-mode="pure-en"][data-theme] .reader-title,
+html[data-lang-mode="pure-en"][data-theme] .word-title,
+html[data-lang-mode="pure-en"][data-theme] .chunk-title,
+html[data-lang-mode="pure-en"][data-theme] .daily-word,
+html[data-lang-mode="pure-en"][data-theme] .poster-title,
+html[data-lang-mode="pure-en"][data-theme] .poster-lead-word,
+html[data-lang-mode="pure-en"][data-theme] .theme-salon-title,
+html[data-lang-mode="pure-en"][data-theme] .theme-word-card:nth-child(1) .theme-word-main strong,
+html[data-lang-mode="pure-en"][data-theme] .pdf-cover-title-en--primary {
+  font-family: var(--pure-en-display);
+  font-weight: 520;
+  font-optical-sizing: auto;
+  font-variation-settings: "SOFT" 45, "WONK" 1;
+  letter-spacing: -0.026em;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .word-title,
+html[data-lang-mode="pure-en"][data-theme] .daily-word,
+html[data-lang-mode="pure-en"][data-theme] .poster-lead-word {
+  line-height: var(--lh-display);
+}
+
+html[data-lang-mode="pure-en"][data-theme] .chunk-title,
+html[data-lang-mode="pure-en"][data-theme] .poster-title,
+html[data-lang-mode="pure-en"][data-theme] .pdf-cover-title-en--primary {
+  line-height: var(--lh-display-phrase);
+  text-wrap: balance;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .home-title,
+html[data-lang-mode="pure-en"][data-theme] .translator-title,
+html[data-lang-mode="pure-en"][data-theme] .reader-title {
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .home-title em,
+html[data-lang-mode="pure-en"][data-theme] .translator-title em,
+html[data-lang-mode="pure-en"][data-theme] .reader-title em {
+  font-family: var(--pure-en-display);
+  font-style: italic;
+  font-weight: 440;
+  font-variation-settings: "SOFT" 65, "WONK" 1;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .brand,
+html[data-lang-mode="pure-en"][data-theme] .stage-mark,
+html[data-lang-mode="pure-en"][data-theme] .poster-brand-mark,
+html[data-lang-mode="pure-en"][data-theme] .apk-oauth-bridge-mark {
+  font-family: var(--pure-en-display);
+  font-weight: 620;
+  font-variation-settings: "SOFT" 35, "WONK" 1;
+  letter-spacing: -0.04em;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .daily::after,
+html[data-lang-mode="pure-en"][data-theme] .example-quote,
+html[data-lang-mode="pure-en"][data-theme] .translation-card::after {
+  font-family: var(--pure-en-display);
+  font-style: italic;
+  font-weight: 340;
+  font-variation-settings: "SOFT" 80, "WONK" 1;
+}
+
+/* ---------- Tier 2: Editorial Headings & Card Titles (Fraunces) ---------- */
+html[data-lang-mode="pure-en"][data-theme] .section-head h2,
+html[data-lang-mode="pure-en"][data-theme] .block-head h2,
+html[data-lang-mode="pure-en"][data-theme] .sheet-title,
+html[data-lang-mode="pure-en"][data-theme] .layer-title,
+html[data-lang-mode="pure-en"][data-theme] .topbar-context strong,
+html[data-lang-mode="pure-en"][data-theme] .mood-title,
+html[data-lang-mode="pure-en"][data-theme] .poster-col-word,
+html[data-lang-mode="pure-en"][data-theme] .theme-word-main strong,
+html[data-lang-mode="pure-en"][data-theme] .rss-dispatch-title,
+html[data-lang-mode="pure-en"][data-theme] .rss-article-title,
+html[data-lang-mode="pure-en"][data-theme] .relation-head h3,
+html[data-lang-mode="pure-en"][data-theme] .translation-card-head h2,
+html[data-lang-mode="pure-en"][data-theme] .state-title,
+html[data-lang-mode="pure-en"][data-theme] .wb-row-title,
+html[data-lang-mode="pure-en"][data-theme] .reader-recent-title,
+html[data-lang-mode="pure-en"][data-theme] .settings-subhead,
+html[data-lang-mode="pure-en"][data-theme] .sync-confirm-banner h3 {
+  font-family: var(--pure-en-display);
+  font-weight: 540;
+  font-optical-sizing: auto;
+  font-variation-settings: "SOFT" 26, "WONK" 0;
+  letter-spacing: -0.015em;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .topbar-context strong,
+html[data-lang-mode="pure-en"][data-theme] .wb-row-title,
+html[data-lang-mode="pure-en"][data-theme] .reader-recent-title {
+  line-height: var(--lh-ui-single);
+}
+
+html[data-lang-mode="pure-en"][data-theme] .poster-col-word {
+  line-height: var(--lh-display-phrase);
+}
+
+html[data-lang-mode="pure-en"][data-theme] .section-head h2,
+html[data-lang-mode="pure-en"][data-theme] .block-head h2,
+html[data-lang-mode="pure-en"][data-theme] .sheet-title,
+html[data-lang-mode="pure-en"][data-theme] .state-title {
+  text-wrap: balance;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .reader-rss-article-title,
+html[data-lang-mode="pure-en"][data-theme] .reader-wb-entry-title,
+html[data-lang-mode="pure-en"][data-theme] .rss-feed-title-line strong {
+  font-family: var(--pure-en-display);
+  font-weight: 540;
+  font-optical-sizing: auto;
+  font-variation-settings: "SOFT" 26, "WONK" 0;
+  letter-spacing: -0.015em;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .translation-card-head h2 {
+  font-size: 0.96875rem;
+  line-height: 1.25;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .settings-subhead {
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
+/* ---------- Tier 3: Lead Glosses, Sentences & Key Terms (Newsreader) ---------- */
+html[data-lang-mode="pure-en"][data-theme] .word-gloss,
+html[data-lang-mode="pure-en"][data-theme] .word-gloss--pure,
+html[data-lang-mode="pure-en"][data-theme] .sentence-text,
+html[data-lang-mode="pure-en"][data-theme] .sentence-line,
+html[data-lang-mode="pure-en"][data-theme] .translation-card .translation-text,
+html[data-lang-mode="pure-en"][data-theme] .translation-detail-text,
+html[data-lang-mode="pure-en"][data-theme] .family-word,
+html[data-lang-mode="pure-en"][data-theme] .rel-word,
+html[data-lang-mode="pure-en"][data-theme] .key-word,
+html[data-lang-mode="pure-en"][data-theme] .keyeye-word,
+html[data-lang-mode="pure-en"][data-theme] .related-pill,
+html[data-lang-mode="pure-en"][data-theme] .pdf-note-term,
+html[data-lang-mode="pure-en"][data-theme] .pdf-glossary-en,
+html[data-lang-mode="pure-en"][data-theme] .reader-dock-phrase,
+html[data-lang-mode="pure-en"][data-theme] .reader-dock-gloss-term,
+html[data-lang-mode="pure-en"][data-theme] .reverse-query-text,
+html[data-lang-mode="pure-en"][data-theme] .history-copy strong {
+  font-family: var(--pure-en-serif);
+  font-weight: 520;
+  font-optical-sizing: auto;
+  letter-spacing: -0.012em;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .word-gloss,
+html[data-lang-mode="pure-en"][data-theme] .word-gloss--pure {
+  font-weight: 560;
+  line-height: 1.48;
+  text-wrap: pretty;
+}
+
+/* ---------- Tier 4: Editorial Body Prose & Intensive Reader (Newsreader) ---------- */
+html[data-lang-mode="pure-en"][data-theme] .sense-en.is-primary,
+html[data-lang-mode="pure-en"][data-theme] .sheet-definition,
+html[data-lang-mode="pure-en"][data-theme] .pdf-en-prose p,
+html[data-lang-mode="pure-en"][data-theme] .pdf-summary-text,
+html[data-lang-mode="pure-en"][data-theme] .reverse-turn .reverse-markdown,
+html[data-lang-mode="pure-en"][data-theme] .rss-dispatch-excerpt,
+html[data-lang-mode="pure-en"][data-theme] .reader-rss-article-summary,
+html[data-lang-mode="pure-en"][data-theme] .home-lede,
+html[data-lang-mode="pure-en"][data-theme] .translator-lede,
+html[data-lang-mode="pure-en"][data-theme] .reader-lede,
+html[data-lang-mode="pure-en"][data-theme] .flow-text,
+html[data-lang-mode="pure-en"][data-theme] .contrast-en,
+html[data-lang-mode="pure-en"][data-theme] .key-meaning,
+html[data-lang-mode="pure-en"][data-theme] .key-context,
+html[data-lang-mode="pure-en"][data-theme] .pdf-focus-why,
+html[data-lang-mode="pure-en"][data-theme] .pdf-note-zh,
+html[data-lang-mode="pure-en"][data-theme] .pdf-note-nuance,
+html[data-lang-mode="pure-en"][data-theme] .pdf-glossary-zh,
+html[data-lang-mode="pure-en"][data-theme] .pdf-glossary-note,
+html[data-lang-mode="pure-en"][data-theme] .reader-dock-gloss-zh,
+html[data-lang-mode="pure-en"][data-theme] .reader-dock-gloss-nuance,
+html[data-lang-mode="pure-en"][data-theme] .translation-nuance,
+html[data-lang-mode="pure-en"][data-theme] .translation-detail-nuance,
+html[data-lang-mode="pure-en"][data-theme] .practice-natural-en,
+html[data-lang-mode="pure-en"][data-theme] .slot-example span,
+html[data-lang-mode="pure-en"][data-theme] .variant-example span,
+html[data-lang-mode="pure-en"][data-theme] .family-gloss,
+html[data-lang-mode="pure-en"][data-theme] .rel-gloss,
+html[data-lang-mode="pure-en"][data-theme] .keyeye-gloss,
+html[data-lang-mode="pure-en"][data-theme] .poster-lead-gloss,
+html[data-lang-mode="pure-en"][data-theme] .poster-col-gloss,
+html[data-lang-mode="pure-en"][data-theme] .sentence-page .translation-text {
+  font-family: var(--pure-en-serif);
+  font-weight: 420;
+  font-optical-sizing: auto;
+  letter-spacing: normal;
+  text-wrap: pretty;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .sense-en.is-primary strong,
+html[data-lang-mode="pure-en"][data-theme] .sheet-definition strong,
+html[data-lang-mode="pure-en"][data-theme] .pdf-en-prose p strong,
+html[data-lang-mode="pure-en"][data-theme] .reverse-turn .reverse-markdown strong,
+html[data-lang-mode="pure-en"][data-theme] .home-lede strong,
+html[data-lang-mode="pure-en"][data-theme] .key-meaning strong,
+html[data-lang-mode="pure-en"][data-theme] .pdf-cornell-prompt strong {
+  font-weight: 620;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .pdf-en-prose p {
+  font-size: 1.15625rem;
+  line-height: 1.84;
+}
+
+/* ---------- Tier 5: True Calligraphic Italics & Marginalia (Newsreader Italic) ---------- */
+html[data-lang-mode="pure-en"][data-theme] .example-en,
+html[data-lang-mode="pure-en"][data-theme] .chunk-example-en,
+html[data-lang-mode="pure-en"][data-theme] .sheet-example p,
+html[data-lang-mode="pure-en"][data-theme] .key-example,
+html[data-lang-mode="pure-en"][data-theme] .translation-example,
+html[data-lang-mode="pure-en"][data-theme] .pdf-focus-en,
+html[data-lang-mode="pure-en"][data-theme] .poster-subtitle,
+html[data-lang-mode="pure-en"][data-theme] .poster-scene p,
+html[data-lang-mode="pure-en"][data-theme] .daily-meaning,
+html[data-lang-mode="pure-en"][data-theme] .hero-note,
+html[data-lang-mode="pure-en"][data-theme] .memory-text,
+html[data-lang-mode="pure-en"][data-theme] .origin-story,
+html[data-lang-mode="pure-en"][data-theme] .origin-original,
+html[data-lang-mode="pure-en"][data-theme] .context-note p,
+html[data-lang-mode="pure-en"][data-theme] .mood-words,
+html[data-lang-mode="pure-en"][data-theme] .sense-when,
+html[data-lang-mode="pure-en"][data-theme] .rss-dispatch-byline,
+html[data-lang-mode="pure-en"][data-theme] .reader-rss-article-byline,
+html[data-lang-mode="pure-en"][data-theme] .example-source,
+html[data-lang-mode="pure-en"][data-theme] .sentence-source,
+html[data-lang-mode="pure-en"][data-theme] .poster-lead-why,
+html[data-lang-mode="pure-en"][data-theme] .poster-col-why {
+  font-family: var(--pure-en-serif);
+  font-style: italic;
+  font-weight: 410;
+  font-optical-sizing: auto;
+  letter-spacing: normal;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .origin-original b,
+html[data-lang-mode="pure-en"][data-theme] .example-en mark {
+  font-style: italic;
+  font-weight: 600;
+}
+
+/* ---------- Tier 6: Small UI, Kickers, Chips, Buttons & Prose Inputs ---------- */
+html[data-lang-mode="pure-en"][data-theme] .mono,
+html[data-lang-mode="pure-en"][data-theme] .eyebrow,
+html[data-lang-mode="pure-en"][data-theme] .section-kicker,
+html[data-lang-mode="pure-en"][data-theme] .block-index,
+html[data-lang-mode="pure-en"][data-theme] .block-head .block-note,
+html[data-lang-mode="pure-en"][data-theme] .section-head .side-note,
+html[data-lang-mode="pure-en"][data-theme] .daily-badge,
+html[data-lang-mode="pure-en"][data-theme] .kicker-pill,
+html[data-lang-mode="pure-en"][data-theme] .pos-pill,
+html[data-lang-mode="pure-en"][data-theme] .micro-tag,
+html[data-lang-mode="pure-en"][data-theme] .poster-lead-label,
+html[data-lang-mode="pure-en"][data-theme] .poster-col-index,
+html[data-lang-mode="pure-en"][data-theme] .poster-edition,
+html[data-lang-mode="pure-en"][data-theme] .poster-brand-section,
+html[data-lang-mode="pure-en"][data-theme] .poster-footer,
+html[data-lang-mode="pure-en"][data-theme] .home-footer,
+html[data-lang-mode="pure-en"][data-theme] .reader-eyebrow,
+html[data-lang-mode="pure-en"][data-theme] .reclassify-label,
+html[data-lang-mode="pure-en"][data-theme] .reverse-query-label,
+html[data-lang-mode="pure-en"][data-theme] .translation-number,
+html[data-lang-mode="pure-en"][data-theme] .mood-kicker,
+html[data-lang-mode="pure-en"][data-theme] .detected,
+html[data-lang-mode="pure-en"][data-theme] .recent-label,
+html[data-lang-mode="pure-en"][data-theme] .stage-caption,
+html[data-lang-mode="pure-en"][data-theme] .stage-hint,
+html[data-lang-mode="pure-en"][data-theme] .sense-num,
+html[data-lang-mode="pure-en"][data-theme] .family-pos,
+html[data-lang-mode="pure-en"][data-theme] .poster-lead-pos,
+html[data-lang-mode="pure-en"][data-theme] .poster-col-pos,
+html[data-lang-mode="pure-en"][data-theme] .poster-scene span,
+html[data-lang-mode="pure-en"][data-theme] .theme-word-pos,
+html[data-lang-mode="pure-en"][data-theme] .theme-word-index,
+html[data-lang-mode="pure-en"][data-theme] .pdf-cover-meta {
+  font-family: var(--pure-en-serif);
+  font-size: clamp(10.5px, 2.7vw, 11.5px);
+  font-weight: 520;
+  font-optical-sizing: auto;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .module-bar-label,
+html[data-lang-mode="pure-en"][data-theme] .module-version {
+  font-family: var(--pure-en-serif);
+  font-size: 9.5px;
+  font-weight: 520;
+  font-optical-sizing: auto;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .example-source,
+html[data-lang-mode="pure-en"][data-theme] .sentence-source {
+  font-size: 0.75rem;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .btn,
+html[data-lang-mode="pure-en"][data-theme] .module-btn,
+html[data-lang-mode="pure-en"][data-theme] .mode-btn,
+html[data-lang-mode="pure-en"][data-theme] .chip,
+html[data-lang-mode="pure-en"][data-theme] .level-chip,
+html[data-lang-mode="pure-en"][data-theme] .collocation,
+html[data-lang-mode="pure-en"][data-theme] .speak-btn,
+html[data-lang-mode="pure-en"][data-theme] .theme-generate,
+html[data-lang-mode="pure-en"][data-theme] .reverse-action,
+html[data-lang-mode="pure-en"][data-theme] .sheet-head-back,
+html[data-lang-mode="pure-en"][data-theme] .reader-dock-btn,
+html[data-lang-mode="pure-en"][data-theme] .reader-dock-deep,
+html[data-lang-mode="pure-en"][data-theme] .pdf-link-chip {
+  font-family: var(--pure-en-serif);
+  font-weight: 550;
+  font-optical-sizing: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .module-btn,
+html[data-lang-mode="pure-en"][data-theme] .mode-btn,
+html[data-lang-mode="pure-en"][data-theme] .chip,
+html[data-lang-mode="pure-en"][data-theme] .speak-btn,
+html[data-lang-mode="pure-en"][data-theme] .theme-generate,
+html[data-lang-mode="pure-en"][data-theme] .reclassify-btn {
+  font-size: 0.75rem;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .btn {
+  font-size: 0.84375rem;
+  letter-spacing: 0.01em;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .translator-style-chip strong {
+  font-family: var(--pure-en-serif);
+  font-size: 0.6875rem;
+  font-weight: 580;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .search-input,
+html[data-lang-mode="pure-en"][data-theme] .reverse-composer-input,
+html[data-lang-mode="pure-en"][data-theme] .reader-textarea,
+html[data-lang-mode="pure-en"][data-theme] .practice-input,
+html[data-lang-mode="pure-en"][data-theme] #translator-input {
+  font-family: var(--pure-en-serif);
+  font-optical-sizing: auto;
+  letter-spacing: normal;
+}
+
+/* ---------- Tier 7: IPA Phonetics & Technical Inputs ---------- */
+html[data-lang-mode="pure-en"][data-theme] .ipa,
+html[data-lang-mode="pure-en"][data-theme] .daily-phonetic,
+html[data-lang-mode="pure-en"][data-theme] .key-ipa,
+html[data-lang-mode="pure-en"][data-theme] .reverse-phonetic,
+html[data-lang-mode="pure-en"][data-theme] .reader-exp-ipa,
+html[data-lang-mode="pure-en"][data-theme] .sheet-phonetic,
+html[data-lang-mode="pure-en"][data-theme] .reader-dock-ipa {
+  font-family: var(--pure-en-ipa);
+  font-style: normal;
+  font-weight: 450;
+  letter-spacing: 0.015em;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .settings-card input[type="url"],
+html[data-lang-mode="pure-en"][data-theme] .settings-card input[type="password"],
+html[data-lang-mode="pure-en"][data-theme] .sync-field input,
+html[data-lang-mode="pure-en"][data-theme] code,
+html[data-lang-mode="pure-en"][data-theme] pre,
+html[data-lang-mode="pure-en"][data-theme] .diag-log,
+html[data-lang-mode="pure-en"][data-theme] .diag-text {
+  font-family: var(--mono);
+  letter-spacing: normal;
+}
+
+/* ---------- Layer 5: Runtime CJK Guard & Font Readiness Fallback ---------- */
+html[data-lang-mode="pure-en"][data-theme] [data-cjk-fallback="1"],
+html[data-lang-mode="pure-en"][data-theme] [data-cjk-fallback="1"] *,
+html[data-lang-mode="pure-en"] [data-cjk-fallback="1"],
+html[data-lang-mode="pure-en"] [data-cjk-fallback="1"] * {
+  font-family: "TalkNewsreader", var(--pure-en-cjk-fallback);
+  font-style: normal;
+  letter-spacing: normal;
+  font-variant-caps: normal;
+  font-size-adjust: none;
+}
+
+html[data-lang-mode="pure-en"][data-pure-en-fonts="fallback"],
+html[data-lang-mode="pure-en"][data-pure-en-fonts="fallback"][data-theme] {
+  --pure-en-display:
+    Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua",
+    "Times New Roman", var(--pure-en-cjk-fallback);
+  --pure-en-serif:
+    Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua",
+    Cambria, "Times New Roman", var(--pure-en-cjk-fallback);
+}
+
+@media (orientation: landscape) and (min-width: 720px) {
+  html[data-lang-mode="pure-en"][data-theme] .app {
+    grid-template-columns: 108px minmax(0, 1fr);
+  }
+  html[data-lang-mode="pure-en"][data-theme] .app .module-bar {
+    padding-inline: 8px;
+  }
+}
+
+@media print {
+  html[data-lang-mode="pure-en"] body,
+  html[data-lang-mode="pure-en"] .pdf-en-prose p,
+  html[data-lang-mode="pure-en"] .pdf-summary-text,
+  html[data-lang-mode="pure-en"] .pdf-focus-why,
+  html[data-lang-mode="pure-en"] .pdf-note-zh,
+  html[data-lang-mode="pure-en"] .pdf-note-nuance {
+    font-family: var(--pure-en-serif);
+  }
+  html[data-lang-mode="pure-en"] .pdf-cover-title-en--primary,
+  html[data-lang-mode="pure-en"] .pdf-cover-title-zh {
+    font-family: var(--pure-en-display);
+  }
+}

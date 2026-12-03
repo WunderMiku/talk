@@ -120,7 +120,7 @@
 
 - **模型**：多渠道列表（显示协议标签与主机）、一键连通测试、深度思考开关与预算、本机加密记住密钥。
 - **阅读**：生成深度、学习阶段、语境寻词输出上限滑块、朗读发音（系统原生 / Qwen 语音与试听），以及折叠收纳的高级选项（二级词条预加载、各主题例句风格）。
-- **外观**：中文 / English / **Pure English（零中文沉浸 + 放大英文排版）**三档语言切换、双列双色预览卡**点一下即切主题**、生成脚注与缓存提示样式。
+- **外观**：中文 / English / **Pure English（零中文沉浸 + 自托管 Fraunces / Newsreader 英文衬线排版与五层防方框中文回落）**三档语言切换、双列双色预览卡**点一下即切主题**、生成脚注与缓存提示样式。
 - **数据**：词条 / 句子 / 主题库三项存储总览、缓存管理明细页、JSON 导入导出备份、**免绑卡云同步（GitHub Private Gist / Google Drive `appDataFolder` 双渠道、词册与缓存互补填充、可选同步精读文档、推/拉强制预检差异与二次确认防误覆盖）**、按类清理，以及折叠收纳的脱敏运行诊断日志。
 
 <p align="center">
@@ -184,7 +184,9 @@ index.html                单页入口、静态资源版本参数与构建号
 css/theme.css             基础设计 token（Paper）
 css/styles.css            核心布局、排版 token（--lh-display*）、组件与响应式规则
 css/print-reader.css      长文精读本与 PDF 打印装订样式
+css/pure-en-serif.css     Pure English 文艺衬线字体系统（Fraunces + Newsreader）与防方框中文回落
 css/themes/               其余六套主题覆盖（still / constructivist / swiss-lab / topo-acid / archive-grid / retro-stub）
+fonts/                    自托管 SIL OFL-1.1 可变衬线字体（Fraunces + Newsreader WOFF2）与开源许可
 js/llm-client.js          统一模型传输层（OpenAI / Anthropic Claude / Gemini 流式、重试与探测）
 js/app.js                 应用入口：依赖装配、路由、动效与 __TALK_BRIDGE__
 js/content.js             基础文案与各主题语气改写
@@ -232,7 +234,7 @@ npm run bump           # 递增构建号并自动同步 index.html / sw.js / js/
 
 ## 许可
 
-[MIT](LICENSE)。风格图标使用的 Twemoji SVG 许可见 [`icons/style/LICENSE.txt`](icons/style/LICENSE.txt)。
+[MIT](LICENSE)。风格图标使用的 Twemoji SVG 许可见 [`icons/style/LICENSE.txt`](icons/style/LICENSE.txt)；Pure English 自托管衬线字体 Fraunces 与 Newsreader 均采用 **SIL Open Font License 1.1**（[`fonts/OFL-Fraunces.txt`](fonts/OFL-Fraunces.txt)、[`fonts/OFL-Newsreader.txt`](fonts/OFL-Newsreader.txt)）。
 
 ---
 
@@ -242,6 +244,6 @@ npm run bump           # 递增构建号并自动同步 index.html / sw.js / js/
 
 - **Three integrated workspaces**: **Dictionary** (living word entries with layered drill-down drawers, collocation/chunk breakdowns, 3-view sentence segmentation, and multi-turn context word search), **Translator** (up to 5 English registers in one call), and **Reader** (long-form English articles with overview, noticing cues, inline contextual lookup dock, wordbook sync, and printable PDF export).
 - **Native multi-protocol LLM client**: speaks **OpenAI-compatible**, **Anthropic (Claude Messages API)**, and **Google Gemini** natively from the browser, with model discovery, extended thinking controls, connectivity tests, and AES-GCM sealed local key storage.
-- **Local-first & themeable**: unlimited IndexedDB persistence for words, chunks, sentences, reverse threads, translations, wordbooks, reader booklets, and cached TTS audio; 7 full design themes with one-tap switching and Chinese / English / Pure English (zero-Chinese immersion with enlarged English typography) modes.
+- **Local-first & themeable**: unlimited IndexedDB persistence for words, chunks, sentences, reverse threads, translations, wordbooks, reader booklets, and cached TTS audio; 7 full design themes with one-tap switching and Chinese / English / Pure English (zero-Chinese immersion with self-hosted SIL OFL-1.1 Fraunces + Newsreader literary serif pairing and anti-tofu CJK/IPA fallback) modes.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for implementation details and [docs/TESTING.md](docs/TESTING.md) for the offline test suite.

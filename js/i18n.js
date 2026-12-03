@@ -1233,7 +1233,7 @@
     "中文": "Chinese",
     "翻译": "Rewrite",
     "输入一个单词、一个搭配，或一句中文…": "Type a word, a phrase, or describe a nuance in English…",
-    "仅切换界面文字，词条解析保持双语": "Zero Chinese anywhere · full English immersion with larger type",
+    "仅切换界面文字，词条解析保持双语": "Zero Chinese · literary serif immersion (Fraunces + Newsreader)",
     "多风格翻译 · 中文 / English": "MULTI-REGISTER REWRITER · ENGLISH",
     "语言前线 · 中 / EN": "LANGUAGE FRONT · ENGLISH",
     "转译台 · 中 / EN": "REWRITE DESK · ENGLISH",
@@ -1502,10 +1502,99 @@
     return swapToEn(raw);
   }
 
+  const CJK_RE = /[\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
+  let pureEnFontPromise = null;
+
+  function syncCjkFallback(el, text) {
+    if (!el || el.nodeType !== Node.ELEMENT_NODE) return;
+    if (lang !== "pure-en") {
+      if (el.dataset.cjkFallback) el.removeAttribute("data-cjk-fallback");
+      return;
+    }
+    const sample = String(text ?? "");
+    if (CJK_RE.test(sample)) {
+      if (el.dataset.cjkFallback !== "1") el.dataset.cjkFallback = "1";
+    } else if (el.dataset.cjkFallback === "1") {
+      const full = (el.tagName === "INPUT" || el.tagName === "TEXTAREA")
+        ? (el.value || "")
+        : (el.textContent || "");
+      if (!CJK_RE.test(full)) el.removeAttribute("data-cjk-fallback");
+    }
+  }
+
+  function clearCjkFallbacks() {
+    if (typeof document === "undefined") return;
+    document.querySelectorAll("[data-cjk-fallback]").forEach((el) => {
+      el.removeAttribute("data-cjk-fallback");
+    });
+  }
+
+  function markCjkFallback(root = document.body) {
+    if (!root) return;
+    if (lang !== "pure-en") {
+      clearCjkFallbacks();
+      return;
+    }
+    if (root.nodeType === Node.ELEMENT_NODE && (root.tagName === "INPUT" || root.tagName === "TEXTAREA")) {
+      syncCjkFallback(root, root.value || "");
+      return;
+    }
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    let node = walker.currentNode;
+    while (node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const parent = node.parentElement;
+        if (parent && !parent.closest("script, style")) syncCjkFallback(parent, node.nodeValue);
+      } else if (node.nodeType === Node.ELEMENT_NODE && (node.tagName === "INPUT" || node.tagName === "TEXTAREA")) {
+        syncCjkFallback(node, node.value || "");
+      }
+      node = walker.nextNode();
+    }
+  }
+
+  function ensurePureEnFonts() {
+    if (typeof document === "undefined") return Promise.resolve("fallback");
+    const root = document.documentElement;
+    if (lang !== "pure-en") {
+      delete root.dataset.pureEnFonts;
+      return Promise.resolve("inactive");
+    }
+    if (!document.fonts || typeof document.fonts.load !== "function") {
+      root.dataset.pureEnFonts = "fallback";
+      return Promise.resolve("fallback");
+    }
+    if (root.dataset.pureEnFonts === "ready" && pureEnFontPromise) return pureEnFontPromise;
+    if (pureEnFontPromise && root.dataset.pureEnFonts === "loading") return pureEnFontPromise;
+
+    root.dataset.pureEnFonts = "loading";
+    pureEnFontPromise = Promise.all([
+      document.fonts.load('500 1em "TalkFraunces"', "Aa"),
+      document.fonts.load('italic 400 1em "TalkFraunces"', "Aa"),
+      document.fonts.load('400 1em "TalkNewsreader"', "Aa"),
+      document.fonts.load('italic 400 1em "TalkNewsreader"', "Aa")
+    ]).then((groups) => {
+      const ok = groups.every((list) => Array.isArray(list) && list.some((face) => face.status === "loaded"));
+      const status = ok ? "ready" : "fallback";
+      if (lang === "pure-en") root.dataset.pureEnFonts = status;
+      else delete root.dataset.pureEnFonts;
+      if (!ok) pureEnFontPromise = null;
+      return status;
+    }).catch(() => {
+      pureEnFontPromise = null;
+      if (lang === "pure-en") root.dataset.pureEnFonts = "fallback";
+      else delete root.dataset.pureEnFonts;
+      return "fallback";
+    });
+    return pureEnFontPromise;
+  }
+
   function translateTextNode(node) {
     const parent = node.parentElement;
-    if (!parent || parent.closest(SKIP)) return;
-    if (parent.closest(".poster-scene") && parent.tagName === "P") return;
+    if (!parent || parent.closest("script, style")) return;
+    if (parent.closest(SKIP) || (parent.closest(".poster-scene") && parent.tagName === "P")) {
+      if (lang === "pure-en") syncCjkFallback(parent, node.nodeValue);
+      return;
+    }
     const cur = node.nodeValue;
     const saved = origText.get(node);
     if (isEnglishLang(lang)) {
@@ -1517,6 +1606,7 @@
       } else if (saved && cur === saved.en && next !== saved.en) {
         origText.set(node, { zh: base, en: next });
       }
+      if (lang === "pure-en") syncCjkFallback(parent, node.nodeValue);
       return;
     }
     if (saved && cur === saved.en) {
@@ -1564,13 +1654,19 @@
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     if (node.closest("script, style")) return;
+    if (lang === "pure-en" && (node.tagName === "INPUT" || node.tagName === "TEXTAREA")) {
+      syncCjkFallback(node, node.value || "");
+    }
     if (node === document.activeElement && node.matches("input, textarea, [contenteditable]")) return;
     ["placeholder", "title", "aria-label"].forEach((name) => translateAttr(node, name));
   }
 
   function walk(root) {
     if (!root || !root.childNodes) return;
-    if (root.nodeType === Node.ELEMENT_NODE && root.closest(SKIP)) return;
+    if (root.nodeType === Node.ELEMENT_NODE && root.closest(SKIP)) {
+      if (lang === "pure-en") markCjkFallback(root);
+      return;
+    }
     translateNode(root);
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
     let node = walker.nextNode();
@@ -1604,18 +1700,31 @@
   function syncHtmlLang() {
     document.documentElement.lang = isEnglishLang(lang) ? "en" : "zh-Hans";
     document.documentElement.dataset.langMode = lang;
+    void ensurePureEnFonts();
   }
 
   function set(next) {
     lang = (next === "pure-en" || next === "en") ? next : "zh";
     syncHtmlLang();
     try { localStorage.setItem(STORAGE_KEY, lang); } catch (_) { /* no-op */ }
+    if (lang !== "pure-en") clearCjkFallbacks();
     apply(document.body);
     observe();
     try {
       window.dispatchEvent(new CustomEvent("talk:lang-change", { detail: { lang } }));
     } catch (_) { /* no-op */ }
     return lang;
+  }
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("input", (event) => {
+      if (lang !== "pure-en") return;
+      const target = event.target;
+      if (target && target.matches && target.matches("input, textarea, [contenteditable]")) {
+        const val = target.isContentEditable ? (target.textContent || "") : (target.value || "");
+        syncCjkFallback(target, val);
+      }
+    }, { passive: true });
   }
 
   try {
@@ -1640,6 +1749,8 @@
     set,
     apply,
     t,
+    ensurePureEnFonts,
+    markCjkFallback,
     DICT
   };
 })();

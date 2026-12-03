@@ -24,14 +24,23 @@ function wrapCanvasText(ctx, text, maxWidth) {
 
 function shareCardCanvas(data) {
   const styles = getComputedStyle(document.documentElement);
-  const read = (name, fallback) => (styles.getPropertyValue(name) || fallback).trim();
+  const resolveFont = (val, depth = 0) => {
+    if (depth > 4) return String(val || "").trim();
+    return String(val || "").replace(/var\(\s*(--[a-z0-9-]+)(?:\s*,\s*([^)]+))?\)/gi, (_, key, fb) => {
+      const next = styles.getPropertyValue(key).trim();
+      return next ? resolveFont(next, depth + 1) : (fb || "");
+    }).trim();
+  };
+  const read = (name, fallback) => resolveFont(styles.getPropertyValue(name) || fallback) || fallback;
   const paper = read("--paper", "#f6f1e7");
   const ink = read("--ink", "#171813");
   const accent = read("--lime", "#d9ff6b");
   const accentInk = read("--accent-ink", "#557000");
   const muted = read("--muted", "#6b6a5f");
   const family = read("--font", '"Inter", "Noto Sans SC", sans-serif');
+  const display = read("--display", family);
   const mono = read("--mono", 'ui-monospace, "SFMono-Regular", monospace');
+  const pure = isPureEnglish();
 
   const W = 1080;
   const H = 1350;
@@ -64,7 +73,7 @@ function shareCardCanvas(data) {
   const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
   const titleSize = data.kind === "句子" ? 66 : 104;
   ctx.fillStyle = ink;
-  ctx.font = `800 ${titleSize}px ${family}`;
+  ctx.font = `${pure ? 560 : 800} ${titleSize}px ${pure ? display : family}`;
   const titleLines = wrapCanvasText(ctx, data.title, W - pad * 2).slice(0, 4);
   for (const line of titleLines) {
     ctx.fillText(line, pad, y);
@@ -106,7 +115,7 @@ function shareCardCanvas(data) {
     ctx.fillStyle = accent;
     ctx.fillRect(pad, y - 30, 6, 120);
     ctx.fillStyle = ink;
-    ctx.font = `500 34px ${family}`;
+    ctx.font = `${pure ? "italic 440" : "500"} 34px ${family}`;
     const exLines = wrapCanvasText(ctx, data.example, W - pad * 2 - 36).slice(0, 3);
     for (const line of exLines) {
       ctx.fillText(line, pad + 30, y);
@@ -419,7 +428,7 @@ export function createShareController({ state, screen, activeWordData, exampleFo
         </div>
         <p class="share-hint">${esc(data.theme)} 主题 · ${esc(data.kind)}</p>
       </div>`;
-    const canvas = window.htmlToImage ? await buildShareImage(data, sections) : shareCardCanvas(data);
+    const canvas = (window.htmlToImage && await buildShareImage(data, sections)) || shareCardCanvas(data);
     const sheet = body.querySelector(".share-sheet");
     if (!canvas) {
       if (sheet) sheet.innerHTML = `<p class="share-hint">这一页暂时生成不了分享图</p>`;

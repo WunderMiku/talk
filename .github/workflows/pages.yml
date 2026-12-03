@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p dist
           cp index.html privacy.html favicon.svg manifest.webmanifest sw.js .nojekyll LICENSE dist/
-          cp -r icons css js vendor dist/
+          cp -r icons css js vendor fonts dist/
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

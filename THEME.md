@@ -10,6 +10,7 @@ in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); this file only covers themes.
 | `css/styles.css` | Component layout and behavior; one landscape breakpoint owns the wide layout |
 | `css/theme.css` | Base token contract (Paper) — the palette every theme inherits |
 | `css/themes/<id>.css` | One file per non-default theme; overrides tokens and, when necessary, geometry |
+| `css/pure-en-serif.css` | Pure English literary serif pairing (`Fraunces` + `Newsreader`, SIL OFL-1.1 in `fonts/`) & 5-layer CJK/IPA anti-tofu fallback |
 | `js/theme.js` | Theme registry (label, chrome colour, stylesheet, copy key), persistence, `data-theme` |
 | `js/content.js` | Base UI copy plus `themeCopy[<id>]` voices |
 | `js/prompts.js` | Static model system prompts |
@@ -17,11 +18,13 @@ in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); this file only covers themes.
 
 Load order in `index.html`: `css/styles.css` → `css/print-reader.css` → `css/theme.css` →
 `css/themes/still.css` → `css/themes/constructivist.css` → `css/themes/swiss-lab.css` →
-`css/themes/topo-acid.css` → `css/themes/archive-grid.css` → `css/themes/retro-stub.css`,
+`css/themes/topo-acid.css` → `css/themes/archive-grid.css` → `css/themes/retro-stub.css` → `css/pure-en-serif.css`,
 then `js/data.js`, `js/theme.js`, `js/content.js`, `js/prompts.js`, `js/llm-client.js`,
 `js/i18n.js`, `vendor/idb.js`, `js/wordbooks.js`, `js/doc-parser.js`, `js/doc-reader.js`,
 `js/native-bridge.js`, and `<script type="module" src="js/app.js">`. Theme files therefore
-win over both base component rules and the token defaults.
+win over both base component rules and the token defaults, while `css/pure-en-serif.css`
+layers Pure English literary serif typography (`html[data-lang-mode="pure-en"][data-theme]`)
+cleanly over every theme with strict Latin `unicode-range` isolation and CJK/IPA fallback.
 
 Every theme selector is scoped with `[data-theme="<id>"]`, so theme files never
 collide with each other or with the base sheet.

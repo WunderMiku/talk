@@ -15,7 +15,7 @@ const FILES = [
   ".nojekyll",
   "LICENSE"
 ];
-const DIRS = ["icons", "css", "js", "vendor"];
+const DIRS = ["icons", "css", "js", "vendor", "fonts"];
 
 await rm(DIST, { recursive: true, force: true });
 await mkdir(DIST, { recursive: true });

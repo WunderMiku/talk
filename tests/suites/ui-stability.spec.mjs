@@ -2113,4 +2113,230 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(await page.locator('[data-page="word"] .hero-note').innerText()).toContain("Subtle difference");
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("Pure English mode loads self-hosted Fraunces + Newsreader literary serif pairing with CJK & IPA fallback protection", async (state, t) => {
+    const page = await state.env.newPage({ config: null });
+    const externalFontRequests = [];
+    page.on("request", (req) => {
+      const url = req.url();
+      if ((req.resourceType() === "font" || /\.(woff2?|ttf|otf)(\?|$)/i.test(url)) && !url.startsWith(state.env.server.origin)) {
+        externalFontRequests.push(url);
+      }
+    });
+
+    await page.open("/");
+
+    // 1. Default Chinese mode does not apply Pure English serif fonts.
+    const zhFonts = await page.evaluate(() => ({
+      bodyFont: getComputedStyle(document.body).fontFamily,
+      heroFont: getComputedStyle(document.querySelector(".home-title")).fontFamily,
+      readyAttr: document.documentElement.dataset.pureEnFonts || ""
+    }));
+    t.expect(zhFonts.bodyFont.includes("TalkNewsreader")).toBe(false);
+    t.expect(zhFonts.heroFont.includes("TalkFraunces")).toBe(false);
+    t.expect(zhFonts.readyAttr).toBe("");
+
+    // 2. Switch to Pure English and wait for self-hosted WOFF2 faces to finish loading.
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="pure-en"]');
+    await page.click('[data-action="save-settings"]');
+    await page.waitForSelector(".sheet-backdrop", { state: "detached" });
+    await page.waitForFunction(() => document.documentElement.dataset.pureEnFonts === "ready");
+    await page.evaluate(() => document.fonts.ready);
+
+    // 3. Verify loaded @font-face families & strict Latin unicode-range exclusion of CJK & IPA.
+    const fontStatus = await page.evaluate(() => {
+      const faces = [...document.fonts].map((f) => ({
+        family: f.family.replace(/["']/g, ""),
+        style: f.style,
+        status: f.status,
+        unicodeRange: f.unicodeRange || ""
+      }));
+      const loadedOf = (family, style) => faces.some((f) => f.family === family && f.style === style && f.status === "loaded");
+      const excludesCjkAndIpa = faces
+        .filter((f) => f.family === "TalkFraunces" || f.family === "TalkNewsreader")
+        .every((f) => !/4E00|3400|0250/i.test(f.unicodeRange));
+      return {
+        frauncesNormal: loadedOf("TalkFraunces", "normal"),
+        frauncesItalic: loadedOf("TalkFraunces", "italic"),
+        newsreaderNormal: loadedOf("TalkNewsreader", "normal"),
+        newsreaderItalic: loadedOf("TalkNewsreader", "italic"),
+        excludesCjkAndIpa
+      };
+    });
+    t.expect(fontStatus).toEqual({
+      frauncesNormal: true,
+      frauncesItalic: true,
+      newsreaderNormal: true,
+      newsreaderItalic: true,
+      excludesCjkAndIpa: true
+    });
+    t.expect(externalFontRequests).toEqual([]);
+
+    // 4. Verify Home & Theme Salon literary font pairing + zero overflow.
+    const homeMetrics = await page.evaluate(() => {
+      const title = document.querySelector(".home-title");
+      const em = document.querySelector(".home-title em");
+      const dailyWord = document.querySelector(".daily-word");
+      const dailyMeaning = document.querySelector(".daily-meaning");
+      const posterTitle = document.querySelector(".poster-title");
+      const posterSub = document.querySelector(".poster-subtitle");
+      const posterWhy = document.querySelector(".poster-lead-why");
+      const screen = document.querySelector(".screen");
+      return {
+        bodyFamily: getComputedStyle(document.body).fontFamily,
+        titleFamily: getComputedStyle(title).fontFamily,
+        emFamily: getComputedStyle(em).fontFamily,
+        emStyle: getComputedStyle(em).fontStyle,
+        dailyWordFamily: getComputedStyle(dailyWord).fontFamily,
+        dailyMeaningFamily: getComputedStyle(dailyMeaning).fontFamily,
+        dailyMeaningStyle: getComputedStyle(dailyMeaning).fontStyle,
+        posterTitleFamily: getComputedStyle(posterTitle).fontFamily,
+        posterSubFamily: getComputedStyle(posterSub).fontFamily,
+        posterSubStyle: getComputedStyle(posterSub).fontStyle,
+        posterWhyStyle: getComputedStyle(posterWhy).fontStyle,
+        rootOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        screenOverflow: Boolean(screen && screen.scrollWidth > screen.clientWidth)
+      };
+    });
+    t.expect(homeMetrics.bodyFamily).toContain("TalkNewsreader");
+    t.expect(homeMetrics.titleFamily).toContain("TalkFraunces");
+    t.expect(homeMetrics.emFamily).toContain("TalkFraunces");
+    t.expect(homeMetrics.emStyle).toBe("italic");
+    t.expect(homeMetrics.dailyWordFamily).toContain("TalkFraunces");
+    t.expect(homeMetrics.dailyMeaningFamily).toContain("TalkNewsreader");
+    t.expect(homeMetrics.dailyMeaningStyle).toBe("italic");
+    t.expect(homeMetrics.posterTitleFamily).toContain("TalkFraunces");
+    t.expect(homeMetrics.posterSubFamily).toContain("TalkNewsreader");
+    t.expect(homeMetrics.posterSubStyle).toBe("italic");
+    t.expect(homeMetrics.posterWhyStyle).toBe("italic");
+    t.expect(homeMetrics.rootOverflow).toBe(false);
+    t.expect(homeMetrics.screenOverflow).toBe(false);
+
+    // 5. Verify Word page ("serendipity") weights, italics, IPA fallback, and descender clearance.
+    await page.fill("#search-input", "serendipity");
+    await page.click(".search-submit");
+    await page.waitForSelector('[data-page="word"] .word-title');
+    await page.waitForTimeout(80);
+    const wordMetrics = await page.evaluate(() => {
+      const h1 = document.querySelector(".word-title");
+      const sub = document.querySelector(".word-subrow");
+      const sense = document.querySelector(".sense-en");
+      const ex = document.querySelector(".example-en");
+      const exSrc = document.querySelector(".example-source");
+      const ipa = document.querySelector(".ipa");
+      return {
+        h1Family: getComputedStyle(h1).fontFamily,
+        senseFamily: getComputedStyle(sense).fontFamily,
+        senseStyle: getComputedStyle(sense).fontStyle,
+        exFamily: getComputedStyle(ex).fontFamily,
+        exStyle: getComputedStyle(ex).fontStyle,
+        exSrcStyle: getComputedStyle(exSrc).fontStyle,
+        ipaFamily: getComputedStyle(ipa).fontFamily,
+        clearance: sub.getBoundingClientRect().top - h1.getBoundingClientRect().bottom
+      };
+    });
+    t.expect(wordMetrics.h1Family).toContain("TalkFraunces");
+    t.expect(wordMetrics.senseFamily).toContain("TalkNewsreader");
+    t.expect(wordMetrics.senseStyle).toBe("normal");
+    t.expect(wordMetrics.exFamily).toContain("TalkNewsreader");
+    t.expect(wordMetrics.exStyle).toBe("italic");
+    t.expect(wordMetrics.exSrcStyle).toBe("italic");
+    t.expect(wordMetrics.ipaFamily).toContain("Charis SIL");
+    t.expect(wordMetrics.clearance >= -1).toBe(true);
+
+    // 6. Verify Intensive Reader sample uses Fraunces cover display and Newsreader prose.
+    await page.click('[data-action="back"]');
+    await page.waitForSelector('[data-page="home"]');
+    await page.click('[data-action="module"][data-module="reader"]');
+    await page.waitForSelector(".reader-page");
+    await page.click('[data-reader-action="load-sample"]');
+    await page.waitForSelector(".pdf-cover-title-en--primary");
+    const readerMetrics = await page.evaluate(() => ({
+      coverFamily: getComputedStyle(document.querySelector(".pdf-cover-title-en--primary")).fontFamily,
+      proseFamily: getComputedStyle(document.querySelector(".pdf-en-prose p")).fontFamily
+    }));
+    t.expect(readerMetrics.coverFamily).toContain("TalkFraunces");
+    t.expect(readerMetrics.proseFamily).toContain("TalkNewsreader");
+
+    // 7. Verify Runtime CJK Guard on search input AND custom Chinese-titled UI content.
+    await page.click('[data-action="module"][data-module="dictionary"]');
+    await page.waitForSelector('[data-page="home"]');
+    await page.fill("#search-input", "林间薄雾");
+    const inputCjk = await page.evaluate(() => {
+      const el = document.querySelector("#search-input");
+      const cs = getComputedStyle(el);
+      return {
+        attr: el.dataset.cjkFallback || "",
+        fontStyle: cs.fontStyle,
+        letterSpacing: cs.letterSpacing,
+        fontFamily: cs.fontFamily
+      };
+    });
+    t.expect(inputCjk.attr).toBe("1");
+    t.expect(inputCjk.fontStyle).toBe("normal");
+    t.expect(["normal", "0px"].includes(inputCjk.letterSpacing)).toBe(true);
+    t.expect(inputCjk.fontFamily).toContain("TalkCjkLiterary");
+
+    const uiCjk = await page.evaluate(() => {
+      const node = document.createElement("h1");
+      node.className = "word-title";
+      node.textContent = "林间薄雾 · 文学随笔";
+      document.querySelector(".screen").appendChild(node);
+      window.TALK_I18N.markCjkFallback(node);
+      const cs = getComputedStyle(node);
+      const result = {
+        attr: node.dataset.cjkFallback || "",
+        fontStyle: cs.fontStyle,
+        letterSpacing: cs.letterSpacing,
+        fontFamily: cs.fontFamily,
+        hasWidth: node.getBoundingClientRect().width > 0
+      };
+      node.remove();
+      return result;
+    });
+    t.expect(uiCjk.attr).toBe("1");
+    t.expect(uiCjk.fontStyle).toBe("normal");
+    t.expect(["normal", "0px"].includes(uiCjk.letterSpacing)).toBe(true);
+    t.expect(uiCjk.fontFamily).toContain("TalkCjkLiterary");
+    t.expect(uiCjk.hasWidth).toBe(true);
+
+    // 8. Verify Pure English serif wins over Swiss Lab theme, then restores Swiss Lab sans in zh.
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="theme"][data-theme="swiss-lab"]');
+    await page.click('[data-action="save-settings"]');
+    await page.waitForSelector(".sheet-backdrop", { state: "detached" });
+    const swissPure = await page.evaluate(() => ({
+      theme: document.documentElement.dataset.theme,
+      titleFamily: getComputedStyle(document.querySelector(".home-title")).fontFamily,
+      bodyFamily: getComputedStyle(document.body).fontFamily
+    }));
+    t.expect(swissPure.theme).toBe("swiss-lab");
+    t.expect(swissPure.titleFamily).toContain("TalkFraunces");
+    t.expect(swissPure.bodyFamily).toContain("TalkNewsreader");
+
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="zh"]');
+    await page.click('[data-action="save-settings"]');
+    await page.waitForSelector(".sheet-backdrop", { state: "detached" });
+    const swissZh = await page.evaluate(() => ({
+      mode: document.documentElement.dataset.langMode,
+      readyAttr: document.documentElement.dataset.pureEnFonts || "",
+      cjkAttr: document.querySelector("#search-input")?.dataset.cjkFallback || "",
+      titleFamily: getComputedStyle(document.querySelector(".home-title")).fontFamily,
+      bodyFamily: getComputedStyle(document.body).fontFamily
+    }));
+    t.expect(swissZh.mode).toBe("zh");
+    t.expect(swissZh.readyAttr).toBe("");
+    t.expect(swissZh.cjkAttr).toBe("");
+    t.expect(swissZh.titleFamily.includes("TalkFraunces")).toBe(false);
+    t.expect(swissZh.bodyFamily.includes("TalkNewsreader")).toBe(false);
+    t.expect(page.errors).toEqual([]);
+  });
 });

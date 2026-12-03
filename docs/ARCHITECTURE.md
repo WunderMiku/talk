@@ -197,6 +197,7 @@ memory                                   记法
 ### 按压、排版与复制
 
 - **词头排版 Token**：`css/styles.css` 在 `:root` 统一声明 `--lh-display: 1.18`、`--lh-display-phrase: 1.22`、`--lh-ui-single: 1.38`、`--hero-subrow-gap: 12px`，并由 `.word-subrow` 自己持有与上方标题的间距，防止 Android/桌面字体下 `q / y / g / p / j` 下伸部被音标行或 `overflow: hidden` 遮挡裁切。
+- **Pure English 文艺衬线与五层防方框中文回落**：`css/pure-en-serif.css` 与 `fonts/` 随仓库托管 **SIL OFL-1.1** 开源可变字体 `Fraunces`（标题/词头/品牌，支持 `SOFT`/`WONK`/`opsz` 轴）与 `Newsreader`（正文/真斜体引语/小号标签自动光学字号 + `font-size-adjust: from-font` 视觉稳定），仅在 `html[data-lang-mode="pure-en"]` 下生效并覆盖 7 套主题。为防止中文、音标或特殊符号出现方框（`□`），采用五层保护：① WOFF2 `@font-face` 严格限定拉丁 `unicode-range`（彻底排除 CJK 与音标区）；② `TalkCjkLiterary` 将 `normal` 与 `italic` 均绑定到直立系统宋体/黑体并做 `size-adjust` 度量对齐；③ 完整操作系统衬线→无衬线兜底链 `--pure-en-cjk-fallback` 与 IPA 专属栈 `--pure-en-ipa`；④ `font-size-adjust: from-font` 搭配 `@supports not` 降级；⑤ `js/i18n.js` 运行期扫描 CJK 节点及输入框输入事件标定 `data-cjk-fallback="1"` 并通过 `ensurePureEnFonts()` 检测字体加载态（失败平滑退回系统衬线）。
 - **按压动效**：可点元素统一悬停 `translate: 0 -1px`、按下 `0 1px`（160ms / 120ms，`--ease-out-expo`）；`prefers-reduced-motion` 下不位移。
 - **复制入口**：统一走 `data-action="copy-text"` + `data-copy`，复制成功弹「已复制」。
 
@@ -242,7 +243,7 @@ Qwen 音频写入 `talk.audio.v1`，同一个词第二次播放不联网。失�
 
 ```text
 index.html favicon.svg manifest.webmanifest sw.js .nojekyll LICENSE
-icons/ css/ js/ vendor/
+icons/ css/ js/ vendor/ fonts/
 ```
 
 Android APK 通过 Capacitor + `.github/workflows/android-apk.yml` 自动打包，由 `scripts/setup-android-native.mjs` 注入局域网 HTTP 支持、`TalkPrintBridge`（让长文精读本 PDF 导出在 WebView 内调用系统打印服务）与启动图标。
@@ -269,7 +270,7 @@ python3 -m http.server 8080     # 或任意静态服务器
 
 ## 自动化测试
 
-`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **15 组 80 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini）、核心工具与数据归一化、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词、意群、语境寻词多轮追问与重试、句子三视角切分、长文精读、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与减弱动态可见性、全 7 主题宽屏沙龙与三模式滑块对齐/层级对比、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷、RSS 订阅/首页固定/全文抓取直达精读、以及抽屉下拉手势关闭与每日一词动态水印回归。细节见 [TESTING.md](TESTING.md)。
+`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **15 组 92 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini）、核心工具与数据归一化、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词、意群、语境寻词多轮追问与重试、句子三视角切分、长文精读、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与减弱动态可见性、全 7 主题宽屏沙龙与三模式滑块对齐/层级对比、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷、RSS 订阅/首页固定/全文抓取直达精读、Pure English 文艺衬线字体与防方框回落，以及抽屉下拉手势关闭与每日一词动态水印回归。细节见 [TESTING.md](TESTING.md)。
 
 ## 手工验收清单
 
