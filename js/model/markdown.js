@@ -88,20 +88,55 @@ function isTableSeparator(line) {
   return cells.every((cell) => /^:?-{2,}:?$/.test(cell.replace(/\s+/g, "")));
 }
 
+function anchorizeTableCell(raw, final, isHead) {
+  const text = String(raw || "").trim();
+  if (!final || !text || text.includes("[[")) return text;
+  if (isHead) {
+    const numPrefixMatch = text.match(/^(\d+[.)、]\s*)(.+)$/);
+    const prefix = numPrefixMatch ? numPrefixMatch[1] : "";
+    const body = (numPrefixMatch ? numPrefixMatch[2] : text).trim();
+    const boldMatch = body.match(/^\*\*([A-Za-z][^*\n]{0,60}?)\*\*(.*)$/);
+    if (boldMatch && !/[\u4e00-\u9fff]/.test(boldMatch[1])) {
+      return `${prefix}[[${boldMatch[1].trim()}]]${boldMatch[2]}`;
+    }
+    const splitMatch = body.match(/^([A-Za-z][A-Za-z0-9'’\s-]{0,48}?)(?=\s*(?:[（(/—–]|[\u4e00-\u9fff]))(.*)$/);
+    if (splitMatch && splitMatch[1].trim()) {
+      return `${prefix}[[${splitMatch[1].trim()}]]${splitMatch[2]}`;
+    }
+    if (!/[\u4e00-\u9fff]/.test(body) && /^[A-Za-z"'“(]/.test(body)) {
+      return `${prefix}[[${body.replace(/^\*\*|\*\*$/g, "").trim()}]]`;
+    }
+    return text;
+  }
+  const plain = text.replace(/^\*\*|\*\*$/g, "").replace(/^`|`$/g, "").trim();
+  const words = plain.split(/\s+/).filter(Boolean);
+  if (
+    plain
+    && !/[\u4e00-\u9fff]/.test(plain)
+    && /^[A-Za-z]/.test(plain)
+    && !/[.!?]$/.test(plain)
+    && plain.length <= 28
+    && words.length >= 1
+    && words.length <= 3
+  ) {
+    return `[[${plain}]]`;
+  }
+  return text;
+}
+
 function renderTableAsCards(headers, rows, final) {
   if (!rows.length) return "";
   const cards = rows.map((cells) => {
     const rawHead = String(cells[0] || "").trim();
-    const headSource = final && rawHead && !rawHead.includes("[[") && !/[\u4e00-\u9fff]/.test(rawHead) && /^[A-Za-z"'“(]/.test(rawHead)
-      ? `[[${rawHead.replace(/^\*\*|\*\*$/g, "").trim()}]]`
-      : rawHead;
+    const headSource = anchorizeTableCell(rawHead, final, true);
     const fields = [];
     for (let i = 1; i < Math.max(headers.length, cells.length); i += 1) {
       const value = String(cells[i] || "").trim();
       if (!value || value === "-" || value === "—") continue;
       const key = String(headers[i] || "").trim();
+      const valSource = anchorizeTableCell(value, final, false);
       fields.push(
-        `<div class="rev-compare-row">${key ? `<span class="rev-compare-k">${inlineMarkup(key)}</span>` : ""}<span class="rev-compare-v">${inlineMarkup(value)}</span></div>`
+        `<div class="rev-compare-row">${key ? `<span class="rev-compare-k">${inlineMarkup(key)}</span>` : ""}<span class="rev-compare-v">${inlineMarkup(valSource)}</span></div>`
       );
     }
     return `<div class="rev-compare-card">${headSource ? `<div class="rev-compare-head">${inlineMarkup(headSource)}</div>` : ""}${fields.length ? `<div class="rev-compare-fields">${fields.join("")}</div>` : ""}</div>`;

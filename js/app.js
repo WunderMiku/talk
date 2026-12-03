@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "335"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "336"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -535,6 +535,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     reverseStyleName,
     modelLookup,
     closeAllWordLayers: (...args) => layers.closeAllWordLayers(...args),
+    captureReturnOrigin: () => ({
+      route: state.route ? { ...state.route } : { name: "home" },
+      scrollTop: screen?.scrollTop || 0,
+      layers: layers.snapshotWordLayers()
+    }),
     closeSheet,
     navigate,
     runSearch,
@@ -932,9 +937,12 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     return { name: "home" };
   }
 
-  function navigate(route, { replace = false, instant = false, direction = "forward", moduleSwitch = false } = {}) {
+  let currentHistoryDepth = 0;
+
+  function navigate(route, { replace = false, instant = false, direction = "forward", moduleSwitch = false, restoreReturn = false } = {}) {
     const currentDepth = Number(history.state?.depth) || 0;
     const depth = replace ? currentDepth : route.name === "home" ? 0 : currentDepth + 1;
+    currentHistoryDepth = depth;
     const histState = { route, depth };
     try {
       if (replace) history.replaceState(histState, "", routeHash(route));
@@ -943,7 +951,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       /* History can fail in private frames. The screen still works. */
     }
     if (direction === "back" && route.name === "home") setRevealMode("instant-top");
-    renderRoute(route, direction, { instant, moduleSwitch });
+    renderRoute(route, direction, { instant, moduleSwitch, restoreReturn });
   }
 
   function maybeSupplementRoute(kind, query, data, route) {
@@ -1275,10 +1283,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     });
   }
 
-  function renderRoute(route, direction = "forward", { instant = false, moduleSwitch = false } = {}) {
+  function renderRoute(route, direction = "forward", { instant = false, moduleSwitch = false, restoreReturn = false } = {}) {
     if (route.name === "home" && revealMode === "normal") setRevealMode("instant-home");
     const prevRoute = state.route;
     const prevModule = state.module;
+    const returnOrigin = (restoreReturn && direction === "back" && prevRoute?.name === "reverse" && prevRoute.id)
+      ? (state.reverseReturnOrigins?.get?.(prevRoute.id) || null)
+      : null;
     const nextModule = route.name === "translator" ? "translator" : route.name === "reader" ? "reader" : "dictionary";
     const isCrossModule = Boolean(moduleSwitch || (prevRoute && prevModule && prevModule !== nextModule));
     const isReaderRoute = route.name === "reader" || prevRoute?.name === "reader";
@@ -1369,6 +1380,14 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       }
       document.title = pageTitle(route);
       window.TALK_I18N?.apply(document.body);
+      if (returnOrigin) {
+        if (Number.isFinite(returnOrigin.scrollTop) && returnOrigin.scrollTop > 0) {
+          scrollScreenTo(returnOrigin.scrollTop, true);
+        }
+        if (Array.isArray(returnOrigin.layers) && returnOrigin.layers.length) {
+          layers.restoreWordLayers(returnOrigin.layers);
+        }
+      }
       if (route.name === "reverse" && Number.isFinite(state.restoreScroll) && state.restoreScroll >= 0) {
         const target = state.restoreScroll;
         state.restoreScroll = -1;
@@ -1397,12 +1416,12 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       if (activeViewTransition) {
         /* The running transition has not painted its own update callback yet.
            Rendering now would let that callback overwrite this page later. */
-        queuedRender = { route, direction };
+        queuedRender = { route, direction, restoreReturn };
         activeViewTransition.finished.catch(() => {}).finally(() => {
           activeViewTransition = null;
           const next = queuedRender;
           queuedRender = null;
-          if (next) renderRoute(next.route, next.direction, { instant: true });
+          if (next) renderRoute(next.route, next.direction, { instant: true, restoreReturn: Boolean(next.restoreReturn) });
         });
         return;
       }
@@ -1444,9 +1463,17 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     const depth = Number(history.state?.depth) || 0;
     if (depth > 0) {
       history.back();
-    } else {
-      navigate({ name: "home" }, { replace: true, direction: "back" });
+      return;
     }
+    if (state.route?.name === "reverse" && state.route.id) {
+      const origin = state.reverseReturnOrigins?.get?.(state.route.id) || null;
+      const fallbackRoute = origin?.route || loadReverseThread(state.route.id)?.returnRoute || null;
+      if (fallbackRoute && (fallbackRoute.name !== "home" || origin?.layers?.length)) {
+        navigate(fallbackRoute, { replace: true, direction: "back", restoreReturn: true });
+        return;
+      }
+    }
+    navigate({ name: "home" }, { replace: true, direction: "back" });
   }
 
   function pageTitle(route) {
@@ -2531,17 +2558,165 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       return true;
     }
 
+    function caretTextPoint(x, y) {
+      if (typeof document.caretRangeFromPoint === "function") {
+        const range = document.caretRangeFromPoint(x, y);
+        if (range) return { node: range.startContainer, offset: range.startOffset };
+      }
+      if (typeof document.caretPositionFromPoint === "function") {
+        const pos = document.caretPositionFromPoint(x, y);
+        if (pos) return { node: pos.offsetNode, offset: pos.offset };
+      }
+      return null;
+    }
+
+    function unwrapTransientWord(span) {
+      if (!span || !span.parentNode) return;
+      const parent = span.parentNode;
+      parent.replaceChild(document.createTextNode(span.textContent || ""), span);
+      parent.normalize();
+    }
+
+    function resolveTableLongPressTarget(target, clientX, clientY) {
+      const elTarget = target instanceof Element ? target : null;
+      const card = elTarget?.closest(".reverse-markdown .rev-compare-card");
+      if (!card || elTarget.closest("input, textarea, [contenteditable], .rev-compare-k")) return null;
+      const anchor = elTarget.closest(".rev-anchor");
+      if (anchor?.dataset?.text) {
+        return { card, el: anchor, word: anchor.dataset.text.trim(), transient: false };
+      }
+      const inline = elTarget.closest("strong, em, code");
+      if (inline && card.contains(inline)) {
+        const word = englishOnly(inline.textContent || "");
+        if (word && word.split(/\s+/).length <= 5) {
+          inline.classList.add("rev-press-inline");
+          return { card, el: inline, word, transient: false, cleanupClass: "rev-press-inline" };
+        }
+      }
+      const pt = caretTextPoint(clientX, clientY);
+      if (!pt || pt.node?.nodeType !== 3 || !card.contains(pt.node)) return null;
+      if (pt.node.parentElement?.closest?.(".rev-compare-k")) return null;
+      const txt = pt.node.nodeValue || "";
+      if (!txt) return null;
+      const isWordChar = (ch) => /[A-Za-z0-9'’-]/.test(ch || "");
+      let idx = Math.min(Math.max(0, pt.offset), Math.max(0, txt.length - 1));
+      if (!isWordChar(txt[idx]) && idx > 0 && isWordChar(txt[idx - 1])) idx -= 1;
+      if (!isWordChar(txt[idx])) return null;
+      let start = idx;
+      let end = idx + 1;
+      while (start > 0 && isWordChar(txt[start - 1])) start -= 1;
+      while (end < txt.length && isWordChar(txt[end])) end += 1;
+      while (start < end && !/[A-Za-z0-9]/.test(txt[start])) start += 1;
+      while (end > start && !/[A-Za-z0-9]/.test(txt[end - 1])) end -= 1;
+      const word = txt.slice(start, end).trim();
+      if (!word || !/[A-Za-z]/.test(word)) return null;
+      try {
+        const range = document.createRange();
+        range.setStart(pt.node, start);
+        range.setEnd(pt.node, end);
+        const span = document.createElement("span");
+        span.className = "rev-press-word";
+        range.surroundContents(span);
+        return { card, el: span, word, transient: true };
+      } catch (_) {
+        return null;
+      }
+    }
+
     let pressStart = null;
+    let tablePress = null;
+    let suppressContextUntil = 0;
+
+    function clearTablePress({ immediate = false } = {}) {
+      if (!tablePress) return;
+      const active = tablePress;
+      tablePress = null;
+      if (active.visualTimer) window.clearTimeout(active.visualTimer);
+      if (active.triggerTimer) window.clearTimeout(active.triggerTimer);
+      active.card?.classList?.remove("is-table-pressing");
+      active.el?.classList?.remove("is-long-pressing", "is-long-pressing-multiline");
+      if (active.cleanupClass) {
+        if (immediate) active.el?.classList?.remove(active.cleanupClass);
+        else window.setTimeout(() => active.el?.classList?.remove(active.cleanupClass), 240);
+      }
+      if (active.transient) {
+        if (immediate) unwrapTransientWord(active.el);
+        else window.setTimeout(() => unwrapTransientWord(active.el), 240);
+      }
+    }
+
     document.addEventListener("pointerdown", (event) => {
+      if (event.button && event.button !== 0) return;
+      clearTablePress({ immediate: true });
       pressStart = { x: event.clientX, y: event.clientY, at: Date.now(), target: event.target };
+      if ($("#reverse-input")) {
+        const hit = resolveTableLongPressTarget(event.target, event.clientX, event.clientY);
+        if (hit) {
+          const stateObj = {
+            ...hit,
+            x: event.clientX,
+            y: event.clientY,
+            triggered: false,
+            visualTimer: 0,
+            triggerTimer: 0
+          };
+          tablePress = stateObj;
+          stateObj.visualTimer = window.setTimeout(() => {
+            if (tablePress !== stateObj || !stateObj.el.isConnected) return;
+            stateObj.card.classList.add("is-table-pressing");
+            const cls = stateObj.el.getClientRects().length > 1 ? "is-long-pressing-multiline" : "is-long-pressing";
+            stateObj.el.classList.add(cls);
+          }, 65);
+          stateObj.triggerTimer = window.setTimeout(() => {
+            if (tablePress !== stateObj || !stateObj.el.isConnected) return;
+            stateObj.triggered = true;
+            suppressClickUntil = Date.now() + 700;
+            suppressContextUntil = Date.now() + 700;
+            const word = stateObj.word;
+            tapFeedback();
+            clearTablePress({ immediate: true });
+            pressStart = null;
+            gotoReverseAnchor(word);
+          }, 465);
+        }
+      }
     }, { passive: true });
+
+    document.addEventListener("pointermove", (event) => {
+      if (!tablePress) return;
+      if (Math.hypot(event.clientX - tablePress.x, event.clientY - tablePress.y) > 12) {
+        clearTablePress();
+      }
+    }, { passive: true });
+
+    document.addEventListener("pointercancel", () => {
+      pressStart = null;
+      clearTablePress({ immediate: true });
+    }, { passive: true });
+
+    document.addEventListener("contextmenu", (event) => {
+      const inTable = event.target instanceof Element && event.target.closest(".reverse-markdown .rev-compare-card");
+      if (inTable && (tablePress || Date.now() < suppressContextUntil)) {
+        event.preventDefault();
+      }
+    });
+
     document.addEventListener("pointerup", (event) => {
       const start = pressStart;
       pressStart = null;
+      if (tablePress) {
+        const wasTriggered = tablePress.triggered;
+        clearTablePress();
+        if (wasTriggered) {
+          suppressClickUntil = Date.now() + 300;
+          return;
+        }
+      }
       if (!start || Date.now() - start.at < 450) return;
       if (start.target instanceof Element && start.target.closest("input, textarea, [contenteditable]")) return;
       if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 14) return;
       if (!$("#reverse-input")) return;
+      if (start.target instanceof Element && start.target.closest(".reverse-markdown .rev-compare-card")) return;
       const anchor = start.target instanceof Element ? start.target.closest(".rev-anchor") : null;
       if (anchor?.dataset?.text) {
         if (appendToComposer(`「${anchor.dataset.text.trim()}」`)) {
@@ -2611,7 +2786,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       const route = stored && stored.name && routeHash(stored) === location.hash
         ? stored
         : routeFromHash();
-      renderRoute(route, "back");
+      const nextDepth = Number(event.state?.depth) || 0;
+      const popDirection = nextDepth <= currentHistoryDepth ? "back" : "forward";
+      currentHistoryDepth = nextDepth;
+      renderRoute(route, popDirection, { restoreReturn: popDirection === "back" });
     });
 
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
@@ -2620,6 +2798,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     const initial = storedRoute && storedRoute.name && routeHash(storedRoute) === location.hash
       ? storedRoute
       : routeFromHash();
+    currentHistoryDepth = 0;
     history.replaceState({ route: initial, depth: 0 }, "", routeHash(initial));
     setupReveal();
     renderRoute(initial, "forward", { instant: true });

@@ -189,4 +189,116 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     state.env.server.mock.setFallback("*", { content: NOTE });
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("Ask AI returns to the exact originating word page or wordbook deck instead of jumping to Home", async (state, t) => {
+    const page = await state.env.newPage();
+
+    // 1) Main word page -> Ask AI -> Back -> returns to that word page.
+    await page.open("/");
+    await page.fill("#search-input", "serendipity");
+    await page.click(".search-submit");
+    await page.waitForPage("word");
+    await page.click('[data-action="ask-ai-about"]');
+    await page.waitForPage("reverse");
+    await page.click('[data-action="back"]');
+    await page.waitForPage("word");
+    t.expect(await page.textContent(".word-title")).toBe("serendipity");
+
+    // 2) Wordbook deck word layer -> Ask AI -> Back -> restores the exact wordbook deck item.
+    await page.click('[data-action="save"]');
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    await page.click('[data-action="history"]');
+    await page.waitForSelector(".sheet");
+    await page.click('[data-action="history-tab"][data-tab="wordbooks"]');
+    await page.waitForSelector('[data-action="wb-open-book"]');
+    await page.locator('[data-action="wb-open-book"]').first().click();
+    await page.waitForSelector('[data-action="saved-item"]');
+    await page.locator('[data-action="saved-item"]').first().click();
+    await page.waitForSelector(".word-layer.has-deck.is-open .word-title");
+    await page.click('.word-layer.has-deck.is-open [data-action="ask-ai-about"]');
+    await page.waitForPage("reverse");
+
+    await page.click('[data-action="back"]');
+    await page.waitForSelector(".word-layer.has-deck.is-open .word-title");
+    t.expect(await page.textContent(".word-layer.has-deck.is-open .word-title")).toBe("serendipity");
+    t.expect(await page.locator(".word-layer.has-deck .wb-deck-bar").count()).toBe(1);
+    t.expect(page.errors).toEqual([]);
+  });
+
+  s.test("word table words support long-press to enter with a restrained slow upward-float animation", async (state, t) => {
+    const TABLE_NOTE = [
+      "对比词表：",
+      "",
+      "| 表达 | 语气 | 备注 |",
+      "| --- | --- | --- |",
+      "| **ephemeral** (adj.) | 书面 | See also nuance here for contrast. |"
+    ].join("\n");
+    state.env.server.mock.setFallback("*", { content: TABLE_NOTE });
+
+    const page = await state.env.newPage({ reducedMotion: "no-preference" });
+    await page.open("/");
+    await page.fill("#search-input", "对比瞬间相关的词");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("reverse");
+    await page.waitForSelector(".rev-compare-card .rev-anchor");
+    await page.waitForTimeout(550);
+
+    // 1) Long-press the table headword anchor: shows slow upward float while pressed, then enters word.
+    const box = await page.locator(".rev-compare-head .rev-anchor").boundingBox();
+    t.expect(Boolean(box)).toBe(true);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(140);
+    const pressingState = await page.evaluate(() => {
+      const el = document.querySelector(".rev-compare-head .rev-anchor");
+      return {
+        hasClass: el?.classList.contains("is-long-pressing"),
+        transform: el ? getComputedStyle(el).transform : "none"
+      };
+    });
+    t.expect(pressingState.hasClass).toBe(true);
+    t.expect(pressingState.transform === "none").toBe(false);
+
+    await page.waitForTimeout(420);
+    await page.mouse.up();
+    await page.waitForPage("word");
+    t.expect(await page.evaluate(() => Boolean(document.querySelector(".word-title")))).toBe(true);
+
+    // Return to reverse and test long-pressing a bare word ("nuance") inside .rev-compare-v.
+    await page.click('[data-action="back"]');
+    await page.waitForPage("reverse");
+    await page.waitForSelector(".rev-compare-v");
+    await page.waitForTimeout(550);
+    const barePt = await page.evaluate(() => {
+      const vals = [...document.querySelectorAll(".rev-compare-v")];
+      const v = vals.find((el) => (el.textContent || "").includes("nuance"));
+      if (!v) return null;
+      const walk = document.createTreeWalker(v, NodeFilter.SHOW_TEXT);
+      let node = walk.nextNode();
+      while (node) {
+        const idx = (node.nodeValue || "").indexOf("nuance");
+        if (idx >= 0) {
+          const r = document.createRange();
+          r.setStart(node, idx);
+          r.setEnd(node, idx + 6);
+          const rect = r.getBoundingClientRect();
+          return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        }
+        node = walk.nextNode();
+      }
+      return null;
+    });
+    t.expect(Boolean(barePt)).toBe(true);
+    await page.mouse.move(barePt.x, barePt.y);
+    await page.mouse.down();
+    await page.waitForTimeout(140);
+    t.expect(await page.locator(".rev-compare-card .rev-press-word.is-long-pressing").count()).toBe(1);
+    await page.waitForTimeout(420);
+    await page.mouse.up();
+    await page.waitForPage("word");
+
+    state.env.server.mock.setFallback("*", { content: NOTE });
+    t.expect(page.errors).toEqual([]);
+  });
 });

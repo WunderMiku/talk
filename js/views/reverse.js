@@ -41,6 +41,7 @@ export function createReverseView({
   reverseStyleName,
   modelLookup,
   closeAllWordLayers,
+  captureReturnOrigin,
   closeSheet,
   navigate,
   runSearch,
@@ -93,12 +94,23 @@ export function createReverseView({
       .filter((turn) => turn.content);
     if (!messages.length) return;
     const map = loadReverseThreads();
+    const memOrigin = state.reverseReturnOrigins?.get?.(id);
+    const existingReturnRoute = map[id]?.returnRoute || null;
+    const compactReturnRoute = memOrigin?.route && memOrigin.route.name !== "home"
+      ? {
+          name: memOrigin.route.name,
+          ...(memOrigin.route.word ? { word: memOrigin.route.word } : {}),
+          ...(memOrigin.route.query ? { query: memOrigin.route.query } : {}),
+          ...(memOrigin.route.id ? { id: memOrigin.route.id } : {})
+        }
+      : existingReturnRoute;
     map[id] = {
       id,
       title: reverseThreadTitle(thread),
       updatedAt: Date.now(),
       budget: Number(state.reverseBudget) || null,
       style: state.reverseStyle || "",
+      ...(compactReturnRoute ? { returnRoute: compactReturnRoute } : {}),
       messages
     };
     saveReverseThreads(map);
@@ -380,6 +392,13 @@ export function createReverseView({
       { role: "user", content: seedUser },
       { role: "assistant", content: seedAssistant }
     ];
+    if (typeof captureReturnOrigin === "function") {
+      const origin = captureReturnOrigin();
+      if (origin) {
+        if (!state.reverseReturnOrigins) state.reverseReturnOrigins = new Map();
+        state.reverseReturnOrigins.set(id, origin);
+      }
+    }
     persistReverseThread();
     closeAllWordLayers({ immediate: true });
     navigate({ name: "reverse", id });

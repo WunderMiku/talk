@@ -258,7 +258,7 @@ export function createLayerController({
     });
   }
 
-  function mountWordLayer({ word, query, data, origin, relation, depth, content, options = {}, kind = "word" }) {
+  function mountWordLayer({ word, query, data, origin, relation, depth, content, options = {}, kind = "word", immediate = false }) {
     cancelLayerCleanupTimers();
     const layerKind = kind || "word";
     const layer = document.createElement("section");
@@ -303,12 +303,16 @@ export function createLayerController({
     if (data && layerKind === "word") schedulePrefetch(data);
     else if (!data) updateCacheCorner(false, typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t("正在生成本层词条") : "正在生成本层词条");
 
-    requestAnimationFrame(() => {
+    if (immediate) {
+      layer.classList.add("is-open");
+    } else {
       requestAnimationFrame(() => {
-        layer.classList.add("is-open");
-        layer.focus({ preventScroll: true });
+        requestAnimationFrame(() => {
+          layer.classList.add("is-open");
+          layer.focus({ preventScroll: true });
+        });
       });
-    });
+    }
     return record;
   }
 
@@ -878,37 +882,15 @@ export function createLayerController({
     return stepDeckRecord(top, delta);
   }
 
-  async function openWordbookDeck({ bookId = "", bookName = "词汇书库", items = [], index = 0 } = {}) {
-    const cleanItems = (Array.isArray(items) ? items : [])
-      .map((item) => String(typeof item === "string" ? item : item?.term || "").trim())
-      .filter(Boolean);
-    if (!cleanItems.length) return;
-    if (state.sheetOpen) closeSheet({ immediate: true });
-
-    const startIndex = Math.max(0, Math.min(cleanItems.length - 1, Number(index) || 0));
-    const firstEntry = resolveDeckEntry(cleanItems[startIndex]);
-    const depth = state.wordLayers.length + 1;
-    const record = mountWordLayer({
-      word: firstEntry.label,
-      query: firstEntry.text,
-      kind: firstEntry.kind,
-      data: null,
-      origin: bookName,
-      relation: `${startIndex + 1} / ${cleanItems.length}`,
-      depth,
-      options: { fromWordbook: bookId },
-      content: ""
-    });
-
+  function attachDeckChrome(record, deckInfo) {
+    if (!record?.el || !deckInfo) return;
     record.deck = {
-      bookId: String(bookId || ""),
-      bookName: String(bookName || "词汇书库"),
-      items: cleanItems,
-      index: startIndex,
-      token: 1
+      bookId: String(deckInfo.bookId || ""),
+      bookName: String(deckInfo.bookName || "词汇书库"),
+      items: [...(deckInfo.items || [])],
+      index: Math.max(0, Math.min((deckInfo.items?.length || 1) - 1, Number(deckInfo.index) || 0)),
+      token: Number(deckInfo.token) || 1
     };
-
-    // Mount sleek deck progress header bar & floating swipe-preview edge pill inside the layer.
     record.el.classList.add("has-deck");
     const bar = document.createElement("div");
     bar.className = "wb-deck-bar";
@@ -917,7 +899,7 @@ export function createLayerController({
         <span class="wb-deck-meta">
           <span class="wb-deck-name">${esc(record.deck.bookName)}</span>
           <span class="wb-deck-dot" aria-hidden="true">·</span>
-          <span class="wb-deck-count">${startIndex + 1} / ${cleanItems.length}</span>
+          <span class="wb-deck-count">${record.deck.index + 1} / ${record.deck.items.length}</span>
         </span>
         <div class="wb-deck-controls">
           <button class="wb-deck-btn" type="button" data-action="deck-prev" aria-label="上一个词">‹</button>
@@ -941,8 +923,100 @@ export function createLayerController({
       onBoundary: (edge) => toast?.(edge === "start" ? "已是词册首词" : "已是词册末词"),
       reduceMotion
     });
+    updateDeckBar(record);
+  }
+
+  async function openWordbookDeck({ bookId = "", bookName = "词汇书库", items = [], index = 0 } = {}) {
+    const cleanItems = (Array.isArray(items) ? items : [])
+      .map((item) => String(typeof item === "string" ? item : item?.term || "").trim())
+      .filter(Boolean);
+    if (!cleanItems.length) return;
+    if (state.sheetOpen) closeSheet({ immediate: true });
+
+    const startIndex = Math.max(0, Math.min(cleanItems.length - 1, Number(index) || 0));
+    const firstEntry = resolveDeckEntry(cleanItems[startIndex]);
+    const depth = state.wordLayers.length + 1;
+    const record = mountWordLayer({
+      word: firstEntry.label,
+      query: firstEntry.text,
+      kind: firstEntry.kind,
+      data: null,
+      origin: bookName,
+      relation: `${startIndex + 1} / ${cleanItems.length}`,
+      depth,
+      options: { fromWordbook: bookId },
+      content: ""
+    });
+
+    attachDeckChrome(record, {
+      bookId,
+      bookName,
+      items: cleanItems,
+      index: startIndex,
+      token: 1
+    });
 
     await renderDeckItemIntoRecord(record, cleanItems[startIndex], { animate: false });
+  }
+
+  function snapshotWordLayers() {
+    return (state.wordLayers || []).map((rec) => ({
+      word: rec.word,
+      query: rec.query,
+      kind: rec.kind || "word",
+      data: rec.data || null,
+      content: rec.content || $(".layer-scroll", rec.el)?.innerHTML || "",
+      origin: rec.origin,
+      relation: rec.relation,
+      depth: rec.depth,
+      options: rec.options || {},
+      scrollTop: $(".layer-scroll", rec.el)?.scrollTop || rec.scrollTop || 0,
+      deck: rec.deck
+        ? { bookId: rec.deck.bookId, bookName: rec.deck.bookName, items: [...rec.deck.items], index: rec.deck.index, token: rec.deck.token }
+        : null
+    }));
+  }
+
+  function restoreWordLayers(snapshots = []) {
+    if (!Array.isArray(snapshots) || !snapshots.length) return;
+    closeAllWordLayers({ immediate: true });
+    for (let i = 0; i < snapshots.length; i += 1) {
+      const snap = snapshots[i];
+      const depth = i + 1;
+      const meta = { origin: snap.origin, relation: snap.relation, depth };
+      let html = snap.content || "";
+      if (snap.data) {
+        if (snap.kind === "chunk") html = chunkPage(snap.data, meta);
+        else if (snap.kind === "sentence") html = sentencePage(snap.data, meta);
+        else html = wordPage(snap.data, meta);
+      }
+      if (!html) continue;
+      const rec = mountWordLayer({
+        word: snap.word,
+        query: snap.query,
+        kind: snap.kind || "word",
+        data: snap.data,
+        origin: snap.origin,
+        relation: snap.relation,
+        depth,
+        options: snap.options || {},
+        content: html,
+        immediate: true
+      });
+      if (snap.deck) {
+        attachDeckChrome(rec, snap.deck);
+      }
+      const scroll = $(".layer-scroll", rec.el);
+      if (scroll && Number.isFinite(snap.scrollTop) && snap.scrollTop > 0) {
+        scroll.scrollTop = snap.scrollTop;
+        requestAnimationFrame(() => { scroll.scrollTop = snap.scrollTop; });
+      }
+      window.TALK_I18N?.apply?.(rec.el);
+    }
+    const scrim = $(".layer-scrim", layerRoot);
+    if (scrim) scrim.classList.add("show");
+    const top = state.wordLayers[state.wordLayers.length - 1];
+    top?.el?.focus?.({ preventScroll: true });
   }
 
   function popWordLayer() {
@@ -1063,6 +1137,8 @@ export function createLayerController({
     hydrateSentenceLayer,
     openSentenceLayer,
     openWordbookDeck,
+    snapshotWordLayers,
+    restoreWordLayers,
     stepActiveDeck,
     openWordLayerFromButton,
     openKeyLayer,
