@@ -1872,6 +1872,27 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="cloud-sync-commit"]');
     await page.waitForSelector("#cloud-sync-card");
     t.expect(await page.locator("#cloud-sync-status").innerText()).toContain("已推送到云端");
+
+    // Verify APK OAuth Bridge runs synchronously from index.html, exposes intent:// return,
+    // strips location.hash, and does NOT swallow the APK token into the website's own storage.
+    const origin = new URL(page.url()).origin;
+    await page.evaluate(() => localStorage.removeItem("talk.model.v1"));
+    await page.goto("about:blank");
+    await page.goto(`${origin}/#access_token=ya29.apkbridge&expires_in=3600&state=talk-gdrive-sync-apk%3Aapp.wundermiku.talk`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".apk-oauth-bridge .apk-oauth-bridge-btn");
+    const bridgeInfo = await page.evaluate(() => ({
+      hash: window.location.hash,
+      handled: Boolean(window.__TALK_APK_OAUTH_BRIDGE_HANDLED__),
+      intentHref: document.querySelector(".apk-oauth-bridge-btn")?.getAttribute("href") || "",
+      schemeHref: document.querySelector(".apk-oauth-bridge-alt")?.getAttribute("href") || "",
+      storedRaw: localStorage.getItem("talk.model.v1") || ""
+    }));
+    t.expect(bridgeInfo.hash.includes("access_token")).toBe(false);
+    t.expect(bridgeInfo.handled).toBe(true);
+    t.expect(bridgeInfo.intentHref).toContain("intent://oauth-callback?");
+    t.expect(bridgeInfo.intentHref).toContain("#Intent;scheme=app.wundermiku.talk;package=app.wundermiku.talk;end");
+    t.expect(bridgeInfo.schemeHref).toContain("app.wundermiku.talk://oauth-callback?");
+    t.expect(bridgeInfo.storedRaw.includes("ya29.apkbridge")).toBe(false);
     t.expect(page.errors).toEqual([]);
   });
 });

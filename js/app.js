@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "329"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "330"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -2346,9 +2346,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     document.body.appendChild(el);
     // Attempt automatic handoff once; Chromium/Edge on Android may block non-gesture
     // external-app launches, in which case the 1-tap button above always succeeds.
-    window.setTimeout(() => {
-      try { window.location.href = intentUrl; } catch (_) { /* wait for user tap */ }
-    }, 120);
+    if (/Android/i.test(navigator.userAgent || "")) {
+      window.setTimeout(() => {
+        try { window.location.href = intentUrl; } catch (_) { /* wait for user tap */ }
+      }, 120);
+    }
   }
 
   function handleNativeOAuthCallbackUrl(rawUrl) {
@@ -2359,7 +2361,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   async function init() {
     await unlockStoredKeys();
-    const gdriveOAuth = captureGdriveTokenFromHash();
+    const gdriveOAuth = window.__TALK_APK_OAUTH_BRIDGE_HANDLED__ ? null : captureGdriveTokenFromHash();
     if (gdriveOAuth?.apkBridge) {
       showApkOAuthBridgeOverlay(gdriveOAuth);
     } else if (gdriveOAuth?.accessToken || gdriveOAuth?.error) {
