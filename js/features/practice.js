@@ -224,7 +224,8 @@ export function createPracticeFeature({
       submitBtn.textContent = window.TALK_I18N?.t ? window.TALK_I18N.t("诊脉中…") : "诊脉中…";
     }
     if (feedbackHost) {
-      feedbackHost.innerHTML = `<div class="practice-loading"><span class="loading-dots"><i></i><i></i><i></i></span><span>正在以母语编辑视角检查搭配与语域…</span></div>`;
+      const msg = window.TALK_I18N?.t ? window.TALK_I18N.t("正在以母语编辑视角检查搭配与语域…") : "正在以母语编辑视角检查搭配与语域…";
+      feedbackHost.innerHTML = `<div class="practice-loading"><span class="loading-dots"><i></i><i></i><i></i></span><span>${esc(msg)}</span></div>`;
     }
 
     try {

@@ -5,6 +5,8 @@
    - Dry-run diff planner for mandatory two-step push/pull confirmation
    ============================================================ */
 
+import { mergeBilingualData } from "../model/normalize.js";
+
 export const SYNC_SCHEMA_VERSION = 1;
 export const DEFAULT_BOOK_ID = "dense-stacks";
 export const DEFAULT_BOOK_NAME = "密集书库";
@@ -41,8 +43,9 @@ function dataRichness(data) {
   if (data.examplesByTheme && typeof data.examplesByTheme === "object") {
     score += Object.keys(data.examplesByTheme).length * 2;
   }
-  if (data.origin && typeof data.origin === "object" && data.origin.story) score += 4;
-  if (data.memory) score += 2;
+  if (data.origin && typeof data.origin === "object" && (data.origin.story || data.origin.storyEn)) score += 4;
+  if (data.memory || data.memoryEn) score += 2;
+  if (data.noteEn) score += 1;
   if (Array.isArray(data.collocations) && data.collocations.length) score += 2;
   if (Array.isArray(data.family) && data.family.length) score += 2;
   return score;
@@ -100,9 +103,10 @@ function pickBetterCacheRecord(localRec, remoteRec) {
     winner.data?.examplesByTheme,
     loser.data?.examplesByTheme
   );
+  const bilingual = mergeBilingualData(winner.data, loser.data);
   const mergedData = merged
-    ? { ...winner.data, examplesByTheme: merged }
-    : winner.data;
+    ? { ...bilingual, examplesByTheme: merged }
+    : bilingual;
 
   return {
     record: { ...winner, data: mergedData },
@@ -331,14 +335,24 @@ export function mergeWordbooks(localRaw, remoteRaw, { mode = "merge", primary = 
  * - Upgrades weaker entries (`deep > standard > fast`, higher `schema`)
  * - Unions `examplesByTheme` across devices
  */
+function canonicalSyncCacheKey(rawKey) {
+  return String(rawKey || "").trim().replace(/::(?:pure-en|en)$/i, "");
+}
+
 export function mergeWordCaches(localRecords, remoteRecords, wordbookTerms = [], { mode = "merge", primary = "local" } = {}) {
   const localMap = new Map();
   for (const rec of Array.isArray(localRecords) ? localRecords : []) {
-    if (rec?.key && rec?.data) localMap.set(String(rec.key), rec);
+    if (!rec?.key || !rec?.data) continue;
+    const key = canonicalSyncCacheKey(rec.key);
+    const prev = localMap.get(key);
+    localMap.set(key, prev ? pickBetterCacheRecord(prev, { ...rec, key }).record : { ...rec, key });
   }
   const remoteMap = new Map();
   for (const rec of Array.isArray(remoteRecords) ? remoteRecords : []) {
-    if (rec?.key && rec?.data) remoteMap.set(String(rec.key), rec);
+    if (!rec?.key || !rec?.data) continue;
+    const key = canonicalSyncCacheKey(rec.key);
+    const prev = remoteMap.get(key);
+    remoteMap.set(key, prev ? pickBetterCacheRecord(prev, { ...rec, key }).record : { ...rec, key });
   }
 
   const wbTermSet = new Set((Array.isArray(wordbookTerms) ? wordbookTerms : []).map(normTermKey).filter(Boolean));

@@ -18,7 +18,7 @@ import {
   pureEnText
 } from "../core/utils.js";
 import { icon } from "../core/icons.js";
-import { SEGMENT_ROLE_LABELS } from "../model/normalize.js";
+import { SEGMENT_ROLE_LABELS, bilingualText } from "../model/normalize.js";
 import { reclassifyRow } from "./status.js";
 import { relationGloss } from "./word.js";
 
@@ -165,15 +165,16 @@ export function createSentenceView({
   }
 
   function openInsightSheet(node) {
+    const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
     const kind = treeKindLabel(node.kind);
     const depthLabel = Number(node.depth) > 0 ? `第 ${Number(node.depth) + 1} 层` : "";
-    openSheetShell({ kicker: [kind, depthLabel].filter(Boolean).join(" · "), title: node.label || "这一层在做什么" });
+    openSheetShell({ kicker: [kind, depthLabel].filter(Boolean).join(" · "), title: bilingualText(node.label, node.labelEn, mode) || "这一层在做什么" });
     const holder = $("#sheet-scroll");
     if (!holder) return;
     const rows = [
-      { label: "作用", value: node.role, key: true },
-      { label: "大意", value: node.gloss },
-      { label: "阅读提示", value: node.note }
+      { label: "作用", value: bilingualText(node.role, node.roleEn, mode), key: true },
+      { label: "大意", value: bilingualText(node.gloss, node.glossEn, mode) },
+      { label: "阅读提示", value: bilingualText(node.note, node.noteEn, mode) }
     ].filter((row) => row.value);
     holder.innerHTML = `
       <div class="insight-sheet">
@@ -267,6 +268,7 @@ export function createSentenceView({
   }
 
   function segmentLine(part, keyWords) {
+    const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
     const text = String(part.text || "");
     const segments = Array.isArray(part.segments) ? part.segments : [];
     if (!segments.length) return `<p class="sentence-line">${annotateSentence(text, keyWords)}</p>`;
@@ -279,8 +281,9 @@ export function createSentenceView({
       const core = tail ? rest.slice(0, -tail.length) : rest;
       const marker = String(index + 1).padStart(2, "0");
       const arrow = segment.chunk ? `<i class="seg-arrow" aria-hidden="true">↗</i>` : "";
+      const segGloss = bilingualText(segment.gloss, segment.glossEn, mode);
       return (lead ? `<span class="seg-space" aria-hidden="true">${esc(lead)}</span>` : "")
-        + `<span class="seg" data-action="seg-open" data-role="${esc(segment.role)}" data-seg="${marker}" data-gloss="${attr(segment.gloss || "")}"${chunk}>`
+        + `<span class="seg" data-action="seg-open" data-role="${esc(segment.role)}" data-seg="${marker}" data-gloss="${attr(segGloss)}"${chunk}>`
         + `<i class="seg-no" aria-hidden="true">${marker}</i>${annotateSentence(core, keyWords)}${arrow}</span>`
         + `<span class="seg-space" aria-hidden="true">${esc(tail)}</span>`;
     }).join("");
@@ -301,13 +304,14 @@ export function createSentenceView({
   }
 
   function sentenceFlow(part) {
-    const pureEn = isPureEnglish();
+    const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+    const pureEn = mode === "pure-en";
     const segments = Array.isArray(part.segments) ? part.segments : [];
     if (!segments.length) return "";
-    const orderNote = pureEn ? pureEnText(part.orderNote) : part.orderNote;
+    const orderNote = bilingualText(part.orderNote, part.orderNoteEn, mode);
     return `<ol class="flow">
       ${segments.map((segment, index) => {
-        const gloss = pureEn ? pureEnText(segment.gloss) : segment.gloss;
+        const gloss = bilingualText(segment.gloss, segment.glossEn, mode);
         return `
         <li class="flow-row" data-role="${esc(segment.role)}">
           <span class="flow-no">${String(index + 1).padStart(2, "0")}</span>
@@ -325,12 +329,13 @@ export function createSentenceView({
   }
 
   function sentenceConstructions(part) {
-    const pureEn = isPureEnglish();
+    const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+    const pureEn = mode === "pure-en";
     const rows = (Array.isArray(part.segments) ? part.segments : []).filter((segment) => segment.chunk);
     if (!rows.length) return "";
     return `<div class="construction-list">
       ${rows.map((segment) => {
-        const gloss = pureEn ? (pureEnText(segment.gloss) || "Open chunk card") : (segment.gloss || "看意群卡片");
+        const gloss = bilingualText(segment.gloss, segment.glossEn, mode) || (pureEn ? "Open chunk card" : "看意群卡片");
         return `
         <button class="construction-row" type="button" data-action="chunk-jump" data-chunk="${attr(segment.chunk)}">
           <span class="construction-text">
@@ -344,20 +349,22 @@ export function createSentenceView({
   }
 
   function contrastCard(part) {
-    const pureEn = isPureEnglish();
+    const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+    const pureEn = mode === "pure-en";
     const contrast = part.contrast;
     if (!contrast?.text) return "";
-    const zh = pureEn ? pureEnText(contrast.zh) : contrast.zh;
-    const label = pureEn ? (pureEnText(contrast.label) || "Structure contrast") : (contrast.label || "结构对照");
+    const zh = pureEn ? "" : contrast.zh;
+    const label = bilingualText(contrast.label || "结构对照", contrast.labelEn || "Structure contrast", mode);
     return `<div class="contrast-card">
       <span class="contrast-label">${esc(label)}</span>
       <p class="contrast-en">${esc(contrast.text)}</p>
-      ${zh ? `<p class="contrast-zh"${pureEn ? "" : " data-l2-mask"}>${esc(zh)}</p>` : ""}
+      ${zh ? `<p class="contrast-zh" data-l2-mask>${esc(zh)}</p>` : ""}
     </div>`;
   }
 
   function keyCard(keyWord, index) {
-    const pureEn = isPureEnglish();
+    const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+    const pureEn = mode === "pure-en";
     const open = index === 0;
     const relations = [
       ...keyWord.family.map((item) => ({ ...item, kind: "family" })),
@@ -367,7 +374,7 @@ export function createSentenceView({
     const primaryMeaning = pureEn
       ? (pureEnText(keyWord.meaning) || pureEnText(keyWord.meaningZh))
       : (keyWord.meaningZh || keyWord.meaning || "");
-    const whyText = pureEn ? pureEnText(keyWord.why) : keyWord.why;
+    const whyText = bilingualText(keyWord.why, keyWord.whyEn, mode);
     const exZh = pureEn ? "" : (keyWord.example?.zh || "");
     return `
       <article class="key-card ${open ? "open" : ""}">
@@ -427,7 +434,8 @@ export function createSentenceView({
   }
 
   function sentencePage(sentence, layer = null) {
-    const pureEn = isPureEnglish();
+    const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+    const pureEn = mode === "pure-en";
     let blockNo = 0;
     const nextNo = () => String(++blockNo).padStart(2, "0");
     const l2First = !pureEn && Boolean(state.settings?.l2First);
@@ -437,8 +445,10 @@ export function createSentenceView({
         text: sentence.text,
         translation: sentence.translation,
         summary: sentence.summary || "",
+        summaryEn: sentence.summaryEn || "",
         segments: sentence.segments || [],
         orderNote: sentence.orderNote || "",
+        orderNoteEn: sentence.orderNoteEn || "",
         contrast: sentence.contrast || null
       }];
     const multi = parts.length > 1;
@@ -450,14 +460,15 @@ export function createSentenceView({
         ? part.segments
         : (index === 0 && Array.isArray(sentence.segments) ? sentence.segments : []),
       orderNote: String(part.orderNote || ""),
+      orderNoteEn: String(part.orderNoteEn || ""),
       contrast: part.contrast || null
     }));
     const wholeTranslationRaw = sentence.translation
       || renderParts.map((part) => part.translation).filter(Boolean).join(" ");
     const wholeTranslation = pureEn ? pureEnText(wholeTranslationRaw) : wholeTranslationRaw;
-    const sentenceTone = pureEn ? pureEnText(sentence.tone) : sentence.tone;
-    const sentenceSyntax = pureEn ? pureEnText(sentence.syntax || sentence.structure) : (sentence.syntax || sentence.structure);
-    const sentenceSummary = pureEn ? pureEnText(sentence.summary) : sentence.summary;
+    const sentenceTone = bilingualText(sentence.tone, sentence.toneEn, mode);
+    const sentenceSyntax = bilingualText(sentence.syntax || sentence.structure, sentence.syntaxEn || sentence.structureEn, mode);
+    const sentenceSummary = bilingualText(sentence.summary, sentence.summaryEn, mode);
     const primary = renderParts[0];
     const primaryKeyWords = primary.keyWords.length ? primary.keyWords : topKeyWords;
     const bookmark = `sentence:${sentence.text || sentence.id}`;

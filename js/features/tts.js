@@ -396,7 +396,8 @@ export function createTtsController({ state, usableApiKey, toast }) {
     const selected = state.draft || state.settings;
     const engine = selected.ttsEngine === "qwen" ? "qwen" : "native";
     if (status) {
-      status.textContent = engine === "qwen" ? "正在请求 Qwen 语音…" : "正在使用设备系统语音";
+      const msg = engine === "qwen" ? "正在请求 Qwen 语音…" : "正在使用设备系统语音";
+      status.textContent = typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t(msg) : msg;
     }
     lastTtsError = "";
     const result = await speakText("Talk is ready.", button, selected, { bypassCache: true });

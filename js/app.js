@@ -63,7 +63,7 @@ import {
   kvSet,
   getStorageEstimate
 } from "./storage/idb-kv.js";
-import { ensureWord, ensureChunk, ensureSentence } from "./model/normalize.js";
+import { ensureWord, ensureChunk, ensureSentence, missingCacheLang } from "./model/normalize.js";
 import {
   MODEL_TIMEOUT_MS,
   MODEL_TIMEOUT_TEXT,
@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "331"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "332"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -146,10 +146,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     return cur === "en" || cur === "pure-en";
   }
 
+  function tr(text) {
+    return window.TALK_I18N?.t ? window.TALK_I18N.t(text) : text;
+  }
+
   function langSuffix() {
-    const cur = uiLang();
-    if (cur === "pure-en") return "::pure-en";
-    if (cur === "en") return "::en";
     return "";
   }
 
@@ -327,6 +328,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     cancelPrefetch,
     scheduleThemeExamples,
     fillThemeExamples,
+    supplementEntryLang,
     updateStreamPreview,
     callWordbookAi
   } = lookup;
@@ -572,6 +574,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     hasModelConfig,
     lookupWordDeduped,
     modelLookup,
+    supplementEntryLang,
     parseSavedEntry,
     addHistory,
     closeSheet,
@@ -943,6 +946,19 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     renderRoute(route, direction, { instant, moduleSwitch });
   }
 
+  function maybeSupplementRoute(kind, query, data, route) {
+    if (!data || data.source === "demo" || !hasModelConfig()) return;
+    const lang = uiLang();
+    if (!missingCacheLang(kind, data, lang)) return;
+    void supplementEntryLang(kind, query, data, lang)
+      .then((enriched) => {
+        if (!enriched || state.route !== route) return;
+        route.result = enriched;
+        refreshThemedPage();
+      })
+      .catch(() => { /* keep existing display when supplement fails offline */ });
+  }
+
   function handleLanguageSwitch() {
     applyContentCopy();
     applyInputMode();
@@ -960,10 +976,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         refreshThemedPage();
       } else if (route.name === "word" && route.word) {
         const key = normalizeWord(route.word);
-        const hit = cacheGetWord(key) || (uiLang() === "zh" ? DATA.words[key] : null);
+        const hit = cacheGetWord(key) || DATA.words[key] || null;
         if (hit) {
           route.result = hit;
           refreshThemedPage();
+          maybeSupplementRoute("word", route.word, hit, route);
         } else if (hasModelConfig()) {
           void runSearch(route.word, "word", { replace: true });
         } else {
@@ -971,17 +988,21 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         }
       } else if (route.name === "chunk") {
         const phrase = route.query || route.result?.chunk || "";
-        const hit = phrase ? cacheGetChunk(phrase) : null;
+        const hit = phrase ? (cacheGetChunk(phrase) || DATA.chunks?.[chunkSlug(phrase)] || null) : null;
         if (hit) {
           route.result = hit;
           refreshThemedPage();
+          maybeSupplementRoute("chunk", phrase, hit, route);
         } else if (phrase && hasModelConfig()) {
           void runSearch(phrase, "chunk", { replace: true });
         } else {
           refreshThemedPage();
         }
       } else if (route.name === "sentence" && route.query) {
-        if (hasModelConfig()) {
+        if (route.result) {
+          refreshThemedPage();
+          maybeSupplementRoute("sentence", route.query, route.result, route);
+        } else if (hasModelConfig()) {
           void runSearch(route.query, "sentence", { replace: true });
         } else {
           refreshThemedPage();
@@ -1739,7 +1760,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     const timer = window.setInterval(() => {
       index = (index + 1) % messages.length;
       const target = $("#loading-status-text");
-      if (target) target.textContent = messages[index];
+      if (target) target.textContent = tr(messages[index]);
     }, 1200);
     state.loadingTimer = timer;
   }
@@ -1830,6 +1851,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         renderRoute(route, "forward", { instant: true });
       } else {
         navigate(route, { replace: true, direction: "forward" });
+      }
+      if (result.type !== "reverse") {
+        maybeSupplementRoute(result.type, query, result.data, route);
       }
     } catch (error) {
       if (token !== state.searchSeq) {

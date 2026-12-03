@@ -1896,4 +1896,221 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(bridgeInfo.storedRaw.includes("ya29.apkbridge")).toBe(false);
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("Unified bilingual cache stores one entry across zh/en/pure-en, supplements missing side on switch, and prevents streaming loading flicker", async (state, t) => {
+    const page = await state.env.newPage();
+    let wordHits = 0;
+    let supplementHits = 0;
+
+    const fullResilient = {
+      kind: "word",
+      word: "resilient",
+      phonetic: "/rɪˈzɪl.i.ənt/",
+      level: "B2",
+      register: "common",
+      short: "Able to recover quickly from hardship or shock.",
+      translation: "有韧性的；能迅速恢复的",
+      note: "常形容人或系统在受挫后迅速反弹。",
+      noteEn: "Often describes people or systems bouncing back after adversity.",
+      posGroups: [{
+        pos: "adj.",
+        senses: [{ en: "Able to recover quickly from hardship.", zh: "有韧性的；能迅速恢复的", tag: "核心义", tagEn: "core" }]
+      }],
+      family: [{ word: "resilience", pos: "n.", gloss: "韧性", glossEn: "ability to bounce back" }],
+      synonyms: [],
+      antonyms: [],
+      examples: [{ en: "She remained resilient throughout the crisis.", zh: "她在危机中始终保持韧性。" }],
+      collocations: ["resilient spirit"],
+      memory: "re- 回 + salire 跳 → 弹回来。",
+      memoryEn: "re- back + salire leap -> springing back.",
+      origin: {
+        root: "re- + salire（跳）",
+        rootEn: "re- + salire (to leap)",
+        original: "向后弹回",
+        originalEn: "to leap back",
+        story: "源自拉丁语 resilire，意为弹回。",
+        storyEn: "From Latin resilire, meaning to spring back.",
+        stages: []
+      }
+    };
+
+    await page.route("**/__mock/chat/completions", async (route) => {
+      const body = JSON.parse(route.request().postData() || "{}");
+      const sys = String(body.messages?.[0]?.content || "");
+      const userText = String(body.messages?.[1]?.content || "");
+
+      if (sys.includes("双语词条补全助手")) {
+        supplementHits += 1;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  noteEn: "Subtle difference that gives something depth.",
+                  memoryEn: "nuance shares a root with cloud-shading.",
+                  origin: { rootEn: "nubes (cloud)", originalEn: "a shade of cloud", storyEn: "Borrowed from French nuance, meaning subtle shading.", stages: [] }
+                })
+              }
+            }]
+          })
+        });
+        return;
+      }
+
+      if (userText.includes('"task":"themes"')) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  examplesByTheme: {
+                    paper: [{ en: "Resilient minds adapt quickly.", zh: "有韧性的人适应得很快。" }]
+                  }
+                })
+              }
+            }]
+          })
+        });
+        return;
+      }
+
+      if (userText.includes('"task":"word"') && userText.includes('"query":"resilient"')) {
+        wordHits += 1;
+        const jsonStr = JSON.stringify(fullResilient);
+        const mid = Math.floor(jsonStr.length / 2);
+        const sse = [
+          `data: ${JSON.stringify({ choices: [{ delta: { content: jsonStr.slice(0, mid) } }] })}\n\n`,
+          `data: ${JSON.stringify({ choices: [{ delta: { content: jsonStr.slice(mid) } }] })}\n\n`,
+          "data: [DONE]\n\n"
+        ].join("");
+        await route.fulfill({
+          status: 200,
+          contentType: "text/event-stream",
+          body: sse
+        });
+        return;
+      }
+
+      // Legacy Chinese-only word lookup for "halcyon"
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                kind: "word",
+                word: "halcyon",
+                phonetic: "/ˈhæl.si.ən/",
+                level: "C2",
+                register: "literary",
+                short: "Calm, peaceful, and happy, often in the past.",
+                translation: "宁静祥和的；黄金岁月的",
+                note: "中文使用提示：出自希腊神话翠鸟平息海浪的典故。",
+                posGroups: [{ pos: "adj.", senses: [{ en: "Calm and peaceful.", zh: "宁静祥和的", tag: "核心义" }] }],
+                family: [],
+                synonyms: [],
+                antonyms: [],
+                examples: [{ en: "She recalled those halcyon days by the sea.", zh: "她回忆起海边那段宁静美好的岁月。" }],
+                collocations: ["halcyon days"],
+                memory: "联想海面风平浪静的日子。",
+                origin: { root: "halkyon（翠鸟）", original: "翠鸟", story: "源自希腊神话，翠鸟筑巢时大海风平浪静。", stages: [] }
+              })
+            }
+          }]
+        })
+      });
+    });
+
+    await page.open("/");
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="pure-en"]');
+    await page.waitForTimeout(80);
+    await page.click('[data-action="save-settings"]');
+    await page.waitForSelector(".search-input");
+
+    // Watch #live-preview & #loading-status-text during streaming in Pure English mode: zero Chinese allowed!
+    await page.evaluate(() => {
+      window.__cjkPreviewSpotted = false;
+      const obs = new MutationObserver(() => {
+        const preview = document.querySelector("#live-preview")?.innerText || "";
+        const status = document.querySelector("#loading-status-text")?.textContent || "";
+        if (/[\u4e00-\u9fff]/.test(preview) || /[\u4e00-\u9fff]/.test(status)) {
+          window.__cjkPreviewSpotted = true;
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+
+    await page.fill("#search-input", "resilient");
+    await page.click(".search-submit");
+    await page.waitForSelector('[data-page="word"] .word-title');
+    t.expect(await page.evaluate(() => window.__cjkPreviewSpotted)).toBe(false);
+    t.expect(await page.evaluate(() => /[\u4e00-\u9fff]/.test(document.body.innerText))).toBe(false);
+    t.expect(wordHits).toBe(1);
+
+    // Switch Pure English -> 中文 -> English while viewing resilient: ZERO new model requests, single cache entry!
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="zh"]');
+    await page.waitForTimeout(80);
+    await page.click('[data-action="save-settings"]');
+    await page.waitForTimeout(80);
+    t.expect(await page.locator('[data-page="word"] .word-gloss').innerText()).toContain("有韧性的");
+    t.expect(wordHits).toBe(1);
+
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="en"]');
+    await page.waitForTimeout(80);
+    await page.click('[data-action="save-settings"]');
+    await page.waitForTimeout(80);
+    t.expect(await page.locator('[data-page="word"] .hero-note').innerText()).toContain("adversity");
+    t.expect(wordHits).toBe(1);
+
+    // Verify IndexedDB / Cache Dashboard only holds ONE entry for resilient (not 3 separate entries).
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="data"]');
+    await page.click('[data-action="open-cache"]');
+    await page.waitForSelector("#cache-dashboard");
+    const cacheItems = await page.locator("#cache-dashboard .cache-word-item strong").allInnerTexts();
+    t.expect(cacheItems.filter((w) => w.toLowerCase() === "resilient").length).toBe(1);
+    await page.click('.sheet [data-action="close-sheet"]');
+    await page.waitForSelector(".sheet-backdrop", { state: "detached" });
+
+    // Now test supplementing a legacy Chinese-only entry ("halcyon") when switched to Pure English.
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="zh"]');
+    await page.waitForTimeout(80);
+    await page.click('[data-action="save-settings"]');
+    await page.click('[data-action="back"]');
+    await page.waitForSelector('[data-page="home"]');
+    await page.fill("#search-input", "halcyon");
+    await page.click(".search-submit");
+    await page.waitForSelector('[data-page="word"] .word-title');
+    t.expect(await page.locator('[data-page="word"] .hero-note').innerText()).toContain("中文使用提示");
+
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="pure-en"]');
+    await page.waitForTimeout(80);
+    await page.click('[data-action="save-settings"]');
+    await page.waitForTimeout(250);
+    t.expect(supplementHits).toBe(1);
+    t.expect(await page.evaluate(() => /[\u4e00-\u9fff]/.test(document.body.innerText))).toBe(false);
+    t.expect(await page.locator('[data-page="word"] .hero-note').innerText()).toContain("Subtle difference");
+    t.expect(page.errors).toEqual([]);
+  });
 });

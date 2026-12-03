@@ -20,7 +20,10 @@ import {
   normalizeSegments,
   splitSentences,
   ensureChunk,
-  normalizeModelWord
+  normalizeModelWord,
+  bilingualText,
+  missingCacheLang,
+  mergeBilingualData
 } from "../../js/model/normalize.js";
 import {
   isEligibleDailyWord,
@@ -453,5 +456,38 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     const partial = "| 表达 | 语气 |\n| --- | --- |\n";
     const partialHtml = markdownLite(partial, false);
     t.expect(partialHtml.includes("| --- |")).toBe(false);
+  });
+
+  s.test("bilingual cache merge & missing-language detection unify zh/en/pure-en into one record", async (_state, t) => {
+    const zhOnly = normalizeModelWord({
+      word: "resilient",
+      pos: "adj.",
+      short: "Able to bounce back quickly.",
+      translation: "有韧性的；能迅速恢复的",
+      note: "常用于形容人在困境中的恢复力。",
+      memory: "re- 回 + salire 跳 → 弹回来。",
+      senses: [{ en: "Able to bounce back quickly.", zh: "有韧性的", tag: "核心义" }],
+      family: [{ word: "resilience", pos: "n.", gloss: "韧性" }],
+      origin: { root: "re- + salire（跳）", original: "向后弹回", story: "源自拉丁语 resilire。", stages: [] }
+    }, "resilient");
+    t.expect(missingCacheLang("word", zhOnly, "zh")).toBe(false);
+    t.expect(missingCacheLang("word", zhOnly, "pure-en")).toBe(true);
+
+    const enPatch = {
+      noteEn: "Often describes emotional or physical recovery after hardship.",
+      memoryEn: "re- back + salire leap -> bouncing back.",
+      senses: [{ en: "Able to bounce back quickly.", tagEn: "core" }],
+      family: [{ word: "resilience", pos: "n.", glossEn: "ability to recover" }],
+      origin: { rootEn: "re- + salire (to leap)", originalEn: "to leap back", storyEn: "From Latin resilire.", stages: [] }
+    };
+    const unified = mergeBilingualData(zhOnly, enPatch);
+    t.expect(missingCacheLang("word", unified, "zh")).toBe(false);
+    t.expect(missingCacheLang("word", unified, "en")).toBe(false);
+    t.expect(missingCacheLang("word", unified, "pure-en")).toBe(false);
+    t.expect(bilingualText(unified.note, unified.noteEn, "zh")).toBe("常用于形容人在困境中的恢复力。");
+    t.expect(bilingualText(unified.note, unified.noteEn, "en")).toBe("Often describes emotional or physical recovery after hardship.");
+    t.expect(bilingualText(unified.note, unified.noteEn, "pure-en")).toBe("Often describes emotional or physical recovery after hardship.");
+    t.expect(unified.family[0].zh).toBe("韧性");
+    t.expect(unified.family[0].glossEn).toBe("ability to recover");
   });
 });

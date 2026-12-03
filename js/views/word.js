@@ -21,10 +21,13 @@ import {
 } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { reclassifyRow } from "./status.js";
+import { bilingualText } from "../model/normalize.js";
 
 export function spellingBanner(spelling) {
+  const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+  const tip = bilingualText(spelling.note, spelling.noteEn, mode);
   return `
-      <aside class="spelling-banner reveal" style="--d:0" aria-label="拼写校正" title="${attr(spelling.note || "")}">
+      <aside class="spelling-banner reveal" style="--d:0" aria-label="拼写校正" title="${attr(tip)}">
         <span class="spelling-label">拼写</span>
         <span class="spelling-wrong">${esc(spelling.input)}</span>
         <span class="spelling-arrow" aria-hidden="true">→</span>
@@ -32,29 +35,24 @@ export function spellingBanner(spelling) {
       </aside>`;
 }
 
-/* Relation cards speak Chinese in bilingual modes and English-only in Pure English mode. */
+/* Relation cards pick Chinese in zh mode, English (or bilingual fallback) in en mode, and English-only in Pure English mode. */
 export function relationGloss(item, data = window.TALK_DATA) {
-  if (isPureEnglish()) {
-    const gloss = String(item?.gloss || "").trim();
-    if (gloss && !hasCJK(gloss)) return gloss;
-    const key = normalizeWord(item?.word || "");
-    const stub = data?.lexicon?.[key];
-    if (stub?.gloss && !hasCJK(stub.gloss)) return stub.gloss;
-    const entry = data?.words?.[key];
-    if (entry?.short && !hasCJK(entry.short)) return entry.short;
-    const zh = String(item?.zh || "").trim();
-    return zh && !hasCJK(zh) ? zh : "";
-  }
-  const zh = String(item?.zh || "").trim();
-  if (/[\u3400-\u9fff]/.test(zh)) return zh;
-  const stub = data?.lexicon?.[normalizeWord(item?.word || "")];
-  if (stub?.zh) return stub.zh;
-  // Demo corpus words carry their own Chinese translation; prefer it over an
-  // English gloss so the offline cards read Chinese too.
-  const entry = data?.words?.[normalizeWord(item?.word || "")];
-  if (entry?.translation && /[\u3400-\u9fff]/.test(entry.translation)) return entry.translation;
-  const gloss = String(item?.gloss || "").trim();
-  return /[\u3400-\u9fff]/.test(gloss) ? gloss : "";
+  const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+  const key = normalizeWord(item?.word || "");
+  const stub = data?.lexicon?.[key];
+  const entry = data?.words?.[key];
+  const enCandidate = String(item?.glossEn || "").trim()
+    || (!hasCJK(item?.gloss) ? String(item?.gloss || "").trim() : "")
+    || (!hasCJK(stub?.gloss) ? String(stub?.gloss || "").trim() : "")
+    || (!hasCJK(entry?.short) ? String(entry?.short || "").trim() : "")
+    || (!hasCJK(item?.zh) ? String(item?.zh || "").trim() : "");
+  const zhCandidate = (hasCJK(item?.zh) ? String(item.zh).trim() : "")
+    || String(stub?.zh || "").trim()
+    || (hasCJK(entry?.translation) ? String(entry.translation).trim() : "")
+    || (hasCJK(item?.gloss) ? String(item.gloss).trim() : "");
+  if (mode === "pure-en") return enCandidate;
+  if (mode === "en") return enCandidate || zhCandidate;
+  return zhCandidate || enCandidate;
 }
 
 export function wordPosGroups(word) {
@@ -115,12 +113,14 @@ export function createWordView({
   }
 
   function wordSensesPagerHtml(groups) {
-    const pureEn = isPureEnglish();
+    const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+    const pureEn = mode === "pure-en";
     return `<div class="meaning-card meaning-pager" data-word-pos-index="0" data-pos-count="${groups.length}">
       <div class="meaning-track">
         ${groups.map((group, index) => `<section class="meaning-slide" data-pos="${attr(group.pos)}" data-pos-label="${attr(posLabel(group.pos))}" data-sense-count="${group.senses.length}" aria-hidden="${index === 0 ? "false" : "true"}">
           ${group.senses.map((sense, senseIndex) => {
             const pureSense = pureEn ? (pureEnText(sense.en) || pureEnText(sense.zh)) : "";
+            const tagText = bilingualText(sense.tag, sense.tagEn, mode);
             return `
             <div class="sense">
               <span class="sense-num">${String(senseIndex + 1).padStart(2, "0")}</span>
@@ -128,7 +128,7 @@ export function createWordView({
                 ${pureEn
                   ? `<p class="sense-en is-primary">${esc(pureSense)}</p>`
                   : `<p class="sense-zh"${sense.zh && sense.en ? " data-l2-mask" : ""}>${esc(sense.zh || sense.en)}</p>${sense.zh && sense.en ? `<p class="sense-en">${esc(sense.en)}</p>` : ""}`}
-                ${sense.tag ? `<span class="micro-tag">${esc(tagLabel(sense.tag))}</span>` : ""}
+                ${tagText ? `<span class="micro-tag">${esc(tagLabel(tagText))}</span>` : ""}
               </div>
             </div>`;
           }).join("")}
@@ -243,7 +243,8 @@ export function createWordView({
   }
 
   function wordPage(word, layer = null) {
-    const pureEn = isPureEnglish();
+    const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+    const pureEn = mode === "pure-en";
     const showGen = state.settings?.showGenMeta !== false;
     const l2First = !pureEn && Boolean(state.settings?.l2First);
     const gen = word.gen || null;
@@ -252,21 +253,26 @@ export function createWordView({
     let blockNo = 0;
     const nextNo = () => String(++blockNo).padStart(2, "0");
     const bookmark = `word:${normalizeWord(word.word)}`;
-    const heroNoteRaw = pureEn ? pureEnText(word.note) : word.note;
+    const heroNoteRaw = bilingualText(word.note, word.noteEn, mode);
     const heroNote = heroNoteRaw ? rich(heroNoteRaw) : "";
     const leadPure = pureEn ? (pureEnText(word.short) || pureEnText(word.translation)) : "";
-    const memoryRaw = pureEn ? pureEnText(word.memory) : word.memory;
-    const originObj = word.origin && (!pureEn || (!hasCJK(word.origin.root) && !hasCJK(word.origin.story)))
-      ? {
-          ...word.origin,
-          original: pureEn ? pureEnText(word.origin.original) : word.origin.original,
-          stages: (word.origin.stages || []).filter((st) => !pureEn || (!hasCJK(st.when) && !hasCJK(st.label) && !hasCJK(st.text)))
-        }
-      : null;
+    const memoryRaw = bilingualText(word.memory, word.memoryEn, mode);
+    const rawOrigin = word.origin || null;
+    const originObj = rawOrigin ? (() => {
+      const root = bilingualText(rawOrigin.root, rawOrigin.rootEn, mode);
+      const original = bilingualText(rawOrigin.original, rawOrigin.originalEn, mode);
+      const story = bilingualText(rawOrigin.story, rawOrigin.storyEn, mode);
+      const stages = (rawOrigin.stages || []).map((st) => ({
+        when: bilingualText(st.when, st.whenEn, mode),
+        label: bilingualText(st.label, st.labelEn, mode),
+        text: bilingualText(st.text, st.textEn, mode)
+      })).filter((st) => st.when || st.label || st.text);
+      return (root || original || story || stages.length) ? { root, original, story, stages } : null;
+    })() : null;
     const ctxMeaning = word.context
       ? (pureEn ? (pureEnText(word.context.meaning) || pureEnText(word.context.meaningZh)) : (word.context.meaningZh || word.context.meaning || ""))
       : "";
-    const ctxWhy = word.context ? (pureEn ? pureEnText(word.context.why) : word.context.why) : "";
+    const ctxWhy = word.context ? bilingualText(word.context.why, word.context.whyEn, mode) : "";
     const header = layer
       ? layerTopbar({
           label: "词义探索",

@@ -22,9 +22,13 @@ export function streamPreviewFromJson(text, type, query) {
   if (type === "sentence") {
     const translation = partialJsonString(text, "translation");
     const tone = partialJsonString(text, "tone");
-    const structure = partialJsonString(text, "structure");
-    if (!translation && !tone && !structure) return null;
-    return { kind: "sentence", text: query, translation, tone, structure, received: String(text).length };
+    const toneEn = partialJsonString(text, "toneEn");
+    const summary = partialJsonString(text, "summary");
+    const summaryEn = partialJsonString(text, "summaryEn");
+    const structure = partialJsonString(text, "structure") || partialJsonString(text, "syntax");
+    const structureEn = partialJsonString(text, "structureEn") || partialJsonString(text, "syntaxEn");
+    if (!translation && !tone && !toneEn && !summary && !summaryEn && !structure && !structureEn) return null;
+    return { kind: "sentence", text: query, translation, tone, toneEn, summary, summaryEn, structure, structureEn, received: String(text).length };
   }
   const word = partialJsonString(text, "word") || query;
   const phonetic = partialJsonString(text, "phonetic");
@@ -35,6 +39,10 @@ export function streamPreviewFromJson(text, type, query) {
     .map((match) => { try { return JSON.parse(`"${match[1]}"`); } catch (_) { return ""; } })
     .filter(Boolean)
     .slice(0, 3);
-  if (!word && !translation && !short && !senses.length) return null;
-  return { kind: "word", word, phonetic, translation, short, pos, senses, received: String(text).length };
+  const sensesEn = Array.from(String(text).matchAll(/"en"\s*:\s*"((?:\\.|[^"\\])*)"/g))
+    .map((match) => { try { return JSON.parse(`"${match[1]}"`); } catch (_) { return ""; } })
+    .filter(Boolean)
+    .slice(0, 3);
+  if (!word && !translation && !short && !senses.length && !sensesEn.length) return null;
+  return { kind: "word", word, phonetic, translation, short, pos, senses, sensesEn, received: String(text).length };
 }

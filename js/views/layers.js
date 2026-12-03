@@ -13,7 +13,7 @@ import {
   tapFeedback
 } from "../core/utils.js";
 import { icon } from "../core/icons.js";
-import { ensureWord, ensureChunk } from "../model/normalize.js";
+import { ensureWord, ensureChunk, missingCacheLang } from "../model/normalize.js";
 import { attachDeckSwipeGesture } from "../features/wordbook-deck.js";
 
 export function uniqueWords(items, exclude = "") {
@@ -63,6 +63,7 @@ export function createLayerController({
   hasModelConfig,
   lookupWordDeduped,
   modelLookup,
+  supplementEntryLang,
   parseSavedEntry,
   addHistory,
   closeSheet,
@@ -300,7 +301,7 @@ export function createLayerController({
     shelveLayersBelow();
     updateScrollLock();
     if (data && layerKind === "word") schedulePrefetch(data);
-    else if (!data) updateCacheCorner(false, "正在生成本层词条");
+    else if (!data) updateCacheCorner(false, typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t("正在生成本层词条") : "正在生成本层词条");
 
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -309,6 +310,30 @@ export function createLayerController({
       });
     });
     return record;
+  }
+
+  function maybeSupplementLayer(record, kind, query, data) {
+    if (!record || !data || data.source === "demo" || !hasModelConfig() || typeof supplementEntryLang !== "function") return;
+    const lang = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+    if (!missingCacheLang(kind, data, lang)) return;
+    void supplementEntryLang(kind, query, data, lang)
+      .then((enriched) => {
+        if (!enriched || !record.el?.isConnected) return;
+        const next = kind === "word"
+          ? { ...(ensureWord(enriched) || enriched), context: record.data?.context || data.context, related: (enriched.related?.length ? enriched.related : record.data?.related) }
+          : kind === "chunk"
+            ? (ensureChunk(enriched) || enriched)
+            : enriched;
+        record.data = next;
+        const meta = { origin: record.origin, relation: record.relation, depth: record.depth };
+        const html = kind === "word"
+          ? wordPage(next, meta)
+          : kind === "chunk"
+            ? chunkPage(next, meta)
+            : sentencePage(next, meta);
+        replaceLayerContent(record, html);
+      })
+      .catch(() => {});
   }
 
   function replaceLayerContent(record, content) {
@@ -387,7 +412,7 @@ export function createLayerController({
       if (options.context) data = { ...data, context: options.context };
       if (!data.related?.length && siblings.length) data.related = siblings.slice(0, 6);
       addHistory("word", data.word);
-      mountWordLayer({
+      const rec = mountWordLayer({
         word: data.word,
         data,
         origin,
@@ -396,6 +421,7 @@ export function createLayerController({
         options: layerOptions,
         content: wordPage(data, { origin, relation, depth })
       });
+      maybeSupplementLayer(rec, "word", data.word, data);
       return;
     }
 
@@ -482,7 +508,7 @@ export function createLayerController({
     }
     if (data) {
       addHistory("chunk", data.chunk);
-      mountWordLayer({
+      const rec = mountWordLayer({
         word: data.chunk,
         kind: "chunk",
         data,
@@ -492,6 +518,7 @@ export function createLayerController({
         options,
         content: chunkPage(data, { origin, relation, depth })
       });
+      maybeSupplementLayer(rec, "chunk", data.chunk, data);
       return;
     }
     const cfg = applyProfileToSettings(state.settings, activeProfile(state.settings));
@@ -582,7 +609,7 @@ export function createLayerController({
     const cached = !options.skipCache && sKey ? cacheGetSentence(sKey) : null;
     if (cached) {
       addHistory("sentence", cached.text || clean);
-      mountWordLayer({
+      const rec = mountWordLayer({
         word: titleShort,
         query: clean,
         kind: "sentence",
@@ -593,6 +620,7 @@ export function createLayerController({
         options,
         content: sentencePage(cached, { origin, relation, depth })
       });
+      maybeSupplementLayer(rec, "sentence", clean, cached);
       return;
     }
 

@@ -36,6 +36,8 @@ export function createStatusViews({
     }
   }
 
+  const tr = (text) => (typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t(text) : text);
+
   function loadingBody(query, type, { statusText, withPreview = false } = {}) {
     const statusByName = {
       sentence: "找出真正重要的词",
@@ -43,19 +45,20 @@ export function createStatusViews({
       reverse: "翻找贴切的表达",
       word: "正在理解词义"
     };
-    const status = statusText || statusByName[type] || statusByName.word;
-    const typePill = type === "sentence" ? "句子" : type === "chunk" ? "意群" : type === "reverse" ? "寻词" : "单词";
+    const status = tr(statusText || statusByName[type] || statusByName.word);
+    const typePill = tr(type === "sentence" ? "句子" : type === "chunk" ? "意群" : type === "reverse" ? "寻词" : "单词");
+    const prepLabel = tr("正在整理");
     return `
       <main class="result-page loading-page">
         <div class="loading-lead">
           <div class="result-kicker reveal" style="--d:0">
-            <span class="kicker-pill accent">${typePill}</span>
-            <span class="kicker-pill">正在整理</span>
+            <span class="kicker-pill accent">${esc(typePill)}</span>
+            <span class="kicker-pill">${esc(prepLabel)}</span>
           </div>
           <h1 class="loading-query reveal" style="--d:0.4">${esc(query)}</h1>
           <div class="loading-status reveal" style="--d:0.8">
             <span class="loading-dots"><i></i><i></i><i></i></span>
-            <span${withPreview ? ' id="loading-status-text"' : ""}>${status}</span>
+            <span${withPreview ? ' id="loading-status-text"' : ""}>${esc(status)}</span>
           </div>
 
           ${withPreview ? '<div class="live-preview" id="live-preview" hidden></div>' : ""}
@@ -74,8 +77,9 @@ export function createStatusViews({
   }
 
   function loadingPage(query, type) {
+    const topLabel = tr(type === "sentence" ? "正在理解句子" : type === "chunk" ? "正在辨认意群" : type === "reverse" ? "正在挑选说法" : "正在查询单词");
     return `
-      ${backTopbar({ label: type === "sentence" ? "正在理解句子" : type === "chunk" ? "正在辨认意群" : type === "reverse" ? "正在挑选说法" : "正在查询单词", title: shorten(query, 28) })}
+      ${backTopbar({ label: topLabel, title: shorten(query, 28) })}
       ${loadingBody(query, type, { withPreview: true })}`;
   }
 

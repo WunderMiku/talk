@@ -99,8 +99,9 @@ export function createHistorySheet({
       statusText = `加载完成 · 已缓存 ${ok}/${total}`;
     }
 
+    const loadingPrefix = window.TALK_I18N?.t ? window.TALK_I18N.t("正在加载：") : "正在加载：";
     const activeLine = running && job.activeTerms?.length
-      ? `<p class="wb-batch-sub">正在加载：<span class="notranslate" translate="no" lang="en">${esc(job.activeTerms.slice(0, 2).join(" · "))}</span></p>`
+      ? `<p class="wb-batch-sub">${esc(loadingPrefix)}<span class="notranslate" translate="no" lang="en">${esc(job.activeTerms.slice(0, 2).join(" · "))}</span></p>`
       : "";
 
     const failedPreview = fail > 0 && job.failedItems?.length
@@ -184,8 +185,13 @@ export function createHistorySheet({
           ${books.map((book) => {
             const cachedCount = book.items.filter((it) => isTermLocallyCached(it.term)).length;
             const job = batchLoader?.getJob?.(book.id) || null;
-            const runningTag = job?.status === "running"
-              ? `<span class="wb-pin-tag wb-loading-tag">加载中 ${job.succeeded + job.failed}/${job.total}</span>`
+            const runningLabel = job?.status === "running"
+              ? (window.TALK_I18N?.t
+                ? window.TALK_I18N.t(`加载中 ${job.succeeded + job.failed}/${job.total}`)
+                : `加载中 ${job.succeeded + job.failed}/${job.total}`)
+              : "";
+            const runningTag = runningLabel
+              ? `<span class="wb-pin-tag wb-loading-tag">${esc(runningLabel)}</span>`
               : "";
             return `
               <button class="wb-list-row" type="button" data-action="wb-open-book" data-book-id="${attr(book.id)}">

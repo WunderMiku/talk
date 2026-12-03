@@ -244,8 +244,11 @@ export function createTranslatorView({
     const host = $("#translation-workspace-results");
     if (!host) return;
     const selected = styles.filter((style) => selectedIds.includes(style.id));
+    const headText = typeof window !== "undefined" && window.TALK_I18N?.t
+      ? window.TALK_I18N.t(`正在写成 ${selected.length} 个英文版本…`)
+      : `正在写成 ${selected.length} 个英文版本…`;
     host.innerHTML = `<div class="translation-loading">
-      <div class="translation-loading-head"><span class="loading-dots"><i></i><i></i><i></i></span><span>正在写成 ${selected.length} 个英文版本…</span></div>
+      <div class="translation-loading-head"><span class="loading-dots"><i></i><i></i><i></i></span><span>${esc(headText)}</span></div>
       ${selected.map((style) => `<div class="translation-loading-card tone-${style.tone}"><span>${esc(style.name)}</span><i></i><i></i></div>`).join("")}
     </div>`;
   }

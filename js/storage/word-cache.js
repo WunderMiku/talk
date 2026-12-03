@@ -3,7 +3,7 @@
    ============================================================ */
 
 import { $, $$, normalizeWord, normalizeChunk } from "../core/utils.js";
-import { isHallucinatedWord, ensureChunk } from "../model/normalize.js";
+import { isHallucinatedWord, ensureChunk, ensureWord, mergeBilingualData } from "../model/normalize.js";
 import { DEFAULT_CACHE_MAX, DEFAULT_CACHE_TTL_DAYS } from "./settings.js";
 
 // Bumped when the stored shape grows, never to invalidate old entries:
@@ -62,6 +62,16 @@ function cacheRecordBytes(record) {
 
 export function chunkCacheKey(value) {
   return CHUNK_CACHE_PREFIX + normalizeChunk(value);
+}
+
+export function canonicalCacheKey(rawKey, data = null) {
+  const cleanKey = String(rawKey || "").trim().replace(/::(?:pure-en|en)$/i, "");
+  const isChunk = data?.kind === "chunk" || cleanKey.toLowerCase().startsWith(CHUNK_CACHE_PREFIX);
+  if (isChunk) {
+    const phrase = String(data?.chunk || cleanKey.replace(/^chunk:/i, "")).trim();
+    return phrase ? chunkCacheKey(phrase) : "";
+  }
+  return normalizeWord(cleanKey || data?.word || "");
 }
 
 export function createWordCacheStore({
@@ -174,8 +184,47 @@ export function createWordCacheStore({
         }
       });
       const entries = await wordDb.getAll(WORD_DB_STORE);
+      const staleKeys = [];
+      const dirtyCanon = new Set();
       for (const entry of entries) {
-        if (entry?.key && entry?.data) wordCache.set(entry.key, entry);
+        if (!entry?.key || !entry?.data) continue;
+        const canonKey = canonicalCacheKey(entry.key, entry.data);
+        if (!canonKey) continue;
+        const prev = wordCache.get(canonKey);
+        if (prev) {
+          const merged = {
+            ...prev,
+            at: Math.max(Number(prev.at) || 0, Number(entry.at) || 0) || Date.now(),
+            detail: entry.detail === "deep" || prev.detail === "deep" ? "deep" : (entry.detail || prev.detail || "standard"),
+            schema: Math.max(Number(prev.schema) || WORD_CACHE_MIN_SCHEMA, Number(entry.schema) || WORD_CACHE_MIN_SCHEMA, WORD_CACHE_SCHEMA),
+            gen: prev.gen || entry.gen || null,
+            data: mergeBilingualData(prev.data, entry.data)
+          };
+          merged.bytes = cacheRecordBytes(merged);
+          wordCache.set(canonKey, merged);
+          dirtyCanon.add(canonKey);
+          if (entry.key !== canonKey) staleKeys.push(entry.key);
+        } else if (entry.key !== canonKey) {
+          const migratedRec = {
+            ...entry,
+            key: canonKey,
+            schema: Math.max(Number(entry.schema) || WORD_CACHE_MIN_SCHEMA, WORD_CACHE_SCHEMA),
+            data: entry.data?.kind === "chunk" ? ensureChunk(entry.data) : ensureWord(entry.data) || entry.data
+          };
+          migratedRec.bytes = cacheRecordBytes(migratedRec);
+          wordCache.set(canonKey, migratedRec);
+          dirtyCanon.add(canonKey);
+          staleKeys.push(entry.key);
+        } else {
+          wordCache.set(canonKey, entry);
+        }
+      }
+      for (const canonKey of dirtyCanon) {
+        const rec = wordCache.get(canonKey);
+        if (rec) await wordDb.put(WORD_DB_STORE, rec);
+      }
+      for (const oldKey of staleKeys) {
+        await wordDb.delete(WORD_DB_STORE, oldKey).catch(() => {});
       }
       try {
         const storedSentences = await wordDb.getAll(SENTENCE_DB_STORE);
@@ -214,7 +263,7 @@ export function createWordCacheStore({
 
   function cacheGetWord(word, detail = state.settings?.detailLevel || "standard") {
     if (String(word || "").trim().toLowerCase().startsWith(CHUNK_CACHE_PREFIX)) return null;
-    const key = normalizeWord(word) + langSuffix();
+    const key = normalizeWord(word);
     const hit = wordCache.get(key);
     if (!hit || !hit.data || hit.data.kind === "chunk") return null;
     if (Number(hit.schema || 0) < WORD_CACHE_MIN_SCHEMA) {
@@ -225,14 +274,19 @@ export function createWordCacheStore({
       void removeWordRecord(key);
       return null;
     }
-    return { ...hit.data, gen: hit.gen || hit.data.gen || null, cached: true };
+    const normalized = ensureWord(hit.data) || hit.data;
+    return { ...normalized, gen: hit.gen || normalized.gen || null, cached: true };
   }
 
   function cachePutWord(word, data, detail = state.settings?.detailLevel || "standard", gen = null) {
-    const key = normalizeWord(word) + langSuffix();
+    const key = normalizeWord(word);
     if (!key || !data) return;
     const { context, ...clean } = data;
-    const record = { key, at: Date.now(), detail, schema: WORD_CACHE_SCHEMA, gen: gen || data.gen || null, data: clean };
+    const prev = wordCache.get(key);
+    const mergedData = prev?.data && prev.data.kind !== "chunk"
+      ? mergeBilingualData(prev.data, clean)
+      : (ensureWord(clean) || clean);
+    const record = { key, at: Date.now(), detail, schema: WORD_CACHE_SCHEMA, gen: gen || prev?.gen || data.gen || null, data: mergedData };
     record.bytes = cacheRecordBytes(record);
     setWordCacheEntry(key, record);
     if (wordDb) {
@@ -245,16 +299,21 @@ export function createWordCacheStore({
   }
 
   function cacheGetChunk(query) {
-    const key = chunkCacheKey(query) + langSuffix();
+    const key = chunkCacheKey(query);
     const hit = wordCache.get(key);
     if (!hit?.data || hit.data.kind !== "chunk") return null;
     return { ...ensureChunk(hit.data), cached: true };
   }
 
   function cachePutChunk(query, data, detail = state.settings?.detailLevel || "standard") {
-    const key = chunkCacheKey(query) + langSuffix();
+    const key = chunkCacheKey(query);
     if (!key || !data) return;
-    const record = { key, at: Date.now(), detail, schema: WORD_CACHE_SCHEMA, data: { ...data, kind: "chunk" } };
+    const prev = wordCache.get(key);
+    const incoming = { ...data, kind: "chunk" };
+    const mergedData = prev?.data?.kind === "chunk"
+      ? mergeBilingualData(prev.data, incoming)
+      : (ensureChunk(incoming) || incoming);
+    const record = { key, at: Date.now(), detail, schema: WORD_CACHE_SCHEMA, data: mergedData };
     record.bytes = cacheRecordBytes(record);
     setWordCacheEntry(key, record);
     if (wordDb) {
@@ -267,7 +326,7 @@ export function createWordCacheStore({
   }
 
   async function sentenceKey(text, level, detail) {
-    const raw = `${String(text).trim()}|${level}|${detail}|${uiLang()}`;
+    const raw = `${String(text).trim()}|${level}|${detail}`;
     try {
       const buffer = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(raw));
       return Array.from(new Uint8Array(buffer)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -284,12 +343,14 @@ export function createWordCacheStore({
 
   function cacheGetSentence(key) {
     const record = sentenceCache.get(key);
-    if (!record || !(record.schema >= 1)) return null;
-    return record.data || null;
+    if (!record || !(record.schema >= 1) || !record.data) return null;
+    return record.data;
   }
 
   function cachePutSentence(key, data, level, detail) {
-    const record = { key, schema: SENTENCE_CACHE_SCHEMA, savedAt: Date.now(), level, detail, data };
+    const prev = sentenceCache.get(key);
+    const mergedData = prev?.data ? mergeBilingualData(prev.data, data) : data;
+    const record = { key, schema: SENTENCE_CACHE_SCHEMA, savedAt: Date.now(), level, detail, data: mergedData };
     sentenceCache.set(key, record);
     if (wordDb) {
       wordDb.put(SENTENCE_DB_STORE, record).catch(() => {});
@@ -324,18 +385,20 @@ export function createWordCacheStore({
 
   function updateCacheCorner(filled, label) {
     if (!cacheCornerEl) return;
+    const trLabel = typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t(label) : label;
     if (state.settings.cacheDisplay !== "corner") {
       cacheCornerEl.hidden = true;
-      cacheCornerEl.dataset.label = label;
+      cacheCornerEl.dataset.label = trLabel;
       return;
     }
     cacheCornerEl.hidden = false;
     cacheCornerEl.dataset.state = filled ? "filled" : "hollow";
-    cacheCornerEl.dataset.label = label;
+    cacheCornerEl.dataset.label = trLabel;
     cacheCornerEl.classList.toggle("is-filled", filled);
     cacheCornerEl.classList.toggle("is-hollow", !filled);
-    cacheCornerEl.title = label;
-    cacheCornerEl.setAttribute("aria-label", `缓存状态：${label}`);
+    cacheCornerEl.title = trLabel;
+    const ariaPrefix = typeof window !== "undefined" && window.TALK_I18N?.isEnglish ? "Cache status: " : "缓存状态：";
+    cacheCornerEl.setAttribute("aria-label", `${ariaPrefix}${trLabel}`);
   }
 
   function hideCacheCorner() {
@@ -410,21 +473,18 @@ export function createWordCacheStore({
       const data = entry.data && typeof entry.data === "object" ? entry.data : null;
       if (!data) continue;
       const isChunk = data.kind === "chunk" || String(entry.key || "").startsWith(CHUNK_CACHE_PREFIX);
-      let key = "";
-      if (isChunk) {
-        const phrase = String(data.chunk || String(entry.key || "").replace(/^chunk:/, "").replace(/::(?:pure-en|en)$/i, "").replace(/-/g, " ")).trim();
-        if (!phrase) continue;
-        key = String(entry.key || "").startsWith(CHUNK_CACHE_PREFIX) ? String(entry.key) : chunkCacheKey(phrase);
-      } else {
-        key = normalizeWord(entry.key || data.word || "");
-        if (!key || !data.word) continue;
-      }
+      const key = canonicalCacheKey(entry.key, data);
+      if (!key) continue;
+      if (!isChunk && !data.word) continue;
+      const incoming = isChunk ? { ...data, kind: "chunk" } : data;
+      const prev = wordCache.get(key);
+      const mergedData = prev?.data ? mergeBilingualData(prev.data, incoming) : incoming;
       const record = {
         key,
-        at: Number(entry.at) || Date.now(),
-        detail: entry.detail || "standard",
-        schema: Number(entry.schema) >= WORD_CACHE_MIN_SCHEMA ? Number(entry.schema) : WORD_CACHE_MIN_SCHEMA,
-        data: isChunk ? { ...data, kind: "chunk" } : data
+        at: Math.max(Number(prev?.at) || 0, Number(entry.at) || 0) || Date.now(),
+        detail: entry.detail || prev?.detail || "standard",
+        schema: Math.max(WORD_CACHE_MIN_SCHEMA, Number(entry.schema) || WORD_CACHE_MIN_SCHEMA, WORD_CACHE_SCHEMA),
+        data: mergedData
       };
       record.bytes = cacheRecordBytes(record);
       setWordCacheEntry(key, record);
@@ -512,14 +572,16 @@ export function createWordCacheStore({
     let written = 0;
     for (const entry of list) {
       if (!entry || typeof entry !== "object" || !entry.key || !entry.data || typeof entry.data !== "object") continue;
-      const key = String(entry.key).trim();
+      const key = canonicalCacheKey(entry.key, entry.data);
       if (!key) continue;
+      const prev = wordCache.get(key);
+      const mergedData = prev?.data ? mergeBilingualData(prev.data, entry.data) : entry.data;
       const record = {
         key,
-        at: Number(entry.at) || Date.now(),
-        detail: String(entry.detail || "standard"),
-        schema: Math.max(WORD_CACHE_MIN_SCHEMA, Number(entry.schema) || WORD_CACHE_MIN_SCHEMA),
-        data: entry.data
+        at: Math.max(Number(prev?.at) || 0, Number(entry.at) || 0) || Date.now(),
+        detail: String(entry.detail || prev?.detail || "standard"),
+        schema: Math.max(WORD_CACHE_MIN_SCHEMA, Number(entry.schema) || WORD_CACHE_MIN_SCHEMA, WORD_CACHE_SCHEMA),
+        data: mergedData
       };
       record.bytes = cacheRecordBytes(record);
       setWordCacheEntry(key, record);

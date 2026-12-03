@@ -3,7 +3,7 @@
    Keeps schema normalization deterministic and directly unit-testable.
    ============================================================ */
 
-import { asArray, normalizeChunk, normalizeStrings, normalizeWord, posAbbr } from "../core/utils.js";
+import { asArray, hasCJK, normalizeChunk, normalizeStrings, normalizeWord, posAbbr } from "../core/utils.js";
 
 // Model sometimes echoes a parameter value (e.g. "standard") instead of the requested word.
 // Only that narrow mistake is treated as a hallucination; inflections and irregular forms
@@ -48,11 +48,14 @@ export function normalizeSpelling(value, fallbackWord = "") {
   if (!changed || inputKey === normalizeWord(corrected)) return null;
   const confidence = Number(value.confidence || 0);
   if (PROTECTED_SPELLING.has(inputKey)) return null;
+  const rawNote = String(value.note || value.reason || "").trim();
+  const rawNoteEn = String(value.noteEn || value.note_en || "").trim();
   return {
     input,
     corrected,
     confidence,
-    note: String(value.note || value.reason || "").trim()
+    note: hasCJK(rawNote) ? rawNote : (rawNoteEn ? rawNote : ""),
+    noteEn: rawNoteEn || (!hasCJK(rawNote) ? rawNote : "")
   };
 }
 
@@ -90,27 +93,52 @@ export function localizeTimelineWhen(value) {
 
 export function normalizeOrigin(value) {
   if (!value || typeof value !== "object") return null;
-  const stages = asArray(value.stages).map((stage) => ({
-    when: localizeTimelineWhen(stage.when || stage.time || stage.period || ""),
-    label: String(stage.label || stage.title || ""),
-    text: String(stage.text || stage.description || "")
-  })).filter((stage) => stage.when || stage.text);
+  const stages = asArray(value.stages).map((stage) => {
+    const rawWhen = String(stage.when || stage.time || stage.period || "").trim();
+    const rawWhenEn = String(stage.whenEn || stage.when_en || "").trim();
+    const rawLabel = String(stage.label || stage.title || "").trim();
+    const rawLabelEn = String(stage.labelEn || stage.label_en || "").trim();
+    const rawText = String(stage.text || stage.description || "").trim();
+    const rawTextEn = String(stage.textEn || stage.text_en || "").trim();
+    return {
+      when: localizeTimelineWhen(rawWhen),
+      whenEn: rawWhenEn || (!hasCJK(rawWhen) ? rawWhen : ""),
+      label: hasCJK(rawLabel) ? rawLabel : (rawLabelEn ? rawLabel : ""),
+      labelEn: rawLabelEn || (!hasCJK(rawLabel) ? rawLabel : ""),
+      text: hasCJK(rawText) ? rawText : (rawTextEn ? rawText : ""),
+      textEn: rawTextEn || (!hasCJK(rawText) ? rawText : "")
+    };
+  }).filter((stage) => stage.when || stage.whenEn || stage.text || stage.textEn);
+  const rawRoot = String(value.root || value.rootWord || "").trim();
+  const rawRootEn = String(value.rootEn || value.root_en || "").trim();
+  const rawOrig = String(value.original || value.originalMeaning || "").trim();
+  const rawOrigEn = String(value.originalEn || value.original_en || "").trim();
+  const rawStory = String(value.story || value.etymology || "").trim();
+  const rawStoryEn = String(value.storyEn || value.story_en || "").trim();
   const origin = {
-    root: String(value.root || value.rootWord || ""),
-    original: String(value.original || value.originalMeaning || ""),
-    story: String(value.story || value.etymology || ""),
+    root: rawRoot,
+    rootEn: rawRootEn || (!hasCJK(rawRoot) ? rawRoot : ""),
+    original: hasCJK(rawOrig) ? rawOrig : (rawOrigEn ? rawOrig : ""),
+    originalEn: rawOrigEn || (!hasCJK(rawOrig) ? rawOrig : ""),
+    story: hasCJK(rawStory) ? rawStory : (rawStoryEn ? rawStory : ""),
+    storyEn: rawStoryEn || (!hasCJK(rawStory) ? rawStory : ""),
     stages
   };
-  return origin.root || origin.story || origin.original || stages.length ? origin : null;
+  return origin.root || origin.rootEn || origin.story || origin.storyEn || origin.original || origin.originalEn || stages.length ? origin : null;
 }
 
 export function normalizeSenses(value) {
   return asArray(value).map((item) => {
-    if (typeof item === "string") return { en: item, zh: "", tag: "" };
+    if (typeof item === "string") return { en: item, zh: "", tag: "", tagEn: "" };
+    const en = String(item.en || item.definition || item.meaning || "").trim();
+    const rawZh = String(item.zh || item.translation || item.meaningZh || "").trim();
+    const rawTag = String(item.tag || item.label || "").trim();
+    const rawTagEn = String(item.tagEn || item.tag_en || "").trim();
     return {
-      en: String(item.en || item.definition || item.meaning || ""),
-      zh: String(item.zh || item.translation || item.meaningZh || ""),
-      tag: String(item.tag || item.label || "")
+      en: en || (!hasCJK(rawZh) ? rawZh : ""),
+      zh: rawZh,
+      tag: rawTag,
+      tagEn: rawTagEn || (!hasCJK(rawTag) ? rawTag : "")
     };
   }).filter((item) => item.en || item.zh);
 }
@@ -139,12 +167,18 @@ export function normalizePosGroups(value, fallbackPos, fallbackSenses) {
 
 export function normalizeRelations(value) {
   return asArray(value).map((item) => {
-    if (typeof item === "string") return { word: item, pos: "", gloss: "" };
+    if (typeof item === "string") return { word: item, pos: "", gloss: "", zh: "", glossEn: "" };
+    const rawGloss = String(item.gloss || item.meaning || item.definition || item.nuance || "").trim();
+    const rawZh = String(item.zh || item.glossZh || item.meaningZh || item.translation || "").trim();
+    const rawEn = String(item.glossEn || item.gloss_en || item.en || "").trim();
+    const zh = hasCJK(rawZh) ? rawZh : (hasCJK(rawGloss) ? rawGloss : "");
+    const glossEn = rawEn || (!hasCJK(rawGloss) ? rawGloss : (!hasCJK(rawZh) ? rawZh : ""));
     return {
       word: String(item.word || item.term || item.text || ""),
       pos: posAbbr(item.pos || item.partOfSpeech || ""),
-      gloss: String(item.gloss || item.meaning || item.definition || item.nuance || ""),
-      zh: String(item.zh || item.glossZh || item.meaningZh || item.translation || "")
+      gloss: rawGloss || zh || glossEn,
+      zh,
+      glossEn
     };
   }).filter((item) => item.word);
 }
@@ -182,7 +216,9 @@ export function normalizeKeyWords(value) {
         phonetic: "",
         pos: "",
         meaning: "",
+        meaningZh: "",
         why: "",
+        whyEn: "",
         level: "",
         sentenceIndex: 0,
         family: [],
@@ -195,6 +231,8 @@ export function normalizeKeyWords(value) {
     const word = String(item.word || item.term || item.surface || "").trim();
     const exampleRaw = item.example || item.examples;
     const example = Array.isArray(exampleRaw) ? exampleRaw[0] : exampleRaw;
+    const rawWhy = String(item.why || item.whyItMatters || item.nuance || "").trim();
+    const rawWhyEn = String(item.whyEn || item.why_en || "").trim();
     return {
       word,
       surface: String(item.surface || item.text || word),
@@ -202,7 +240,8 @@ export function normalizeKeyWords(value) {
       pos: String(item.pos || item.partOfSpeech || ""),
       meaning: String(item.meaning || item.definition || item.meaningInContext || ""),
       meaningZh: String(item.meaningZh || item.meaning_zh || item.zh || ""),
-      why: String(item.why || item.whyItMatters || item.nuance || ""),
+      why: hasCJK(rawWhy) ? rawWhy : (rawWhyEn ? rawWhy : ""),
+      whyEn: rawWhyEn || (!hasCJK(rawWhy) ? rawWhy : ""),
       level: String(item.level || item.stage || "").trim().toLowerCase(),
       sentenceIndex: Number.isFinite(Number(item.sentenceIndex)) ? Number(item.sentenceIndex) : 0,
       family: normalizeRelations(item.family || item.derivatives),
@@ -226,16 +265,28 @@ export function normalizeStructureNodes(value, depth = 0, out = { count: 0 }) {
     out.count += 1;
     const kind = STRUCTURE_KINDS.includes(node.kind) ? node.kind : (depth === 0 ? "main" : "clause");
     const children = normalizeStructureNodes(node.children || node.items, depth + 1, out);
+    const rawLabel = String(node.label || node.role || "").trim();
+    const rawLabelEn = String(node.labelEn || node.label_en || "").trim();
+    const rawRole = String(node.role || node.function || "").trim();
+    const rawRoleEn = String(node.roleEn || node.role_en || "").trim();
+    const rawGloss = String(node.gloss || node.meaningZh || node.zh || "").trim();
+    const rawGlossEn = String(node.glossEn || node.gloss_en || "").trim();
+    const rawNote = String(node.note || node.explain || "").trim();
+    const rawNoteEn = String(node.noteEn || node.note_en || "").trim();
     return {
       id: String(node.id || `n${depth}-${index}`),
       kind,
       depth,
       anchor: String(node.anchor || node.attachAfter || "").trim(),
-      label: String(node.label || node.role || "").trim(),
+      label: hasCJK(rawLabel) ? rawLabel : (rawLabelEn ? rawLabel : ""),
+      labelEn: rawLabelEn || (!hasCJK(rawLabel) ? rawLabel : ""),
       text,
-      role: String(node.role || node.function || "").trim(),
-      gloss: String(node.gloss || node.meaningZh || node.zh || "").trim(),
-      note: String(node.note || node.explain || "").trim(),
+      role: hasCJK(rawRole) ? rawRole : (rawRoleEn ? rawRole : ""),
+      roleEn: rawRoleEn || (!hasCJK(rawRole) ? rawRole : ""),
+      gloss: hasCJK(rawGloss) ? rawGloss : (rawGlossEn ? rawGloss : ""),
+      glossEn: rawGlossEn || (!hasCJK(rawGloss) ? rawGloss : ""),
+      note: hasCJK(rawNote) ? rawNote : (rawNoteEn ? rawNote : ""),
+      noteEn: rawNoteEn || (!hasCJK(rawNote) ? rawNote : ""),
       children
     };
   }).filter(Boolean);
@@ -286,8 +337,11 @@ export function splitSentences(text) {
 
 export function normalizeContrast(value) {
   if (!value || typeof value !== "object" || !value.text) return null;
+  const rawLabel = String(value.label || "").trim();
+  const rawLabelEn = String(value.labelEn || value.label_en || "").trim();
   return {
-    label: String(value.label || "结构对照").trim(),
+    label: (hasCJK(rawLabel) ? rawLabel : "") || (!rawLabel ? "结构对照" : ""),
+    labelEn: rawLabelEn || (!hasCJK(rawLabel) && rawLabel ? rawLabel : "Structure contrast"),
     text: String(value.text).trim(),
     zh: String(value.zh || "").trim()
   };
@@ -296,12 +350,17 @@ export function normalizeContrast(value) {
 export function normalizeSegments(value, text = "") {
   const source = String(text || "").trim();
   if (!Array.isArray(value) || !source) return [];
-  const items = value.map((item) => ({
-    text: String(item?.text ?? ""),
-    role: SEGMENT_ROLES.includes(item?.role) ? item.role : "rheme",
-    gloss: String(item?.gloss || "").trim(),
-    chunk: String(item?.chunk || "").trim()
-  })).filter((item) => item.text.trim());
+  const items = value.map((item) => {
+    const rawGloss = String(item?.gloss || "").trim();
+    const rawGlossEn = String(item?.glossEn || item?.gloss_en || "").trim();
+    return {
+      text: String(item?.text ?? ""),
+      role: SEGMENT_ROLES.includes(item?.role) ? item.role : "rheme",
+      gloss: hasCJK(rawGloss) ? rawGloss : (rawGlossEn ? rawGloss : ""),
+      glossEn: rawGlossEn || (!hasCJK(rawGloss) ? rawGloss : ""),
+      chunk: String(item?.chunk || "").trim()
+    };
+  }).filter((item) => item.text.trim());
   // A one-word function segment ("was", "is", "of") makes a stub of a rule;
   // fold it into its neighbour so the tray always carries a phrase.
   const LONE_FUNCTION = /^(is|am|are|was|were|be|been|being|do|does|did|has|have|had|will|would|can|could|may|might|must|shall|should|of|to|in|on|at|by|for|with|and|but|or|so|that|which|who)$/i;
@@ -333,14 +392,20 @@ export function normalizeSentenceParts(value) {
     const text = String(part?.text || part?.sentence || "").trim();
     const index = Number.isInteger(part?.index) ? part.index : null;
     if (!text && index === null) return null;
+    const rawSum = String(part.summary || "").trim();
+    const rawSumEn = String(part.summaryEn || part.summary_en || "").trim();
+    const rawOrd = String(part.orderNote || part.order_note || "").trim();
+    const rawOrdEn = String(part.orderNoteEn || part.order_note_en || "").trim();
     return {
       text,
       index,
       translation: String(part.translation || "").trim(),
-      summary: String(part.summary || "").trim(),
+      summary: hasCJK(rawSum) ? rawSum : (rawSumEn ? rawSum : ""),
+      summaryEn: rawSumEn || (!hasCJK(rawSum) ? rawSum : ""),
       tree: normalizeStructureTree(part.tree || part.structure),
       segments: normalizeSegments(part.segments, text),
-      orderNote: String(part.orderNote || part.order_note || "").trim(),
+      orderNote: hasCJK(rawOrd) ? rawOrd : (rawOrdEn ? rawOrd : ""),
+      orderNoteEn: rawOrdEn || (!hasCJK(rawOrd) ? rawOrd : ""),
       contrast: normalizeContrast(part.contrast),
       keyWords: normalizeKeyWords(part.keyWords || part.key_words || part.words)
     };
@@ -366,14 +431,25 @@ export function alignSentenceParts(parts, pieces) {
       text,
       translation: matches ? hit.translation || "" : "",
       summary: matches ? hit.summary || "" : "",
+      summaryEn: matches ? hit.summaryEn || "" : "",
       tree: matches ? hit.tree || [] : [],
       segments: matches ? hit.segments || [] : [],
       orderNote: matches ? hit.orderNote || "" : "",
+      orderNoteEn: matches ? hit.orderNoteEn || "" : "",
       contrast: matches ? hit.contrast || null : null,
       keyWords: matches ? hit.keyWords || [] : [],
       incomplete: Boolean(hit && !matches)
     };
   });
+}
+
+function splitBi(zhRaw, enRaw) {
+  const z = String(zhRaw || "").trim();
+  const e = String(enRaw || "").trim();
+  return {
+    zh: hasCJK(z) ? z : (e ? z : ""),
+    en: e || (!hasCJK(z) ? z : "")
+  };
 }
 
 export function normalizeModelWord(raw, fallbackWord) {
@@ -385,16 +461,21 @@ export function normalizeModelWord(raw, fallbackWord) {
   const first = mainSenses[0] || {};
   const word = String(base.word || base.headword || fallbackWord || "").trim().toLowerCase();
   if (!word) throw new Error("模型返回的内容里没有词头。");
+  const rawTrans = String(base.translation || first.zh || "").trim();
+  const rawShort = String(base.short || base.definition || first.en || "").trim();
+  const notePair = splitBi(base.note || base.usageNote, base.noteEn || base.note_en);
+  const memPair = splitBi(base.memory || base.memoryHook, base.memoryEn || base.memory_en);
   const result = {
     word,
     phonetic: String(base.phonetic || base.ipa || ""),
     pos: String(base.pos || base.partOfSpeech || mainGroup.pos || ""),
     level: String(base.level || "—"),
     register: String(base.register || "common"),
-    short: String(base.short || base.definition || first.en || ""),
-    translation: String(base.translation || first.zh || ""),
-    note: String(base.note || base.usageNote || ""),
-    senses: mainSenses.length ? mainSenses : [{ en: String(base.definition || ""), zh: String(base.translation || ""), tag: "" }],
+    short: rawShort || (!hasCJK(rawTrans) ? rawTrans : ""),
+    translation: hasCJK(rawTrans) ? rawTrans : "",
+    note: notePair.zh,
+    noteEn: notePair.en,
+    senses: mainSenses.length ? mainSenses : [{ en: String(base.definition || ""), zh: String(base.translation || ""), tag: "", tagEn: "" }],
     posGroups,
     family: normalizeRelations(base.family || base.derivatives),
     synonyms: normalizeRelations(base.synonyms),
@@ -402,7 +483,8 @@ export function normalizeModelWord(raw, fallbackWord) {
     examples: normalizeExamples(base.examples),
     examplesByTheme: normalizeExamplesByTheme(base.examplesByTheme || base.examples_by_theme),
     collocations: normalizeStrings(base.collocations),
-    memory: String(base.memory || base.memoryHook || ""),
+    memory: memPair.zh,
+    memoryEn: memPair.en,
     related: normalizeStrings(base.related),
     origin: normalizeOrigin(base.origin || base.etymology),
     spelling: normalizeSpelling(base.spelling || base.correction, base.word || fallbackWord)
@@ -442,18 +524,29 @@ export function normalizeModelSentence(raw, fallbackSentence) {
   }
   if (!text) throw new Error("模型返回的内容里没有原句。");
   const joinedTranslation = sentences.map((part) => part.translation).filter(Boolean).join(" ");
+  const tonePair = splitBi(base.tone, base.toneEn || base.tone_en);
+  const rawStruct = typeof base.structure === "string" ? base.structure : String(base.structure?.note || "");
+  const structPair = splitBi(rawStruct, base.structureEn || base.structure_en);
+  const sumPair = splitBi(base.summary || base.gist, base.summaryEn || base.summary_en);
+  const synPair = splitBi(base.syntax, base.syntaxEn || base.syntax_en);
+  const ordPair = splitBi(base.orderNote || base.order_note, base.orderNoteEn || base.order_note_en);
   // A sentence with no key words is still a valid page (short or plain
   // sentences happen); only a missing sentence is fatal.
   return {
     id: `model-${Date.now()}`,
     text,
     translation: String(base.translation || joinedTranslation || ""),
-    tone: String(base.tone || ""),
-    structure: typeof base.structure === "string" ? base.structure : String(base.structure?.note || ""),
-    summary: String(base.summary || base.gist || "").trim(),
-    syntax: String(base.syntax || "").trim(),
+    tone: tonePair.zh,
+    toneEn: tonePair.en,
+    structure: structPair.zh,
+    structureEn: structPair.en,
+    summary: sumPair.zh,
+    summaryEn: sumPair.en,
+    syntax: synPair.zh,
+    syntaxEn: synPair.en,
     segments: normalizeSegments(base.segments, text),
-    orderNote: String(base.orderNote || base.order_note || "").trim(),
+    orderNote: ordPair.zh,
+    orderNoteEn: ordPair.en,
     contrast: normalizeContrast(base.contrast),
     tree: normalizeStructureTree(base.tree || base.structureTree || (base.structure && base.structure.tree)),
     sentences,
@@ -469,20 +562,31 @@ export function ensureChunk(raw) {
   if (!chunk) return null;
   const form = CHUNK_FORMS.includes(raw.form) ? raw.form : "collocation";
   const senses = (Array.isArray(raw.senses) ? raw.senses : [])
-    .map((sense) => ({
-      zh: String(sense?.zh || sense?.translation || "").trim(),
-      en: String(sense?.en || sense?.definition || "").trim(),
-      when: String(sense?.when || sense?.usage || "").trim()
-    }))
+    .map((sense) => {
+      const whenPair = splitBi(sense?.when || sense?.usage, sense?.whenEn || sense?.when_en);
+      return {
+        zh: String(sense?.zh || sense?.translation || "").trim(),
+        en: String(sense?.en || sense?.definition || "").trim(),
+        when: whenPair.zh,
+        whenEn: whenPair.en
+      };
+    })
     .filter((sense) => sense.zh || sense.en)
     .slice(0, 3);
   const keyWords = (Array.isArray(raw.keyWords) ? raw.keyWords : [])
-    .map((item) => ({
-      word: String(item?.word || "").trim(),
-      pos: posAbbr(item?.pos),
-      gloss: String(item?.gloss || item?.zh || "").trim(),
-      why: String(item?.why || "").trim()
-    }))
+    .map((item) => {
+      const glossPair = splitBi(item?.gloss || item?.zh, item?.glossEn || item?.gloss_en);
+      const whyPair = splitBi(item?.why, item?.whyEn || item?.why_en);
+      return {
+        word: String(item?.word || "").trim(),
+        pos: posAbbr(item?.pos),
+        gloss: glossPair.zh || glossPair.en,
+        zh: glossPair.zh,
+        glossEn: glossPair.en,
+        why: whyPair.zh,
+        whyEn: whyPair.en
+      };
+    })
     .filter((item) => item.word && chunk.includes(item.word.toLowerCase()))
     .slice(0, 2);
   const example = (value) => {
@@ -490,11 +594,15 @@ export function ensureChunk(raw) {
     return { en: String(value.en || "").trim(), zh: String(value.zh || "").trim() };
   };
   const slots = (Array.isArray(raw.slots) ? raw.slots : [])
-    .map((item) => ({
-      slot: String(item?.slot || "").trim(),
-      role: String(item?.role || item?.why || "").trim(),
-      example: example(item?.example)
-    }))
+    .map((item) => {
+      const rolePair = splitBi(item?.role || item?.why, item?.roleEn || item?.role_en);
+      return {
+        slot: String(item?.slot || "").trim(),
+        role: rolePair.zh,
+        roleEn: rolePair.en,
+        example: example(item?.example)
+      };
+    })
     .filter((item) => item.slot)
     .slice(0, 3);
   const variants = (Array.isArray(raw.variants) ? raw.variants : [])
@@ -504,18 +612,24 @@ export function ensureChunk(raw) {
     }))
     .filter((item) => item.form)
     .slice(0, 3);
-  const origin = raw.origin && (raw.origin.story || raw.origin.era)
-    ? { story: String(raw.origin.story || "").trim(), era: String(raw.origin.era || "").trim() }
+  const origStory = splitBi(raw.origin?.story, raw.origin?.storyEn || raw.origin?.story_en);
+  const origEra = splitBi(raw.origin?.era, raw.origin?.eraEn || raw.origin?.era_en);
+  const origin = raw.origin && (origStory.zh || origStory.en || origEra.zh || origEra.en)
+    ? { story: origStory.zh, storyEn: origStory.en, era: origEra.zh, eraEn: origEra.en }
     : null;
+  const notePair = splitBi(raw.note, raw.noteEn || raw.note_en);
+  const rawTrans = String(raw.translation || senses[0]?.zh || "").trim();
+  const rawShort = String(raw.short || senses[0]?.en || "").trim();
   return {
     kind: "chunk",
     chunk,
     form,
     phonetic: String(raw.phonetic || "").trim(),
-    translation: String(raw.translation || senses[0]?.zh || "").trim(),
-    short: String(raw.short || senses[0]?.en || "").trim(),
+    translation: hasCJK(rawTrans) ? rawTrans : "",
+    short: rawShort || (!hasCJK(rawTrans) ? rawTrans : ""),
     register: String(raw.register || "neutral").trim(),
-    note: String(raw.note || "").trim(),
+    note: notePair.zh,
+    noteEn: notePair.en,
     senses,
     keyWords,
     slots,
@@ -530,15 +644,15 @@ export function ensureChunk(raw) {
 export function ensureWord(raw) {
   if (!raw) return null;
   const senses = Array.isArray(raw.senses) && raw.senses.length
-    ? raw.senses.map((sense) => ({
-        en: String(sense.en || sense.definition || sense.meaning || ""),
-        zh: String(sense.zh || sense.translation || ""),
-        tag: String(sense.tag || "")
-      }))
-    : [{ en: String(raw.short || raw.definition || ""), zh: String(raw.translation || ""), tag: "" }];
+    ? normalizeSenses(raw.senses)
+    : [{ en: String(raw.short || raw.definition || ""), zh: String(raw.translation || ""), tag: "", tagEn: "" }];
   const posGroups = normalizePosGroups(raw.posGroups, raw.pos || raw.partOfSpeech, senses);
   const mainGroup = posGroups[0] || { pos: "", senses };
   const mainSenses = mainGroup.senses.length ? mainGroup.senses : senses;
+  const notePair = splitBi(raw.note, raw.noteEn || raw.note_en);
+  const memPair = splitBi(raw.memory, raw.memoryEn || raw.memory_en);
+  const rawTrans = String(raw.translation || mainSenses[0]?.zh || "").trim();
+  const rawShort = String(raw.short || mainSenses[0]?.en || "").trim();
 
   return {
     ...raw,
@@ -547,9 +661,12 @@ export function ensureWord(raw) {
     pos: String(raw.pos || raw.partOfSpeech || mainGroup.pos || ""),
     level: String(raw.level || "—"),
     register: String(raw.register || "common"),
-    short: String(raw.short || mainSenses[0]?.en || ""),
-    translation: String(raw.translation || mainSenses[0]?.zh || ""),
-    note: String(raw.note || ""),
+    short: rawShort || (!hasCJK(rawTrans) ? rawTrans : ""),
+    translation: hasCJK(rawTrans) ? rawTrans : "",
+    note: notePair.zh,
+    noteEn: notePair.en,
+    memory: memPair.zh,
+    memoryEn: memPair.en,
     senses: mainSenses,
     posGroups,
     family: normalizeRelations(raw.family || raw.derivatives),
@@ -571,23 +688,386 @@ export function ensureSentence(raw) {
   if (!raw) return null;
   const keyWords = normalizeKeyWords(raw.keyWords || raw.key_words || raw.words);
   if (!keyWords.length) return null;
+  const tonePair = splitBi(raw.tone, raw.toneEn || raw.tone_en);
+  const structPair = splitBi(raw.structure, raw.structureEn || raw.structure_en);
+  const sumPair = splitBi(raw.summary || raw.gist, raw.summaryEn || raw.summary_en);
+  const synPair = splitBi(raw.syntax, raw.syntaxEn || raw.syntax_en);
+  const ordPair = splitBi(raw.orderNote || raw.order_note, raw.orderNoteEn || raw.order_note_en);
   return {
     ...raw,
     id: String(raw.id || `model-${Date.now()}`),
     text: String(raw.text || raw.sentence || ""),
     translation: String(raw.translation || ""),
-    tone: String(raw.tone || ""),
-    structure: String(raw.structure || ""),
+    tone: tonePair.zh,
+    toneEn: tonePair.en,
+    structure: structPair.zh,
+    structureEn: structPair.en,
     source: String(raw.source || "Talk demo corpus"),
-    summary: String(raw.summary || raw.gist || "").trim(),
-    syntax: String(raw.syntax || "").trim(),
+    summary: sumPair.zh,
+    summaryEn: sumPair.en,
+    syntax: synPair.zh,
+    syntaxEn: synPair.en,
     segments: normalizeSegments(raw.segments, String(raw.text || raw.sentence || "")),
-    orderNote: String(raw.orderNote || raw.order_note || "").trim(),
+    orderNote: ordPair.zh,
+    orderNoteEn: ordPair.en,
     contrast: normalizeContrast(raw.contrast),
     tree: normalizeStructureTree(raw.tree || raw.structureTree || (raw.structure && raw.structure.tree)),
     sentences: normalizeSentenceParts(raw.sentences || raw.parts),
     keyWords,
     sourceType: raw.sourceType || raw.source || "demo",
     model: raw.model || ""
+  };
+}
+
+/**
+ * Selects the Chinese or English variant of a bilingual field according to UI mode.
+ */
+export function bilingualText(zhVal, enVal, mode = "zh") {
+  const z = String(zhVal || "").trim();
+  const e = String(enVal || "").trim();
+  if (mode === "pure-en") {
+    if (e && !hasCJK(e)) return e;
+    if (z && !hasCJK(z)) return z;
+    return "";
+  }
+  if (mode === "en") return e || z;
+  return z || e;
+}
+
+/**
+ * Returns true if a cached model entry lacks prose needed for `targetLang`
+ * ("zh" | "en" | "pure-en"), so callers can incrementally supplement only the missing side.
+ */
+export function missingCacheLang(kind, data, targetLang = "zh") {
+  if (!data || typeof data !== "object" || data.source === "demo") return false;
+  const wantEn = targetLang === "en" || targetLang === "pure-en";
+  if (kind === "word") {
+    const rels = [...(data.family || []), ...(data.synonyms || []), ...(data.antonyms || [])];
+    if (wantEn) {
+      const hasEnSense = (data.senses || []).some((s) => String(s?.en || "").trim() && !hasCJK(s.en));
+      if (!String(data.short || "").trim() && !hasEnSense) return true;
+      if (hasCJK(data.note) && !String(data.noteEn || "").trim()) return true;
+      if (hasCJK(data.memory) && !String(data.memoryEn || "").trim()) return true;
+      if (data.origin && hasCJK(data.origin.story) && !String(data.origin.storyEn || "").trim()) return true;
+      if (rels.some((r) => hasCJK(r.zh || r.gloss) && !String(r.glossEn || "").trim())) return true;
+      return false;
+    }
+    const hasZhSense = (data.senses || []).some((s) => hasCJK(s?.zh));
+    if (!hasCJK(data.translation) && !hasZhSense) return true;
+    if (String(data.noteEn || "").trim() && !hasCJK(data.note)) return true;
+    if (String(data.memoryEn || "").trim() && !hasCJK(data.memory)) return true;
+    if (data.origin && String(data.origin.storyEn || "").trim() && !hasCJK(data.origin.story)) return true;
+    if ((data.examples || []).some((ex) => ex.en && !hasCJK(ex.zh))) return true;
+    return false;
+  }
+  if (kind === "chunk") {
+    if (wantEn) {
+      const hasEnSense = (data.senses || []).some((s) => String(s?.en || "").trim() && !hasCJK(s.en));
+      if (!String(data.short || "").trim() && !hasEnSense) return true;
+      if (hasCJK(data.note) && !String(data.noteEn || "").trim()) return true;
+      if ((data.senses || []).some((s) => hasCJK(s.when) && !String(s.whenEn || "").trim())) return true;
+      if ((data.keyWords || []).some((k) => (hasCJK(k.gloss) && !k.glossEn) || (hasCJK(k.why) && !k.whyEn))) return true;
+      if ((data.slots || []).some((s) => hasCJK(s.role) && !s.roleEn)) return true;
+      if (data.origin && hasCJK(data.origin.story) && !data.origin.storyEn) return true;
+      return false;
+    }
+    if (!hasCJK(data.translation)) return true;
+    if (String(data.noteEn || "").trim() && !hasCJK(data.note)) return true;
+    if ((data.examples || []).some((ex) => ex.en && !hasCJK(ex.zh))) return true;
+    return false;
+  }
+  if (kind === "sentence") {
+    if (wantEn) {
+      if (hasCJK(data.summary) && !String(data.summaryEn || "").trim()) return true;
+      if (hasCJK(data.tone) && !String(data.toneEn || "").trim()) return true;
+      if (hasCJK(data.syntax || data.structure) && !String(data.syntaxEn || data.structureEn || "").trim()) return true;
+      if ((data.segments || []).some((s) => hasCJK(s.gloss) && !String(s.glossEn || "").trim())) return true;
+      if ((data.keyWords || []).some((k) => !String(k.meaning || "").trim() || (hasCJK(k.why) && !k.whyEn))) return true;
+      return false;
+    }
+    if (!hasCJK(data.translation)) return true;
+    if ((data.segments || []).some((s) => s.glossEn && !hasCJK(s.gloss))) return true;
+    if ((data.keyWords || []).some((k) => !hasCJK(k.meaningZh) || (k.whyEn && !hasCJK(k.why)))) return true;
+    return false;
+  }
+  return false;
+}
+
+function mergeArrayByKey(baseList, addList, keyFn, mergeItem) {
+  const base = Array.isArray(baseList) ? baseList : [];
+  const add = Array.isArray(addList) ? addList : [];
+  if (!base.length) return add;
+  if (!add.length) return base;
+  const out = base.map((item) => ({ ...item }));
+  const indexMap = new Map();
+  out.forEach((item, idx) => {
+    const k = keyFn(item, idx);
+    if (k && !indexMap.has(k)) indexMap.set(k, idx);
+  });
+  add.forEach((item, idx) => {
+    const k = keyFn(item, idx);
+    const hitIdx = k && indexMap.has(k) ? indexMap.get(k) : (idx < out.length ? idx : -1);
+    if (hitIdx >= 0 && hitIdx < out.length) {
+      out[hitIdx] = mergeItem(out[hitIdx], item);
+    } else {
+      out.push(item);
+    }
+  });
+  return out;
+}
+
+function mergeExampleLists(a, b) {
+  return mergeArrayByKey(
+    a,
+    b,
+    (ex) => String(ex?.en || "").trim().toLowerCase(),
+    (x, y) => ({
+      en: x.en || y.en || "",
+      zh: hasCJK(x.zh) ? x.zh : (hasCJK(y.zh) ? y.zh : (x.zh || y.zh || "")),
+      source: x.source || y.source || ""
+    })
+  );
+}
+
+function mergeRelationLists(a, b) {
+  return mergeArrayByKey(
+    a,
+    b,
+    (r) => normalizeWord(r?.word || ""),
+    (x, y) => {
+      const zh = hasCJK(x.zh) ? x.zh : (hasCJK(y.zh) ? y.zh : (x.zh || y.zh || ""));
+      const glossEn = x.glossEn || y.glossEn || (!hasCJK(x.gloss) ? x.gloss : (!hasCJK(y.gloss) ? y.gloss : ""));
+      return {
+        word: x.word || y.word,
+        pos: x.pos || y.pos || "",
+        gloss: zh || glossEn || x.gloss || y.gloss || "",
+        zh,
+        glossEn
+      };
+    }
+  );
+}
+
+function mergeOriginData(a, b) {
+  if (!a) return b || null;
+  if (!b) return a;
+  const stages = mergeArrayByKey(
+    a.stages,
+    b.stages,
+    (_st, i) => `s:${i}`,
+    (x, y) => ({
+      when: hasCJK(x.when) ? x.when : (hasCJK(y.when) ? y.when : (x.when || y.when || "")),
+      whenEn: x.whenEn || y.whenEn || "",
+      label: hasCJK(x.label) ? x.label : (hasCJK(y.label) ? y.label : (x.label || y.label || "")),
+      labelEn: x.labelEn || y.labelEn || "",
+      text: hasCJK(x.text) ? x.text : (hasCJK(y.text) ? y.text : (x.text || y.text || "")),
+      textEn: x.textEn || y.textEn || ""
+    })
+  );
+  return {
+    root: hasCJK(a.root) ? a.root : (hasCJK(b.root) ? b.root : (a.root || b.root || "")),
+    rootEn: a.rootEn || b.rootEn || (!hasCJK(a.root) ? a.root : (!hasCJK(b.root) ? b.root : "")),
+    original: hasCJK(a.original) ? a.original : (hasCJK(b.original) ? b.original : (a.original || b.original || "")),
+    originalEn: a.originalEn || b.originalEn || "",
+    story: hasCJK(a.story) ? a.story : (hasCJK(b.story) ? b.story : (a.story || b.story || "")),
+    storyEn: a.storyEn || b.storyEn || "",
+    stages
+  };
+}
+
+/**
+ * Losslessly merges two cache payloads (e.g. a Chinese-only legacy record and an
+ * English-only legacy record, or an existing entry plus a supplemented language pack)
+ * into a single unified bilingual record.
+ */
+export function mergeBilingualData(existingRaw, incomingRaw) {
+  if (!existingRaw) return incomingRaw || null;
+  if (!incomingRaw) return existingRaw;
+  const isChunk = existingRaw.kind === "chunk" || incomingRaw.kind === "chunk";
+  if (isChunk) {
+    const a = ensureChunk(existingRaw) || existingRaw;
+    const b = ensureChunk(incomingRaw) || incomingRaw;
+    const senses = mergeArrayByKey(
+      a.senses,
+      b.senses,
+      (s, i) => String(s?.en || `i:${i}`).trim().toLowerCase(),
+      (x, y) => ({
+        zh: hasCJK(x.zh) ? x.zh : (hasCJK(y.zh) ? y.zh : (x.zh || y.zh || "")),
+        en: x.en || y.en || "",
+        when: hasCJK(x.when) ? x.when : (hasCJK(y.when) ? y.when : (x.when || y.when || "")),
+        whenEn: x.whenEn || y.whenEn || ""
+      })
+    );
+    const keyWords = mergeArrayByKey(
+      a.keyWords,
+      b.keyWords,
+      (k) => normalizeWord(k?.word || ""),
+      (x, y) => ({
+        word: x.word || y.word,
+        pos: x.pos || y.pos || "",
+        zh: hasCJK(x.zh) ? x.zh : (hasCJK(y.zh) ? y.zh : ""),
+        glossEn: x.glossEn || y.glossEn || "",
+        gloss: (hasCJK(x.zh) ? x.zh : y.zh) || x.glossEn || y.glossEn || x.gloss || y.gloss || "",
+        why: hasCJK(x.why) ? x.why : (hasCJK(y.why) ? y.why : (x.why || y.why || "")),
+        whyEn: x.whyEn || y.whyEn || ""
+      })
+    );
+    const slots = mergeArrayByKey(
+      a.slots,
+      b.slots,
+      (s) => String(s?.slot || "").trim().toLowerCase(),
+      (x, y) => ({
+        slot: x.slot || y.slot,
+        role: hasCJK(x.role) ? x.role : (hasCJK(y.role) ? y.role : (x.role || y.role || "")),
+        roleEn: x.roleEn || y.roleEn || "",
+        example: x.example || y.example ? {
+          en: x.example?.en || y.example?.en || "",
+          zh: hasCJK(x.example?.zh) ? x.example.zh : (hasCJK(y.example?.zh) ? y.example.zh : (x.example?.zh || y.example?.zh || ""))
+        } : null
+      })
+    );
+    const variants = mergeArrayByKey(
+      a.variants,
+      b.variants,
+      (v) => String(v?.form || "").trim().toLowerCase(),
+      (x, y) => ({
+        form: x.form || y.form,
+        example: x.example || y.example ? {
+          en: x.example?.en || y.example?.en || "",
+          zh: hasCJK(x.example?.zh) ? x.example.zh : (hasCJK(y.example?.zh) ? y.example.zh : (x.example?.zh || y.example?.zh || ""))
+        } : null
+      })
+    );
+    const origin = (a.origin || b.origin) ? {
+      story: hasCJK(a.origin?.story) ? a.origin.story : (hasCJK(b.origin?.story) ? b.origin.story : (a.origin?.story || b.origin?.story || "")),
+      storyEn: a.origin?.storyEn || b.origin?.storyEn || "",
+      era: hasCJK(a.origin?.era) ? a.origin.era : (hasCJK(b.origin?.era) ? b.origin.era : (a.origin?.era || b.origin?.era || "")),
+      eraEn: a.origin?.eraEn || b.origin?.eraEn || ""
+    } : null;
+    return {
+      ...a,
+      ...b,
+      kind: "chunk",
+      chunk: a.chunk || b.chunk,
+      phonetic: a.phonetic || b.phonetic || "",
+      translation: hasCJK(a.translation) ? a.translation : (hasCJK(b.translation) ? b.translation : (a.translation || b.translation || "")),
+      short: a.short || b.short || "",
+      note: hasCJK(a.note) ? a.note : (hasCJK(b.note) ? b.note : (a.note || b.note || "")),
+      noteEn: a.noteEn || b.noteEn || "",
+      senses,
+      keyWords,
+      slots,
+      variants,
+      origin,
+      examples: mergeExampleLists(a.examples, b.examples)
+    };
+  }
+
+  const isSentence = Boolean((existingRaw.text || incomingRaw.text) && (existingRaw.segments || incomingRaw.segments || existingRaw.keyWords || incomingRaw.keyWords));
+  if (isSentence && !existingRaw.word && !incomingRaw.word) {
+    const a = ensureSentence(existingRaw) || existingRaw;
+    const b = ensureSentence(incomingRaw) || incomingRaw;
+    const segments = mergeArrayByKey(
+      a.segments,
+      b.segments,
+      (s, i) => `${i}:${String(s?.text || "").trim()}`,
+      (x, y) => ({
+        text: x.text || y.text,
+        role: x.role || y.role,
+        gloss: hasCJK(x.gloss) ? x.gloss : (hasCJK(y.gloss) ? y.gloss : (x.gloss || y.gloss || "")),
+        glossEn: x.glossEn || y.glossEn || "",
+        chunk: x.chunk || y.chunk || ""
+      })
+    );
+    const keyWords = mergeArrayByKey(
+      a.keyWords,
+      b.keyWords,
+      (k) => `${normalizeWord(k?.word || "")}:${k?.sentenceIndex || 0}`,
+      (x, y) => ({
+        ...x,
+        ...y,
+        meaning: x.meaning || y.meaning || "",
+        meaningZh: hasCJK(x.meaningZh) ? x.meaningZh : (hasCJK(y.meaningZh) ? y.meaningZh : (x.meaningZh || y.meaningZh || "")),
+        why: hasCJK(x.why) ? x.why : (hasCJK(y.why) ? y.why : (x.why || y.why || "")),
+        whyEn: x.whyEn || y.whyEn || "",
+        family: mergeRelationLists(x.family, y.family),
+        synonyms: mergeRelationLists(x.synonyms, y.synonyms),
+        antonyms: mergeRelationLists(x.antonyms, y.antonyms),
+        example: (x.example || y.example) ? mergeExampleLists(x.example ? [x.example] : [], y.example ? [y.example] : [])[0] : null
+      })
+    );
+    return {
+      ...a,
+      ...b,
+      translation: hasCJK(a.translation) ? a.translation : (hasCJK(b.translation) ? b.translation : (a.translation || b.translation || "")),
+      tone: hasCJK(a.tone) ? a.tone : (hasCJK(b.tone) ? b.tone : (a.tone || b.tone || "")),
+      toneEn: a.toneEn || b.toneEn || "",
+      structure: hasCJK(a.structure) ? a.structure : (hasCJK(b.structure) ? b.structure : (a.structure || b.structure || "")),
+      structureEn: a.structureEn || b.structureEn || "",
+      summary: hasCJK(a.summary) ? a.summary : (hasCJK(b.summary) ? b.summary : (a.summary || b.summary || "")),
+      summaryEn: a.summaryEn || b.summaryEn || "",
+      syntax: hasCJK(a.syntax) ? a.syntax : (hasCJK(b.syntax) ? b.syntax : (a.syntax || b.syntax || "")),
+      syntaxEn: a.syntaxEn || b.syntaxEn || "",
+      orderNote: hasCJK(a.orderNote) ? a.orderNote : (hasCJK(b.orderNote) ? b.orderNote : (a.orderNote || b.orderNote || "")),
+      orderNoteEn: a.orderNoteEn || b.orderNoteEn || "",
+      contrast: (a.contrast || b.contrast) ? {
+        text: a.contrast?.text || b.contrast?.text || "",
+        label: hasCJK(a.contrast?.label) ? a.contrast.label : (hasCJK(b.contrast?.label) ? b.contrast.label : (a.contrast?.label || b.contrast?.label || "")),
+        labelEn: a.contrast?.labelEn || b.contrast?.labelEn || "",
+        zh: hasCJK(a.contrast?.zh) ? a.contrast.zh : (hasCJK(b.contrast?.zh) ? b.contrast.zh : (a.contrast?.zh || b.contrast?.zh || ""))
+      } : null,
+      segments,
+      keyWords
+    };
+  }
+
+  // Word entry merge
+  const a = ensureWord(existingRaw) || existingRaw;
+  const b = ensureWord(incomingRaw) || incomingRaw;
+  const mergeSense = (x, y) => ({
+    en: x.en || y.en || "",
+    zh: hasCJK(x.zh) ? x.zh : (hasCJK(y.zh) ? y.zh : (x.zh || y.zh || "")),
+    tag: x.tag || y.tag || "",
+    tagEn: x.tagEn || y.tagEn || ""
+  });
+  const posGroups = mergeArrayByKey(
+    a.posGroups,
+    b.posGroups,
+    (g) => String(g?.pos || "").trim().toLowerCase(),
+    (gx, gy) => ({
+      pos: gx.pos || gy.pos,
+      senses: mergeArrayByKey(gx.senses, gy.senses, (s, i) => String(s?.en || `i:${i}`).trim().toLowerCase(), mergeSense)
+    })
+  );
+  const mainSenses = posGroups[0]?.senses || mergeArrayByKey(a.senses, b.senses, (s, i) => String(s?.en || `i:${i}`).trim().toLowerCase(), mergeSense);
+  const mergedThemeExamples = normalizeExamplesByTheme({
+    ...(a.examplesByTheme || {}),
+    ...(b.examplesByTheme || {})
+  });
+  return {
+    ...a,
+    ...b,
+    word: a.word || b.word,
+    phonetic: a.phonetic || b.phonetic || "",
+    pos: a.pos || b.pos || posGroups[0]?.pos || "",
+    level: (a.level && a.level !== "—") ? a.level : (b.level || "—"),
+    register: a.register || b.register || "common",
+    short: a.short || b.short || mainSenses[0]?.en || "",
+    translation: hasCJK(a.translation) ? a.translation : (hasCJK(b.translation) ? b.translation : (a.translation || b.translation || "")),
+    note: hasCJK(a.note) ? a.note : (hasCJK(b.note) ? b.note : (a.note || b.note || "")),
+    noteEn: a.noteEn || b.noteEn || "",
+    memory: hasCJK(a.memory) ? a.memory : (hasCJK(b.memory) ? b.memory : (a.memory || b.memory || "")),
+    memoryEn: a.memoryEn || b.memoryEn || "",
+    senses: mainSenses,
+    posGroups,
+    family: mergeRelationLists(a.family, b.family),
+    synonyms: mergeRelationLists(a.synonyms, b.synonyms),
+    antonyms: mergeRelationLists(a.antonyms, b.antonyms),
+    examples: mergeExampleLists(a.examples, b.examples),
+    examplesByTheme: mergedThemeExamples,
+    collocations: normalizeStrings([...(a.collocations || []), ...(b.collocations || [])]),
+    related: normalizeStrings([...(a.related || []), ...(b.related || [])]),
+    origin: mergeOriginData(a.origin, b.origin),
+    gen: a.gen || b.gen || null
   };
 }

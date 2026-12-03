@@ -200,5 +200,16 @@ suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_0
     t.expect(parsedApkReturn.accessToken).toBe("ya29.back");
     t.expect(parsedApkReturn.expiresAt).toBe(1000 + 1800 * 1000);
     t.expect(parsedApkReturn.isApkState).toBe(true);
+
+    // Legacy ::pure-en and zh word caches consolidate into one canonical bilingual key during sync.
+    const consolidated = mergeWordCaches(
+      [{ key: "solace", at: 100, detail: "standard", schema: 2, data: { word: "solace", translation: "慰藉", note: "中文提示", short: "Comfort in sorrow." } }],
+      [{ key: "solace::pure-en", at: 200, detail: "standard", schema: 2, data: { word: "solace", short: "Comfort in sorrow.", note: "English usage note." } }],
+      ["solace"]
+    );
+    t.expect(consolidated.records.length).toBe(1);
+    t.expect(consolidated.records[0].key).toBe("solace");
+    t.expect(consolidated.records[0].data.note).toBe("中文提示");
+    t.expect(consolidated.records[0].data.noteEn).toBe("English usage note.");
   });
 });

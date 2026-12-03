@@ -310,8 +310,8 @@ python3 -m http.server 8080     # 或任意静态服务器
 
 - 主题的例句风格存在 `talk.exampleStyles.v1`，默认值来自 `TALK_THEME` 的 `exampleStyle`，可在 **设置 → 阅读 → 高级生成选项** 按主题改写。
 - `SENTENCE_LEVELS` 是唯一的阶段表（中考 3 / 高考 4 / CET4 5 / CET6 6 / 考研 7 / 雅思 7 / 托福 8），设置里选择后写进 `talk.prefs.v1`。
-- 单词缓存 `talk.words.v1`（`entries` store）的 `WORD_CACHE_SCHEMA` 为 3，读取时接受 schema ≥ 2，旧记录在下次写入时就地升级。
-- 句子缓存存于同一数据库 `talk.words.v1` 的 `sentences` store，`SENTENCE_CACHE_SCHEMA` 为 2，读取时接受 schema ≥ 1：旧记录没有 `segments` 时自动降级渲染，不报错也不重算。
+- 单词/意群缓存 `talk.words.v1`（`entries` store）采用**单条双语统一缓存**（每个字段同时存中/英双语槽位，`WORD_CACHE_SCHEMA` 为 3，读取时接受 schema ≥ 2）：初始化、导入与云同步时自动将历史 `::en` / `::pure-en` 拆分记录合并为唯一规范 Key（`mergeBilingualData`），界面按语言按需显示；切换语言若发现缺失侧，由 `supplementEntryLang` 仅补全缺失字段并就地合并。
+- 句子缓存存于同一数据库 `talk.words.v1` 的 `sentences` store（`SENTENCE_CACHE_SCHEMA` 为 2，按 `text|level|detail` 单键存储双语字段，不再按界面语言拆三份），读取时接受 schema ≥ 1：旧记录没有 `segments` 时自动降级渲染，缺少某侧语言时就地补全。
 
 ## 句子拆解（意群与信息结构）
 

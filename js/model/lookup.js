@@ -2,7 +2,7 @@
    talk. — Model Lookup Orchestration, Streaming Previews, Prefetch & Theme Examples
    ============================================================ */
 
-import { $, esc, shorten, normalizeWord, wait, posLabel } from "../core/utils.js";
+import { $, esc, shorten, normalizeWord, wait, posLabel, hasCJK } from "../core/utils.js";
 import { diagLog } from "../core/diagnostics.js";
 import { streamPreviewFromJson } from "./stream-preview.js";
 import {
@@ -12,7 +12,9 @@ import {
   alignSentenceParts,
   normalizeModelWord,
   normalizeModelSentence,
-  ensureChunk
+  ensureChunk,
+  missingCacheLang,
+  mergeBilingualData
 } from "./normalize.js";
 import { DETAIL_LEVELS } from "../storage/settings.js";
 import { PREFETCH_LIMIT } from "../storage/word-cache.js";
@@ -59,8 +61,11 @@ export function createLookupService({
 }) {
   const wordRequests = new Map();
   const wordPreviewListeners = new Map();
+  const supplementRequests = new Map();
   const examplesInFlight = new Set();
   let prefetchToken = 0;
+
+  const tr = (text) => (typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t(text) : text);
 
   function reverseBudget() {
     return Math.max(600, Math.min(3000, Number(state.settings?.reverseMaxTokens) || 1500));
@@ -79,10 +84,11 @@ export function createLookupService({
 
   function systemPrompt(type, reverseStyle = "") {
     const pureEn = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isPureEnglish);
+    if (type === "word") return window.TALK_PROMPTS.word;
+    if (type === "sentence") return window.TALK_PROMPTS.sentence;
+    if (type === "chunk") return window.TALK_PROMPTS.chunk;
     let base = window.TALK_PROMPTS.word;
-    if (type === "sentence") base = window.TALK_PROMPTS.sentence;
-    else if (type === "chunk") base = window.TALK_PROMPTS.chunk;
-    else if (type === "reverse") {
+    if (type === "reverse") {
       if (pureEn && window.TALK_PROMPTS.reversePureEnPrompts) {
         const enPrompts = window.TALK_PROMPTS.reversePureEnPrompts;
         return (reverseStyle && enPrompts[reverseStyle]) || enPrompts.editor;
@@ -516,9 +522,9 @@ export function createLookupService({
           const cached = cachedRelatedCount(plan);
           const total = plan.all.length;
           if (cached >= total) {
-            updateCacheCorner(true, `本页 ${total} 个相关词已缓存`);
+            updateCacheCorner(true, tr(`本页 ${total} 个相关词已缓存`));
           } else {
-            updateCacheCorner(false, `正在预加载 ${cached}/${total} 个相关词`);
+            updateCacheCorner(false, tr(`正在预加载 ${cached}/${total} 个相关词`));
           }
         }
       }
@@ -528,9 +534,9 @@ export function createLookupService({
     const cached = cachedRelatedCount(plan);
     const total = plan.all.length;
     if (cached >= total) {
-      updateCacheCorner(true, `本页 ${total} 个相关词已缓存`);
+      updateCacheCorner(true, tr(`本页 ${total} 个相关词已缓存`));
     } else {
-      updateCacheCorner(false, `预加载未完成 · ${cached}/${total} 个相关词已缓存`);
+      updateCacheCorner(false, tr(`预加载未完成 · ${cached}/${total} 个相关词已缓存`));
     }
   }
 
@@ -549,21 +555,21 @@ export function createLookupService({
     const token = ++prefetchToken;
 
     if (!plan.fresh.length) {
-      updateCacheCorner(true, `本页 ${total} 个相关词已缓存`);
+      updateCacheCorner(true, tr(`本页 ${total} 个相关词已缓存`));
       return;
     }
 
     if (!hasModelConfig() || !state.settings.prefetch) {
       updateCacheCorner(
         false,
-        !hasModelConfig()
+        tr(!hasModelConfig()
           ? "连接模型后可预加载相关词"
-          : `预加载已关闭 · ${cached}/${total} 个相关词已缓存`
+          : `预加载已关闭 · ${cached}/${total} 个相关词已缓存`)
       );
       return;
     }
 
-    updateCacheCorner(false, `正在预加载 ${cached}/${total} 个相关词`);
+    updateCacheCorner(false, tr(`正在预加载 ${cached}/${total} 个相关词`));
     window.setTimeout(() => {
       if (token === prefetchToken) void runPrefetch(plan, token);
     }, 900);
@@ -588,7 +594,7 @@ export function createLookupService({
     };
     const data = await LLM.requestJson({
       settings: state.settings,
-      system: window.TALK_PROMPTS.examples + englishDirective(),
+      system: window.TALK_PROMPTS.examples,
       user: payload,
       maxTokens: 900,
       timeoutMs: 45_000,
@@ -625,6 +631,53 @@ export function createLookupService({
       .finally(() => examplesInFlight.delete(key));
   }
 
+  async function supplementEntryLang(kind, query, existingData, targetLang = "zh") {
+    if (!existingData || !hasModelConfig() || !missingCacheLang(kind, existingData, targetLang)) {
+      return existingData;
+    }
+    const want = targetLang === "zh" ? "zh" : "en";
+    const key = kind === "word"
+      ? normalizeWord(existingData.word || query)
+      : kind === "chunk"
+        ? String(existingData.chunk || query).trim().toLowerCase()
+        : String(existingData.text || query).trim();
+    const flightKey = `${kind}:${key}:${want}`;
+    if (supplementRequests.has(flightKey)) return supplementRequests.get(flightKey);
+    const req = (async () => {
+      const compact = { ...existingData };
+      delete compact.examplesByTheme;
+      delete compact.gen;
+      delete compact.cached;
+      const patch = await LLM.requestJson({
+        settings: state.settings,
+        system: window.TALK_PROMPTS.supplementLang,
+        user: { kind, targetLang: want, entry: compact },
+        maxTokens: kind === "sentence" ? 2400 : 1600,
+        timeoutMs: 45_000,
+        label: want === "zh" ? "补充中文释义" : "Supplement English fields",
+        disableThinking: true,
+        temperature: 0.2,
+        retries: 0
+      });
+      const merged = mergeBilingualData(existingData, patch);
+      if (kind === "word") {
+        cachePutWord(normalizeWord(merged.word || query), merged, state.settings?.detailLevel || "standard", existingData.gen || null);
+      } else if (kind === "chunk") {
+        cachePutChunk(merged.chunk || query, merged, state.settings?.detailLevel || "standard");
+      } else if (kind === "sentence") {
+        const detail = state.settings?.detailLevel || "standard";
+        const level = sentenceLevelOf(state.settings?.sentenceLevel).id;
+        const sKey = await sentenceKey(merged.text || query, level, detail);
+        cachePutSentence(sKey, merged, level, detail);
+      }
+      return merged;
+    })().finally(() => {
+      supplementRequests.delete(flightKey);
+    });
+    supplementRequests.set(flightKey, req);
+    return req;
+  }
+
   function tossWrongPreview(host, wrongWord, targetWord) {
     if (!host) return;
     const skeleton = $(".skeleton-stack");
@@ -633,7 +686,10 @@ export function createLookupService({
       host.classList.remove("is-tossing", "has-content");
       host.dataset.signature = "";
       host.dataset.tossing = "";
-      host.innerHTML = `<span class="live-preview-kicker is-retry"><i></i>${wrongWord ? `已丢弃跑偏词条「${esc(wrongWord)}」，` : ""}正在重查「${esc(targetWord || "")}」…</span>`;
+      const retryLabel = wrongWord
+        ? `${tr(`已丢弃跑偏词条「${wrongWord}」，`)}${tr(`正在重查「${targetWord || ""}」…`)}`
+        : tr(`正在重查「${targetWord || ""}」…`);
+      host.innerHTML = `<span class="live-preview-kicker is-retry"><i></i>${esc(retryLabel)}</span>`;
       host.hidden = false;
       host.classList.add("is-arriving");
       window.setTimeout(() => host.classList.remove("is-arriving"), 280);
@@ -664,29 +720,44 @@ export function createLookupService({
       return;
     }
     if (host.dataset.tossing === "1") return;
-    const signature = JSON.stringify(preview);
+    const pureEn = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isPureEnglish);
+    const isEn = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isEnglish);
+    const signature = JSON.stringify({ ...preview, pureEn, isEn });
     if (host.dataset.signature === signature) return;
     host.dataset.signature = signature;
     host.hidden = false;
     host.classList.add("has-content");
     const skeleton = $(".skeleton-stack");
     if (skeleton) skeleton.classList.add("is-streaming");
+    const streamHeader = preview.received
+      ? tr(`正在分段返回 · 模型已返回 ${preview.received.toLocaleString("en-US")} 字`)
+      : tr("正在分段返回");
     if (type === "sentence") {
+      const toneLine = pureEn ? (preview.toneEn || (!hasCJK(preview.tone) ? preview.tone : "")) : (isEn ? (preview.toneEn || preview.tone) : preview.tone);
+      const leadLine = pureEn ? (preview.summaryEn || (!hasCJK(preview.summary) ? preview.summary : "")) : preview.translation;
+      const structLine = pureEn ? (preview.structureEn || (!hasCJK(preview.structure) ? preview.structure : "")) : (isEn ? (preview.structureEn || preview.structure) : preview.structure);
+      const pendingText = tr(pureEn ? "正在整理第一段…" : "正在整理译文…");
       host.innerHTML = `
-        <span class="live-preview-kicker"><i></i>正在分段返回${preview.received ? ` · 模型已返回 ${preview.received.toLocaleString("en-US")} 字` : ""}</span>
+        <span class="live-preview-kicker"><i></i>${esc(streamHeader)}</span>
         <h2 class="live-preview-word">${esc(shorten(preview.text || "", 80))}</h2>
-        ${preview.tone ? `<span class="live-preview-meta">${esc(preview.tone)}</span>` : ""}
-        ${preview.translation ? `<p class="live-preview-translation">${esc(preview.translation)}</p>` : `<p class="live-preview-pending">正在整理译文…</p>`}
-        ${preview.structure ? `<p class="live-preview-note">${esc(preview.structure)}</p>` : ""}`;
+        ${toneLine ? `<span class="live-preview-meta">${esc(toneLine)}</span>` : ""}
+        ${leadLine ? `<p class="live-preview-translation">${esc(leadLine)}</p>` : `<p class="live-preview-pending">${esc(pendingText)}</p>`}
+        ${structLine ? `<p class="live-preview-note">${esc(structLine)}</p>` : ""}`;
       return;
     }
+    const leadWord = pureEn
+      ? (preview.short || (!hasCJK(preview.translation) ? preview.translation : ""))
+      : preview.translation;
+    const subNote = pureEn ? "" : preview.short;
+    const senseList = pureEn ? (preview.sensesEn || []) : (preview.senses || []);
+    const pendingWordText = tr("正在整理第一段…");
     host.innerHTML = `
-      <span class="live-preview-kicker"><i></i>正在分段返回${preview.received ? ` · 模型已返回 ${preview.received.toLocaleString("en-US")} 字` : ""}</span>
+      <span class="live-preview-kicker"><i></i>${esc(streamHeader)}</span>
       <h2 class="live-preview-word">${esc(preview.word || "")}</h2>
       <div class="live-preview-meta">${esc(preview.phonetic || "")}${preview.pos ? ` · ${esc(posLabel(preview.pos))}` : ""}</div>
-      ${preview.translation ? `<p class="live-preview-translation">${esc(preview.translation)}</p>` : `<p class="live-preview-pending">正在整理第一段…</p>`}
-      ${preview.short ? `<p class="live-preview-note">${esc(preview.short)}</p>` : ""}
-      ${(preview.senses || []).length ? `<ul class="live-preview-senses">${preview.senses.map((sense) => `<li>${esc(shorten(sense, 42))}</li>`).join("")}</ul>` : ""}`;
+      ${leadWord ? `<p class="live-preview-translation">${esc(leadWord)}</p>` : `<p class="live-preview-pending">${esc(pendingWordText)}</p>`}
+      ${subNote ? `<p class="live-preview-note">${esc(subNote)}</p>` : ""}
+      ${senseList.length ? `<ul class="live-preview-senses">${senseList.map((sense) => `<li>${esc(shorten(sense, 42))}</li>`).join("")}</ul>` : ""}`;
   }
 
   async function callWordbookAi(task, payload) {
@@ -720,6 +791,7 @@ export function createLookupService({
     cancelPrefetch,
     scheduleThemeExamples,
     fillThemeExamples,
+    supplementEntryLang,
     updateStreamPreview,
     callWordbookAi
   };

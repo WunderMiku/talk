@@ -1650,7 +1650,10 @@ A more mature generation of tools will learn when to get out of the way—and wh
       dockEl.dataset.detent = "half";
       dockEl.style.height = "";
     }
-      box.innerHTML = `<div class="reader-dock-gloss-loading">正在结合本句语境速查「${esc(phrase)}」…</div>`;
+      const loadingMsg = typeof window !== "undefined" && window.TALK_I18N?.t
+        ? window.TALK_I18N.t(`正在结合本句语境速查「${phrase}」…`)
+        : `正在结合本句语境速查「${phrase}」…`;
+      box.innerHTML = `<div class="reader-dock-gloss-loading">${esc(loadingMsg)}</div>`;
       syncDockGeometry(root);
       return;
     }

@@ -16,6 +16,7 @@ import {
 } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { relationGloss } from "./word.js";
+import { bilingualText } from "../model/normalize.js";
 
 export function createSheetController({
   state,
@@ -235,7 +236,8 @@ export function createSheetController({
   }
 
   function wordSheetContent(payload) {
-    const pureEn = isPureEnglish();
+    const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+    const pureEn = mode === "pure-en";
     const entry = payload.entry || null;
     const context = payload.context || null;
     const word = payload.word || entry?.word || "";
@@ -257,7 +259,7 @@ export function createSheetController({
         <div class="sheet-rel-row">
           ${items.map((item) => {
             const g = relationGloss(item, DATA);
-            const showG = pureEn ? g : (item.gloss || "");
+            const showG = mode === "zh" ? (item.gloss || g) : g;
             return `
             <button class="sheet-rel" type="button" data-action="sheet-word" data-word="${attr(item.word)}" data-gloss="${attr(g)}" data-pos="${attr(posAbbr(item.pos))}">
               ${esc(item.word)} ${showG ? `<small${pureEn ? "" : " data-l2-mask"}>${esc(showG)}</small>` : ""}
@@ -266,8 +268,8 @@ export function createSheetController({
         </div>
       </div>` : "";
     const ctxText = context ? (pureEn ? (pureEnText(context.meaning) || pureEnText(context.meaningZh) || short) : (context.meaningZh || context.meaning || short)) : "";
-    const ctxWhy = context ? (pureEn ? pureEnText(context.why) : context.why) : "";
-    const entryNote = entry?.note ? (pureEn ? pureEnText(entry.note) : entry.note) : "";
+    const ctxWhy = context ? bilingualText(context.why, context.whyEn, mode) : "";
+    const entryNote = entry ? bilingualText(entry.note, entry.noteEn, mode) : "";
     const exZh = pureEn ? "" : (example?.zh || "");
 
     return `

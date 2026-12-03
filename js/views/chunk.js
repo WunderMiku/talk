@@ -5,6 +5,7 @@
 import { esc, attr, rich, shorten, chunkSlug, blockHead, registerLabel, letterTitle, hasCJK, isPureEnglish, pureEnText } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { reclassifyRow } from "./status.js";
+import { bilingualText } from "../model/normalize.js";
 
 export function createChunkView({
   state,
@@ -35,14 +36,15 @@ export function createChunkView({
   }
 
   function chunkPage(chunk, layer = null) {
-    const pureEn = isPureEnglish();
+    const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+    const pureEn = mode === "pure-en";
     let blockNo = 0;
     const nextNo = () => String(++blockNo).padStart(2, "0");
     const copy = copyFor("chunk");
     const sections = copy.sections || {};
     const formLabel = copy.forms?.[chunk.form] || "固定搭配";
     const bookmark = `chunk:${chunkSlug(chunk.chunk)}`;
-    const noteRaw = pureEn ? pureEnText(chunk.note) : chunk.note;
+    const noteRaw = bilingualText(chunk.note, chunk.noteEn, mode);
     const note = noteRaw ? rich(noteRaw) : "";
     const l2First = !pureEn && Boolean(state.settings?.l2First);
     const cachePill = chunk.source === "demo"
@@ -66,7 +68,12 @@ export function createChunkView({
       </article>`;
     };
     const leadPure = pureEn ? (pureEnText(chunk.short) || pureEnText(chunk.translation) || chunk.chunk) : "";
-    const originObj = chunk.origin && (!pureEn || !hasCJK(chunk.origin.story)) ? chunk.origin : null;
+    const rawOrigin = chunk.origin || null;
+    const originObj = rawOrigin ? (() => {
+      const story = bilingualText(rawOrigin.story, rawOrigin.storyEn, mode);
+      const era = bilingualText(rawOrigin.era, rawOrigin.eraEn, mode);
+      return (story || era) ? { story, era } : null;
+    })() : null;
 
     return `
       ${layer
@@ -112,7 +119,7 @@ export function createChunkView({
           <div class="sense-list">
             ${chunk.senses.map((sense) => {
               const pureSense = pureEn ? (pureEnText(sense.en) || pureEnText(sense.zh)) : "";
-              const whenText = pureEn ? pureEnText(sense.when) : sense.when;
+              const whenText = bilingualText(sense.when, sense.whenEn, mode);
               return `
               <article class="sense-card">
                 ${pureEn
@@ -129,7 +136,7 @@ export function createChunkView({
           ${blockHead(nextNo(), sections.keyWords?.[0] || "词眼", sections.keyWords?.[1] || "")}
           <div class="keyeye-row">
             ${chunk.keyWords.map((item) => {
-              const itemGloss = pureEn ? pureEnText(item.gloss) : item.gloss;
+              const itemGloss = bilingualText(item.zh || item.gloss, item.glossEn, mode);
               return `
               <button class="keyeye" type="button" data-action="word-layer"
                 data-word="${attr(item.word)}" data-cache-word="${attr(item.word)}"
@@ -148,7 +155,7 @@ export function createChunkView({
           ${blockHead(nextNo(), sections.slots?.[0] || "句法槽位", sections.slots?.[1] || "")}
           <div class="slot-list">
             ${chunk.slots.map((slot) => {
-              const roleText = pureEn ? pureEnText(slot.role) : slot.role;
+              const roleText = bilingualText(slot.role, slot.roleEn, mode);
               const exZh = pureEn ? "" : slot.example?.zh;
               return `
               <div class="slot-row">
@@ -179,7 +186,7 @@ export function createChunkView({
         <section class="block chunk-origin reveal" style="--d:2.6">
           ${blockHead(nextNo(), sections.origin?.[0] || "来历", sections.origin?.[1] || "")}
           <div class="origin-story"${pureEn ? "" : " data-l2-mask"}>
-            ${originObj.era && !hasCJK(originObj.era) ? `<span class="origin-era">${esc(originObj.era)}</span>` : ""}
+            ${originObj.era ? `<span class="origin-era">${esc(originObj.era)}</span>` : ""}
             <p>${esc(originObj.story)}</p>
           </div>
         </section>` : ""}
