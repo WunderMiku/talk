@@ -27,6 +27,8 @@ export function createChunkView({
   toast
 }) {
   function currentLookupText() {
+    const active = getActiveSurface?.();
+    if (active?.query) return active.query;
     const route = state.route;
     if (route.name === "word") return activeWordData()?.word || route.word || "";
     if (route.name === "chunk") return route.result?.chunk || route.query || "";

@@ -61,6 +61,46 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
     t.expect(await page.locator(".word-layer .word-title").innerText()).toBe("take");
     t.expect(await page.locator(".word-layer").count()).toBe(1);
   });
+
+  s.test("opens collocation chips in a drawer layer and closes back to the originating word or wordbook", async (state, t) => {
+    const page = await state.env.newPage();
+    await page.open("/");
+    await page.fill("#search-input", "serendipity");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("word");
+
+    // Clicking a collocation opens a chunk drawer (.word-layer) rather than navigating away.
+    await page.locator(".collocation").first().click();
+    await page.waitForSelector('.word-layer[data-layer-kind="chunk"].is-open .chunk-title');
+    t.expect(await page.evaluate(() => location.hash)).toContain("#/word/serendipity");
+
+    // Closing the drawer returns directly to the word page.
+    await page.click('.word-layer[data-layer-kind="chunk"] [data-action="layer-back"]');
+    await page.waitForFunction(() => document.querySelectorAll("#layer-root .word-layer:not(.is-closing)").length === 0);
+    t.expect(await page.textContent(".word-title")).toBe("serendipity");
+
+    // Also works from inside a wordbook deck without losing the deck.
+    await page.click('[data-action="save"]');
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    await page.click('[data-action="history"]');
+    await page.waitForSelector(".sheet");
+    await page.click('[data-action="history-tab"][data-tab="wordbooks"]');
+    await page.waitForSelector('[data-action="wb-open-book"]');
+    await page.locator('[data-action="wb-open-book"]').first().click();
+    await page.waitForSelector('[data-action="saved-item"]');
+    await page.locator('[data-action="saved-item"]').first().click();
+    await page.waitForSelector(".word-layer.has-deck.is-open .collocation");
+
+    await page.locator(".word-layer.has-deck.is-open .collocation").first().click();
+    await page.waitForSelector('.word-layer[data-layer-kind="chunk"].is-open .chunk-title');
+    t.expect(await page.locator(".word-layer:not(.is-closing)").count()).toBe(2);
+
+    await page.click('.word-layer[data-layer-kind="chunk"] [data-action="layer-back"]');
+    await page.waitForFunction(() => document.querySelectorAll("#layer-root .word-layer:not(.is-closing)").length === 1);
+    t.expect(await page.locator(".word-layer.has-deck.is-open .wb-deck-bar").count()).toBe(1);
+    t.expect(page.errors).toEqual([]);
+  });
 });
 
 suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {

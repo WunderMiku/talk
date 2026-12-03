@@ -383,7 +383,7 @@ export function createWordView({
         <section class="block word-collocation-block reveal" style="--d:2.6">
           ${blockHead(nextNo(), "常见搭配", "固定说法")}
           <div class="collocation-row">
-            ${word.collocations.map((item) => `<button class="collocation" type="button" data-action="lookup" data-query="${attr(item)}" data-type="word">${esc(item)}</button>`).join("")}
+            ${word.collocations.map((item) => `<button class="collocation" type="button" data-action="chunk-layer" data-query="${attr(item)}" data-relation="常见搭配">${esc(item)}</button>`).join("")}
           </div>
         </section>` : ""}
 

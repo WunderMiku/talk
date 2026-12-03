@@ -1116,6 +1116,17 @@ export function createLayerController({
       tapFeedback();
       openWordLayerFromButton(target);
     },
+    "chunk-layer"({ event, target }) {
+      event.preventDefault();
+      tapFeedback();
+      const phrase = String(target.dataset.query || target.dataset.chunk || "").trim();
+      if (!phrase) return;
+      const relation = target.dataset.relation || "意群";
+      const origin = currentLayerOrigin();
+      const words = phrase.split(/\s+/).filter(Boolean);
+      if (words.length <= 1) openWordLayer(phrase, { relation, origin });
+      else openChunkLayer(phrase, { relation, origin });
+    },
     "sheet-word"({ event, target }) {
       event.preventDefault();
       tapFeedback();
