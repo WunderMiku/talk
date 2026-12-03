@@ -331,9 +331,6 @@ html[data-lang-mode="pure-en"][data-theme] .translation-detail-nuance,
 html[data-lang-mode="pure-en"][data-theme] .practice-natural-en,
 html[data-lang-mode="pure-en"][data-theme] .slot-example span,
 html[data-lang-mode="pure-en"][data-theme] .variant-example span,
-html[data-lang-mode="pure-en"][data-theme] .family-gloss,
-html[data-lang-mode="pure-en"][data-theme] .rel-gloss,
-html[data-lang-mode="pure-en"][data-theme] .keyeye-gloss,
 html[data-lang-mode="pure-en"][data-theme] .poster-lead-gloss,
 html[data-lang-mode="pure-en"][data-theme] .poster-col-gloss,
 html[data-lang-mode="pure-en"][data-theme] .sentence-page .translation-text {
@@ -342,6 +339,22 @@ html[data-lang-mode="pure-en"][data-theme] .sentence-page .translation-text {
   font-optical-sizing: auto;
   letter-spacing: normal;
   text-wrap: pretty;
+}
+
+/* Truncated / clamped gloss chips must NOT inherit text-wrap: pretty,
+   since text-wrap expands text-wrap-mode to wrap and defeats white-space: nowrap. */
+html[data-lang-mode="pure-en"][data-theme] .family-gloss,
+html[data-lang-mode="pure-en"][data-theme] .rel-gloss,
+html[data-lang-mode="pure-en"][data-theme] .keyeye-gloss {
+  font-family: var(--pure-en-serif);
+  font-weight: 420;
+  font-optical-sizing: auto;
+  letter-spacing: normal;
+}
+
+html[data-lang-mode="pure-en"][data-theme] .rel-gloss {
+  white-space: nowrap;
+  text-align: left;
 }
 
 html[data-lang-mode="pure-en"][data-theme] .sense-en.is-primary strong,

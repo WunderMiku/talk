@@ -2247,6 +2247,37 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(wordMetrics.ipaFamily).toContain("Charis SIL");
     t.expect(wordMetrics.clearance >= -1).toBe(true);
 
+    // 5b. Verify Pure English relation chips truncate overly long glosses cleanly on a single line.
+    const relMetrics = await page.evaluate(() => {
+      const chip = document.querySelector(".rel-chip");
+      const gloss = document.querySelector(".rel-gloss");
+      const familyGloss = document.querySelector(".family-gloss");
+      const prev = gloss.textContent;
+      gloss.textContent = "General term for arranging things systematically across large collections.";
+      const chipCs = getComputedStyle(chip);
+      const glossCs = getComputedStyle(gloss);
+      const famCs = getComputedStyle(familyGloss);
+      const rect = gloss.getBoundingClientRect();
+      const metrics = {
+        flexDir: chipCs.flexDirection,
+        whiteSpace: glossCs.whiteSpace,
+        textOverflow: glossCs.textOverflow,
+        overflowX: glossCs.overflowX,
+        truncated: gloss.scrollWidth > gloss.clientWidth,
+        singleLine: rect.height <= 26,
+        familyClamp: famCs.webkitLineClamp
+      };
+      gloss.textContent = prev;
+      return metrics;
+    });
+    t.expect(relMetrics.flexDir).toBe("column");
+    t.expect(relMetrics.whiteSpace).toBe("nowrap");
+    t.expect(relMetrics.textOverflow).toBe("ellipsis");
+    t.expect(relMetrics.overflowX).toBe("hidden");
+    t.expect(relMetrics.truncated).toBe(true);
+    t.expect(relMetrics.singleLine).toBe(true);
+    t.expect(relMetrics.familyClamp).toBe("2");
+
     // 6. Verify Intensive Reader sample uses Fraunces cover display and Newsreader prose.
     await page.click('[data-action="back"]');
     await page.waitForSelector('[data-page="home"]');

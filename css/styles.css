@@ -12283,13 +12283,55 @@ html[data-lang-mode="pure-en"] .context-note p {
 html[data-lang-mode="pure-en"] .family-word {
   font-size: 1.125rem;
 }
-html[data-lang-mode="pure-en"] .family-gloss,
-html[data-lang-mode="pure-en"] .rel-gloss,
-html[data-lang-mode="pure-en"] .keyeye-gloss {
+html[data-lang-mode="pure-en"] .family-gloss {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-size: 0.875rem;
   line-height: 1.45;
 }
-html[data-lang-mode="pure-en"] .rel-word,
+html[data-lang-mode="pure-en"] .rel-chip {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 2px;
+}
+html[data-lang-mode="pure-en"] .rel-word {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.02rem;
+  line-height: 1.25;
+}
+html[data-lang-mode="pure-en"] .rel-gloss {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 0.8125rem;
+  line-height: 1.38;
+}
+html[data-lang-mode="pure-en"] .keyeye {
+  max-width: 100%;
+}
+html[data-lang-mode="pure-en"] .keyeye-word,
+html[data-lang-mode="pure-en"] .keyeye-pos,
+html[data-lang-mode="pure-en"] .keyeye svg {
+  flex-shrink: 0;
+}
+html[data-lang-mode="pure-en"] .keyeye-gloss {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
 html[data-lang-mode="pure-en"] .keyeye-word {
   font-size: 1.02rem;
 }
