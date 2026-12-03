@@ -1689,7 +1689,8 @@
     border: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;
-    background: var(--surface-page, var(--paper)) !important;
+    background: #fdfcf8 !important;
+    color: #141412 !important;
   }
 
   * {
@@ -1708,8 +1709,9 @@
     display: block !important;
     width: 100% !important;
     min-height: auto !important;
-    padding: 13mm 14mm 20mm !important;
-    background: var(--surface-page, var(--paper)) !important;
+    padding: 13mm 15mm 21mm !important;
+    background: #fdfcf8 !important;
+    color: #141412 !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     border-radius: 0 !important;
@@ -1723,18 +1725,186 @@
     page-break-after: auto !important;
   }
 
-  .pdf-masthead { display: flex !important; margin-bottom: 14px !important; padding-bottom: 8px !important; }
-  .pdf-sec-bar { margin: 14px 0 9px !important; }
-  .pdf-cover-title-zh { font-size: 24pt !important; }
-  .pdf-cover-title-en { font-size: 12pt !important; }
-  .pdf-summary-text { font-size: 9.8pt !important; line-height: 1.65 !important; }
-  .pdf-tips { font-size: 9pt !important; gap: 5px !important; }
+  /* Classic Broadsheet / Literary Periodical Masthead (Oxford Double Rule) */
+  .pdf-masthead {
+    display: flex !important;
+    align-items: baseline !important;
+    justify-content: space-between !important;
+    margin-bottom: 16pt !important;
+    padding: 4.5pt 0 5.5pt !important;
+    border-top: 1.5pt solid #141412 !important;
+    border-bottom: 0.6pt solid #141412 !important;
+  }
+
+  .pdf-brand {
+    font-family: "TalkFraunces", Georgia, "TalkCjkLiterary", serif !important;
+    font-size: 13.5pt !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.025em !important;
+    color: #141412 !important;
+  }
+
+  .pdf-masthead-tag {
+    font-family: var(--mono, ui-monospace) !important;
+    font-size: 7pt !important;
+    letter-spacing: 0.14em !important;
+    text-transform: uppercase !important;
+    color: #6a665d !important;
+  }
+
+  /* Editorial Department Section Headers */
+  .pdf-sec-bar {
+    display: flex !important;
+    align-items: baseline !important;
+    gap: 7pt !important;
+    margin: 15pt 0 9pt !important;
+    padding-top: 5pt !important;
+    border-top: 1.1pt solid #141412 !important;
+  }
+
+  .pdf-sec-num {
+    background: transparent !important;
+    color: #8f241b !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    font-family: var(--mono, ui-monospace) !important;
+    font-size: 8pt !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.08em !important;
+  }
+
+  .pdf-sec-title {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 11pt !important;
+    font-weight: 640 !important;
+    letter-spacing: 0 !important;
+    color: #141412 !important;
+  }
+
+  .pdf-sec-rule {
+    display: none !important;
+  }
+
+  .pdf-sec-sub {
+    margin-left: auto !important;
+    font-family: var(--mono, ui-monospace) !important;
+    font-size: 7pt !important;
+    letter-spacing: 0.13em !important;
+    text-transform: uppercase !important;
+    color: #6a665d !important;
+  }
+
+  /* Cover Frontispiece */
+  .pdf-cover-genre {
+    font-family: var(--mono, ui-monospace) !important;
+    font-size: 7.5pt !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.15em !important;
+    text-transform: uppercase !important;
+    color: #8f241b !important;
+    margin-bottom: 7pt !important;
+  }
+
+  .pdf-cover-title-zh {
+    font-family: "TalkFraunces", "TalkCjkLiterary", "Songti SC", "Noto Serif CJK SC", Georgia, serif !important;
+    font-size: 23pt !important;
+    font-weight: 650 !important;
+    line-height: 1.2 !important;
+    letter-spacing: -0.015em !important;
+    color: #141412 !important;
+  }
+
+  .pdf-cover-title-en {
+    font-family: "TalkNewsreader", Georgia, "TalkCjkLiterary", serif !important;
+    font-size: 12.5pt !important;
+    font-style: italic !important;
+    line-height: 1.35 !important;
+    color: #3d3b36 !important;
+    margin-top: 5pt !important;
+  }
+
+  .pdf-cover-title-en.pdf-cover-title-en--primary {
+    font-family: "TalkFraunces", Georgia, "TalkCjkLiterary", serif !important;
+    font-size: 27pt !important;
+    font-style: normal !important;
+    font-weight: 540 !important;
+    line-height: 1.12 !important;
+    letter-spacing: -0.026em !important;
+    color: #141412 !important;
+    margin: 2pt 0 7pt !important;
+    font-variation-settings: "SOFT" 35, "WONK" 1 !important;
+  }
+
+  .pdf-cover-subtitle {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 11.2pt !important;
+    font-style: italic !important;
+    line-height: 1.48 !important;
+    color: #3d3b36 !important;
+    margin-top: 6pt !important;
+    max-width: 94% !important;
+  }
+
+  .pdf-cover-meta {
+    font-family: var(--mono, ui-monospace) !important;
+    font-size: 7.3pt !important;
+    letter-spacing: 0.1em !important;
+    text-transform: uppercase !important;
+    color: #5c5850 !important;
+    margin: 11pt 0 14pt !important;
+    padding: 5pt 0 !important;
+    border-top: 0.6pt solid #141412 !important;
+    border-bottom: 0.5pt solid #d6d0c4 !important;
+  }
+
+  /* Overview Standfirst, Noticing Cues & Glossary */
+  .pdf-card {
+    background: transparent !important;
+    border: none !important;
+    border-left: 2.2pt solid #8f241b !important;
+    border-radius: 0 !important;
+    clip-path: none !important;
+    padding: 1pt 0 1pt 11pt !important;
+  }
+
+  .pdf-card-kicker {
+    font-family: var(--mono, ui-monospace) !important;
+    font-size: 7pt !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.14em !important;
+    text-transform: uppercase !important;
+    color: #8f241b !important;
+    margin-bottom: 4pt !important;
+  }
+
+  .pdf-summary-text {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 9.8pt !important;
+    line-height: 1.62 !important;
+    color: #1a1917 !important;
+  }
+
+  .pdf-tips {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 9pt !important;
+    line-height: 1.56 !important;
+    color: #2b2925 !important;
+    gap: 5pt !important;
+  }
+
+  .pdf-tips li::before {
+    content: "◆" !important;
+    color: #8f241b !important;
+    font-size: 6.5pt !important;
+    top: 2.5pt !important;
+  }
 
   .pdf-spread {
     display: grid !important;
-    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) !important;
-    column-gap: 22px !important;
+    grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr) !important;
+    column-gap: 16pt !important;
     width: 100% !important;
+    align-items: start !important;
     break-inside: auto !important;
     page-break-inside: auto !important;
   }
@@ -1743,46 +1913,262 @@
   .pdf-appendix-list {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    column-gap: 20px !important;
-    row-gap: 8px !important;
+    column-gap: 18pt !important;
+    row-gap: 8pt !important;
     width: 100% !important;
+  }
+
+  .pdf-glossary-item {
+    border-bottom: 0.5pt solid #d6d0c4 !important;
+    padding-bottom: 6pt !important;
+  }
+
+  .pdf-glossary-en {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 10pt !important;
+    font-weight: 640 !important;
+    color: #141412 !important;
+  }
+
+  .pdf-glossary-zh {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 8.5pt !important;
+    font-style: italic !important;
+    font-weight: 500 !important;
+    color: #8f241b !important;
+  }
+
+  .pdf-glossary-note {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 8.4pt !important;
+    line-height: 1.48 !important;
+    color: #47453f !important;
+    margin-top: 2pt !important;
   }
 
   .pdf-below-spread,
   .pdf-study-stack {
-    margin-top: 10px !important;
-    gap: 14px !important;
+    margin-top: 10pt !important;
+    gap: 12pt !important;
   }
 
-  .pdf-zh-card { margin-top: 0 !important; padding: 13px 16px !important; }
-  .pdf-focus-card { margin-top: 0 !important; padding: 12px 16px !important; }
-  .pdf-focus-en { font-size: 10.5pt !important; line-height: 1.55 !important; }
-  .pdf-focus-why { font-size: 9.2pt !important; line-height: 1.6 !important; }
+  .pdf-zh-card {
+    margin-top: 0 !important;
+    background: #f5f2ea !important;
+    border: none !important;
+    border-left: 2pt solid #141412 !important;
+    border-radius: 0 !important;
+    clip-path: none !important;
+    padding: 10pt 13pt !important;
+  }
 
-  .pdf-heading { font-size: 13pt !important; margin-bottom: 9px !important; break-after: avoid; page-break-after: avoid; }
+  .pdf-focus-card {
+    margin-top: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    border-top: 1.2pt solid #141412 !important;
+    border-bottom: 0.6pt solid #141412 !important;
+    border-radius: 0 !important;
+    padding: 9pt 0 !important;
+  }
+
+  .pdf-focus-en {
+    font-family: "TalkNewsreader", Georgia, serif !important;
+    font-size: 11.2pt !important;
+    font-style: italic !important;
+    font-weight: 500 !important;
+    line-height: 1.52 !important;
+    color: #141412 !important;
+  }
+
+  .pdf-focus-why {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 8.8pt !important;
+    line-height: 1.56 !important;
+    color: #3d3b36 !important;
+  }
+
+  .pdf-heading {
+    font-family: "TalkFraunces", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 13.5pt !important;
+    font-weight: 560 !important;
+    line-height: 1.24 !important;
+    letter-spacing: -0.015em !important;
+    color: #141412 !important;
+    margin-bottom: 9pt !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
   .pdf-note-item, .pdf-zh-card, .pdf-focus-card, .pdf-cloze-item,
   .pdf-appendix-item, .pdf-glossary-item {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
 
-  .pdf-en-prose p { font-size: 10.4pt !important; line-height: 1.62 !important; margin-bottom: 9px !important; }
-  .pdf-zh-body p { font-size: 9.8pt !important; line-height: 1.68 !important; }
-  .pdf-note-item { padding-bottom: 9px !important; }
-  .pdf-note-term { font-size: 9.8pt !important; }
-  .pdf-note-zh { font-size: 8.8pt !important; }
-  .pdf-note-nuance { font-size: 8.2pt !important; line-height: 1.46 !important; }
-  .pdf-note-chunk { font-size: 7.5pt !important; }
+  /* Magazine Column Prose + Classic Drop Cap */
+  .pdf-en-prose p {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 10pt !important;
+    line-height: 1.62 !important;
+    color: #141412 !important;
+    margin-bottom: 8.5pt !important;
+    text-align: justify !important;
+    hyphens: auto !important;
+    -webkit-hyphens: auto !important;
+  }
 
-  .pdf-cloze-list { gap: 7px !important; }
-  .pdf-cloze-item { padding: 7px 11px !important; }
-  .pdf-cloze-en { font-size: 9.5pt !important; }
-  .pdf-cloze-foot { font-size: 8pt !important; margin-top: 3px !important; }
-  .pdf-appendix-item { padding-bottom: 5px !important; }
-  .pdf-appendix-term { font-size: 9.5pt !important; }
-  .pdf-appendix-zh { font-size: 8.3pt !important; }
-  .pdf-appendix-chunk { font-size: 7.5pt !important; }
-  .pdf-cornell-lines { gap: 15px !important; padding-top: 6px !important; }
+  .pdf-en-prose p:first-of-type::first-letter {
+    float: left !important;
+    font-family: "TalkFraunces", Georgia, serif !important;
+    font-size: 29pt !important;
+    font-weight: 560 !important;
+    line-height: 0.84 !important;
+    padding: 2pt 2.5pt 0 0 !important;
+    color: #141412 !important;
+    font-variation-settings: "SOFT" 30, "WONK" 1 !important;
+  }
+
+  .pdf-term {
+    background: transparent !important;
+    border-bottom: 0.75pt solid rgba(143, 36, 27, 0.45) !important;
+    padding: 0 !important;
+  }
+
+  .pdf-sup {
+    color: #8f241b !important;
+    font-size: 6.8pt !important;
+    font-weight: 700 !important;
+    margin-left: 1.5pt !important;
+  }
+
+  .pdf-zh-body p {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 9.5pt !important;
+    line-height: 1.66 !important;
+    color: #2b2925 !important;
+  }
+
+  /* Tufte / LRB Scholarly Marginalia */
+  .pdf-sidenotes {
+    border-left: 0.5pt solid #d6d0c4 !important;
+    padding-left: 12pt !important;
+    padding-top: 1pt !important;
+  }
+
+  .pdf-note-item {
+    border-left: none !important;
+    border-bottom: 0.5pt solid #e4dfd4 !important;
+    margin: 0 0 7pt 0 !important;
+    padding: 0 0 6.5pt 13pt !important;
+    background: transparent !important;
+  }
+
+  .pdf-note-item:last-child {
+    border-bottom: none !important;
+    margin-bottom: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  .pdf-note-num {
+    left: 0 !important;
+    top: 1pt !important;
+    width: auto !important;
+    height: auto !important;
+    border: none !important;
+    background: transparent !important;
+    color: #8f241b !important;
+    font-family: var(--mono, ui-monospace) !important;
+    font-size: 7.8pt !important;
+    font-weight: 700 !important;
+    display: inline !important;
+  }
+
+  .pdf-note-term {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 9.8pt !important;
+    font-weight: 650 !important;
+    color: #141412 !important;
+  }
+
+  .pdf-note-pos {
+    border: none !important;
+    padding: 0 !important;
+    font-family: "TalkNewsreader", Georgia, serif !important;
+    font-style: italic !important;
+    font-size: 7.8pt !important;
+    color: #6a665d !important;
+  }
+
+  .pdf-note-zh {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 8.6pt !important;
+    font-style: italic !important;
+    font-weight: 500 !important;
+    color: #8f241b !important;
+  }
+
+  .pdf-note-nuance {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 8.1pt !important;
+    line-height: 1.48 !important;
+    color: #3d3b36 !important;
+  }
+
+  .pdf-note-chunk {
+    background: transparent !important;
+    border-left: 1.5pt solid #8f241b !important;
+    padding: 0 0 0 5pt !important;
+    font-size: 7.3pt !important;
+    color: #5c5850 !important;
+    margin-top: 3pt !important;
+  }
+
+  /* Post-Reading Recall & Lexical Index */
+  .pdf-cloze-list { gap: 4pt !important; }
+  .pdf-cloze-item {
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 0.5pt solid #d6d0c4 !important;
+    border-radius: 0 !important;
+    padding: 6.5pt 0 !important;
+  }
+  .pdf-cloze-en {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 9.5pt !important;
+    line-height: 1.58 !important;
+    color: #141412 !important;
+  }
+  .pdf-cloze-blank {
+    border-bottom: 0.8pt solid #141412 !important;
+    color: #8f241b !important;
+  }
+  .pdf-cloze-foot { font-size: 7.8pt !important; margin-top: 3pt !important; color: #5c5850 !important; }
+  .pdf-appendix-item {
+    border-bottom: 0.5pt solid #d6d0c4 !important;
+    padding-bottom: 5.5pt !important;
+  }
+  .pdf-appendix-term {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 9.8pt !important;
+    font-weight: 640 !important;
+    color: #141412 !important;
+  }
+  .pdf-appendix-zh {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 8.3pt !important;
+    font-style: italic !important;
+    color: #8f241b !important;
+  }
+  .pdf-appendix-chunk { font-size: 7.3pt !important; color: #5c5850 !important; }
+  .pdf-cornell-prompt {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 8.8pt !important;
+    line-height: 1.52 !important;
+    color: #3d3b36 !important;
+  }
+  .pdf-cornell-lines { gap: 15pt !important; padding-top: 6pt !important; }
+  .pdf-cornell-line { border-bottom: 0.5pt solid #c9c3b6 !important; opacity: 1 !important; }
   .pdf-foot {
     display: none !important;
   }
@@ -1800,17 +2186,25 @@
   .pdf-print-running-foot {
     display: flex !important;
     position: fixed !important;
-    left: 14mm !important;
-    right: 14mm !important;
+    left: 15mm !important;
+    right: 15mm !important;
     bottom: 8mm !important;
     z-index: 99 !important;
     align-items: center !important;
     justify-content: space-between !important;
-    padding-top: 7px !important;
-    border-top: 1px solid var(--border-soft, var(--line)) !important;
-    font-size: 8.2pt !important;
-    color: var(--text-tertiary, var(--muted)) !important;
-    background: var(--surface-page, var(--paper)) !important;
+    padding-top: 5pt !important;
+    border-top: 0.6pt solid #141412 !important;
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif !important;
+    font-size: 7.5pt !important;
+    color: #5c5850 !important;
+    background: #fdfcf8 !important;
+  }
+
+  .pdf-print-running-foot .pdf-foot-mono {
+    font-family: var(--mono, ui-monospace) !important;
+    font-size: 7pt !important;
+    letter-spacing: 0.11em !important;
+    text-transform: uppercase !important;
   }
 
   .reader-focus-en .pdf-zh-body, .reader-focus-en .pdf-note-zh, .reader-focus-en .pdf-note-nuance { filter: none !important; opacity: 1 !important; }

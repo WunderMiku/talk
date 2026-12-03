@@ -236,13 +236,21 @@ A more mature generation of tools will learn when to get out of the way—and wh
     return s;
   }
 
+  function distinctGloss(term, rawGloss) {
+    const g = isPureEn() ? pureClean(rawGloss) : String(rawGloss ?? "").trim();
+    if (!g) return "";
+    const norm = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "");
+    if (norm(term) && norm(g) === norm(term)) return "";
+    return g;
+  }
+
   function readerLangDirective(kind) {
     if (!isEnUi()) return "";
     if (isPureEn()) {
       if (kind === "docBlock") {
-        return "\n\nCRITICAL — PURE ENGLISH IMMERSION MODE: Output MUST be 100% English with ZERO Chinese characters anywhere. Set \"translation\" to \"\" (empty string — do NOT translate to Chinese). Write focusSentence.why, every notes[].inContextZh (concise 2–8 word contextual English gloss), notes[].nuance (1 crisp English sentence), and replacements[].note (short English nuance) purely in idiomatic English.";
+        return "\n\nCRITICAL — PURE ENGLISH IMMERSION MODE: Output MUST be 100% English with ZERO Chinese characters anywhere. Set \"translation\" to \"\" (empty string — do NOT translate to Chinese). Write focusSentence.why, every notes[].inContextZh (concise 2–8 word contextual English gloss — never repeat notes[].term), notes[].nuance (1 crisp English sentence), and replacements[].note (short English nuance) purely in idiomatic English.";
       }
-      return "\n\nCRITICAL — PURE ENGLISH IMMERSION MODE: Output MUST be 100% English with ZERO Chinese characters anywhere. Write titleZh (keep or polish the English title), subtitle, genre, tone, summary, readingTips, glossary[].zh (concise English definition), glossary[].note, inContextZh (concise contextual English gloss), and nuance purely in crisp, editorial English.";
+      return "\n\nCRITICAL — PURE ENGLISH IMMERSION MODE: Output MUST be 100% English with ZERO Chinese characters anywhere. Write titleZh (keep or polish the English title), subtitle, genre, tone, summary, readingTips, glossary[].zh (concise 2–6 word English gloss — never repeat glossary[].term itself), glossary[].note, inContextZh (concise contextual English gloss), and nuance purely in crisp, editorial English.";
     }
     return "\n\nIMPORTANT: The interface language is English. Write all commentary, glosses, nuances, summaries, and reading tips in clear English with no Chinese characters.";
   }
@@ -930,7 +938,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
           ? `<aside class="pdf-sidenotes">
               ${orderedNotes.map((item) => {
                 const isSaved = bridge()?.isWordSaved?.(item.note.term);
-                const noteGloss = pureEn ? pureClean(item.note.inContextZh) : (item.note.inContextZh || "");
+                const noteGloss = distinctGloss(item.note.term, item.note.inContextZh);
                 const noteNuance = pureEn ? pureClean(item.note.nuance) : (item.note.nuance || "");
                 return `
                 <div class="pdf-note-item" data-note-ref="n-${sec.secNum}-${item.num}" data-reader-action="toggle-note-reveal">
@@ -1075,7 +1083,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     const covTips = (ov?.readingTips || []).map((t) => (pureEnDoc ? pureClean(t) : t)).filter(Boolean);
     const covGlossary = (ov?.glossary || []).slice(0, 6).map((g) => ({
       term: g.term,
-      zh: pureEnDoc ? pureClean(g.zh) : g.zh,
+      zh: distinctGloss(g.term, g.zh),
       note: pureEnDoc ? pureClean(g.note) : g.note
     })).filter((g) => g.term);
     const coverHtml = readerState.opts.cover
@@ -1161,7 +1169,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
                   <span class="pdf-appendix-term">${esc(item.term)}</span>
                   <span class="pdf-appendix-sec">§${item.sec}</span>
                 </div>
-                <div class="pdf-appendix-zh">${esc(pureEnDoc ? pureClean(item.inContextZh) : (item.inContextZh || ""))}</div>
+                <div class="pdf-appendix-zh">${esc(distinctGloss(item.term, item.inContextZh))}</div>
                 ${item.chunk ? `<div class="pdf-appendix-chunk">${esc(item.chunk)}</div>` : ""}
               </div>
             `).join("")}

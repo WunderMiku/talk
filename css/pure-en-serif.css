@@ -572,15 +572,30 @@ html[data-lang-mode="pure-en"][data-pure-en-fonts="fallback"][data-theme] {
 
 @media print {
   html[data-lang-mode="pure-en"] body,
+  html[data-lang-mode="pure-en"] .pdf-sec-title,
   html[data-lang-mode="pure-en"] .pdf-en-prose p,
   html[data-lang-mode="pure-en"] .pdf-summary-text,
+  html[data-lang-mode="pure-en"] .pdf-tips,
+  html[data-lang-mode="pure-en"] .pdf-glossary-en,
+  html[data-lang-mode="pure-en"] .pdf-glossary-zh,
+  html[data-lang-mode="pure-en"] .pdf-glossary-note,
+  html[data-lang-mode="pure-en"] .pdf-focus-en,
   html[data-lang-mode="pure-en"] .pdf-focus-why,
+  html[data-lang-mode="pure-en"] .pdf-note-term,
+  html[data-lang-mode="pure-en"] .pdf-note-pos,
   html[data-lang-mode="pure-en"] .pdf-note-zh,
-  html[data-lang-mode="pure-en"] .pdf-note-nuance {
-    font-family: var(--pure-en-serif);
+  html[data-lang-mode="pure-en"] .pdf-note-nuance,
+  html[data-lang-mode="pure-en"] .pdf-cloze-en,
+  html[data-lang-mode="pure-en"] .pdf-appendix-term,
+  html[data-lang-mode="pure-en"] .pdf-appendix-zh,
+  html[data-lang-mode="pure-en"] .pdf-cornell-prompt {
+    font-family: var(--pure-en-serif) !important;
   }
+  html[data-lang-mode="pure-en"] .pdf-brand,
+  html[data-lang-mode="pure-en"] .pdf-heading,
   html[data-lang-mode="pure-en"] .pdf-cover-title-en--primary,
-  html[data-lang-mode="pure-en"] .pdf-cover-title-zh {
-    font-family: var(--pure-en-display);
+  html[data-lang-mode="pure-en"] .pdf-cover-title-zh,
+  html[data-lang-mode="pure-en"] .pdf-en-prose p:first-of-type::first-letter {
+    font-family: var(--pure-en-display) !important;
   }
 }

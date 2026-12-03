@@ -91,4 +91,77 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     t.expect(await page.locator(".reader-doc-wrap.reader-binding-margin").count()).toBe(1);
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("renders A4 print sheets in classic periodical style and deduplicates repeated glossary terms", async (state, t) => {
+    const page = await state.env.newPage();
+    state.env.server.mock.on(
+      { task: "docOverview" },
+      {
+        content: {
+          kind: "docOverview",
+          titleZh: "The Architecture of Inner Strength",
+          subtitle: "Contrasting genuine psychological resilience with arrogance.",
+          genre: "Editorial",
+          tone: "Analytical",
+          summary: "True fortitude rests on self-awareness rather than external applause.",
+          readingTips: ["Trace the contrast between fortitude and arrogance."],
+          glossary: [
+            { term: "Inner Strength", zh: "Inner Strength", note: "Psychological resilience enabling navigation of uncertainty" },
+            { term: "Fortitude", zh: "Courage under adversity", note: "Steady endurance beyond physical toughness" }
+          ]
+        }
+      }
+    );
+
+    await page.open("/");
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="pure-en"]');
+    await page.click('[data-action="save-settings"]');
+    await page.waitForSelector(".sheet-backdrop", { state: "detached" });
+
+    await page.click('[data-action="module"][data-module="reader"]');
+    await page.waitForSelector(".reader-page");
+    await page.fill("#reader-textarea", SAMPLE_ARTICLE);
+    await page.click('[data-reader-action="start-read"]');
+    await page.waitForSelector(".pdf-glossary-item");
+    await page.waitForSelector(".pdf-note-num");
+
+    const glossary = await page.evaluate(() =>
+      [...document.querySelectorAll(".pdf-glossary-item")].map((el) => ({
+        en: el.querySelector(".pdf-glossary-en")?.textContent?.trim() || "",
+        zh: el.querySelector(".pdf-glossary-zh")?.textContent?.trim() || ""
+      }))
+    );
+    t.expect(glossary).toEqual([
+      { en: "Inner Strength", zh: "" },
+      { en: "Fortitude", zh: "Courage under adversity" }
+    ]);
+
+    await page.emulateMedia({ media: "print" });
+    await page.waitForTimeout(80);
+    const printStyle = await page.evaluate(() => {
+      const sheet = document.querySelector(".pdf-sheet");
+      const mast = document.querySelector(".pdf-masthead");
+      const title = document.querySelector(".pdf-cover-title-en--primary");
+      const noteNum = document.querySelector(".pdf-note-num");
+      const sidenotes = document.querySelector(".pdf-sidenotes");
+      return {
+        sheetBg: getComputedStyle(sheet).backgroundColor,
+        mastDisplay: getComputedStyle(mast).display,
+        mastTopWidth: parseFloat(getComputedStyle(mast).borderTopWidth),
+        titleSize: parseFloat(getComputedStyle(title).fontSize),
+        noteBorder: parseFloat(getComputedStyle(noteNum).borderTopWidth),
+        sidenoteRule: parseFloat(getComputedStyle(sidenotes).borderLeftWidth)
+      };
+    });
+    t.expect(printStyle.sheetBg).toBe("rgb(253, 252, 248)");
+    t.expect(printStyle.mastDisplay).toBe("flex");
+    t.expect(printStyle.mastTopWidth).toBeGreaterThan(1);
+    t.expect(printStyle.titleSize).toBeGreaterThan(30);
+    t.expect(printStyle.noteBorder).toBe(0);
+    t.expect(printStyle.sidenoteRule).toBeGreaterThan(0);
+    t.expect(page.errors).toEqual([]);
+  });
 });
