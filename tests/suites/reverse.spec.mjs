@@ -301,4 +301,72 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     state.env.server.mock.setFallback("*", { content: NOTE });
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("keeps Pure English prose unbracketed while turning bullet/quote targets into anchors, and frames bare CJK queries in zh mode", async (state, t) => {
+    const EN_NOTE = `Your point here is not merely looking calm on the surface, but carrying quiet self-assurance under pressure without sounding rehearsed or aloof.
+
+[This explanatory commentary paragraph uses single brackets and exceeds one hundred and forty characters so the renderer should keep it as clean readable prose without leaking raw brackets onto the page.]
+
+- [quietly confident] — calm self-assurance without arrogance
+- [[matter-of-fact]] — grounded and unpretentious
+
+> She kept her composure throughout the debate.`;
+    state.env.server.mock.setFallback("*", { content: EN_NOTE });
+    const page = await state.env.newPage();
+    await page.open("/");
+
+    // Switch to Pure English mode and query Reverse.
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="pure-en"]');
+    await page.click('[data-action="save-settings"]');
+    await page.waitForTimeout(100);
+
+    await page.fill("#search-input", "how do you express calm under pressure without sounding boastful");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("reverse");
+    await page.waitForSelector(".reverse-markdown");
+
+    const pureCheck = await page.evaluate(() => {
+      const md = document.querySelector(".reverse-markdown");
+      const anchors = [...(md?.querySelectorAll(".rev-anchor") || [])].map((el) => el.dataset.text);
+      const text = md?.innerText || "";
+      return {
+        anchors,
+        hasRawBrackets: text.includes("[") || text.includes("]"),
+        hasProse: text.includes("quiet self-assurance under pressure") && text.includes("exceeds one hundred and forty characters")
+      };
+    });
+    t.expect(pureCheck.hasRawBrackets).toBe(false);
+    t.expect(pureCheck.hasProse).toBe(true);
+    t.expect(pureCheck.anchors).toEqual([
+      "quietly confident",
+      "matter-of-fact",
+      "She kept her composure throughout the debate."
+    ]);
+
+    // Return to home, switch back to zh and query a bare Chinese term: request prompt must forbid explaining the Chinese word itself.
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="zh"]');
+    await page.click('[data-action="save-settings"]');
+    await page.waitForTimeout(100);
+
+    state.env.server.mock.setFallback("*", { content: NOTE });
+    state.env.server.mock.requests = [];
+    await page.fill("#search-input", "松弛感");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("reverse");
+    await page.waitForSelector(".reverse-markdown");
+
+    const lastReq = state.env.server.mock.requests.at(-1);
+    const lastUser = lastReq?.body?.messages?.filter((m) => m.role === "user").at(-1)?.content || "";
+    t.expect(lastUser).toContain("松弛感");
+    t.expect(lastUser).toContain("不要解释中文词本身");
+    t.expect(page.errors).toEqual([]);
+  });
 });

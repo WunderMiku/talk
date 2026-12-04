@@ -498,7 +498,7 @@ export function createSentenceView({
             <span class="wave"></span>
             <button class="speak-btn" type="button" data-action="speak" data-text="${attr(sentence.text)}">${icon("volume")} 朗读</button>
             <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(sentence.text)}" title="跳过语音缓存，重新生成">${icon("refresh")}</button>
-            <button class="speak-btn" type="button" data-action="copy-text" data-copy="${attr(sentence.text)}" aria-label="复制句子" title="复制句子">${icon("copy")}</button>
+            <button class="speak-btn" type="button" data-action="copy-text" data-copy-text="${attr(sentence.text)}" aria-label="复制句子" title="复制句子">${icon("copy")}</button>
           </div>
         </section>
 

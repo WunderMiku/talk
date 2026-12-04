@@ -123,8 +123,14 @@ export function createLookupService({
     return JSON.stringify({ task: "chunk", detail, query: String(query) });
   }
 
-  function reversePrompt(text) {
-    return String(text || "").trim();
+  function reversePrompt(text, isFollowUp = false) {
+    const clean = String(text || "").trim();
+    if (!clean || isFollowUp) return clean;
+    const enMode = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isEnglish);
+    if (!enMode && hasCJK(clean) && clean.length <= 24 && !/英文|英语|english|怎么|如何|表达|翻译|改写|对比|区别/i.test(clean)) {
+      return `请为下面这个中文词或意思推荐最地道的英文表达（不要解释中文词本身）：「${clean}」`;
+    }
+    return clean;
   }
 
   function sentencePrompt(query, detail = "standard", pieces = []) {
@@ -172,18 +178,18 @@ export function createLookupService({
     }
     // Validate base URL / key upfront before arming timers.
     LLM.endpointFor(resolvedCfg.baseUrl, resolvedCfg);
-    const prompt = type === "sentence"
-      ? sentencePrompt(query, detail, pieces)
-      : type === "chunk"
-        ? chunkPrompt(query, detail)
-        : type === "reverse"
-          ? reversePrompt(query)
-          : wordPrompt(query);
     const history = Array.isArray(options?.history)
       ? options.history
         .filter((turn) => turn && turn.content)
         .map((turn) => ({ role: turn.role === "assistant" ? "assistant" : "user", content: String(turn.content) }))
       : [];
+    const prompt = type === "sentence"
+      ? sentencePrompt(query, detail, pieces)
+      : type === "chunk"
+        ? chunkPrompt(query, detail)
+        : type === "reverse"
+          ? reversePrompt(query, history.length > 0)
+          : wordPrompt(query);
     const messages = [
       { role: "system", content: systemPrompt(type, options.reverseStyle) },
       ...history,

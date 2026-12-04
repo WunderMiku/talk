@@ -101,6 +101,62 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
     t.expect(await page.locator(".word-layer.has-deck.is-open .wb-deck-bar").count()).toBe(1);
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("preserves SVG copy buttons across language switches even when word collides with TALK_CONTENT keys", async (state, t) => {
+    state.env.server.mock.on({ task: "word", query: "home" }, {
+      content: JSON.stringify({
+        word: "home",
+        phonetic: "/həʊm/",
+        pos: "n.",
+        translation: "家；归属地",
+        short: "the place where one lives",
+        senses: [{ zh: "家", en: "the place where one lives", label: "核心义" }],
+        family: [],
+        synonyms: [],
+        antonyms: [],
+        examples: [{ en: "Home is where the heart is.", zh: "心之所安即是家。" }],
+        examplesByTheme: { paper: [{ en: "Home is where the heart is.", zh: "心之所安即是家。" }] },
+        collocations: ["at home"],
+        note: "可作名词、副词。",
+        noteEn: "Used as a noun or adverb."
+      })
+    });
+    const page = await state.env.newPage();
+    await page.open("/");
+    await page.fill("#search-input", "home");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("word");
+
+    // Switch language twice (zh -> pure-en -> zh) so applyContentCopy runs repeatedly; verify SVG copy buttons stay intact each time.
+    for (const lang of ["pure-en", "zh"]) {
+      await page.click('[data-action="settings"]');
+      await page.waitForSelector(".settings-sheet");
+      await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+      await page.click(`[data-action="lang"][data-lang="${lang}"]`);
+      await page.click('[data-action="save-settings"]');
+      await page.waitForTimeout(120);
+
+      const copyBtnCheck = await page.evaluate(() => {
+        const heroCopy = document.querySelector('.word-subrow .word-copy[data-action="copy-text"]');
+        const exCopy = document.querySelector('.example-card .example-copy[data-action="copy-text"]');
+        return {
+          heroHasSvg: Boolean(heroCopy?.querySelector("svg")),
+          heroText: (heroCopy?.textContent || "").trim(),
+          heroCopyAttr: heroCopy?.dataset.copyText || "",
+          exHasSvg: Boolean(exCopy?.querySelector("svg")),
+          exText: (exCopy?.textContent || "").trim(),
+          exCopyAttr: exCopy?.dataset.copyText || ""
+        };
+      });
+      t.expect(copyBtnCheck.heroHasSvg).toBe(true);
+      t.expect(copyBtnCheck.heroText).toBe("");
+      t.expect(copyBtnCheck.heroCopyAttr).toBe("home");
+      t.expect(copyBtnCheck.exHasSvg).toBe(true);
+      t.expect(copyBtnCheck.exText).toBe("");
+      t.expect(copyBtnCheck.exCopyAttr.startsWith("Home is where the heart is.")).toBe(true);
+    }
+    t.expect(page.errors).toEqual([]);
+  });
 });
 
 suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {

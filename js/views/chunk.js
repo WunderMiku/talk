@@ -65,7 +65,7 @@ export function createChunkView({
         ${showZh ? `<p class="chunk-example-zh" data-l2-mask>${esc(item.zh)}</p>` : ""}
         <div class="example-actions">
           <button class="example-speak" type="button" data-action="speak" data-text="${attr(item.en)}" aria-label="朗读例句">${icon("volume")}</button>
-          <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy="${attr(`${item.en}${showZh ? `\n${item.zh}` : ""}`)}" aria-label="复制例句">${icon("copy")}</button>
+          <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy-text="${attr(`${item.en}${showZh ? `\n${item.zh}` : ""}`)}" aria-label="复制例句">${icon("copy")}</button>
         </div>
       </article>`;
     };
@@ -102,7 +102,7 @@ export function createChunkView({
             <span class="ipa">${esc(chunk.phonetic || "—")}</span>
             <span class="dot-sep"></span>
             <button class="speak-btn" type="button" data-action="speak" data-text="${attr(chunk.chunk)}">${icon("volume")} 发音</button>
-            <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy="${attr(chunk.chunk)}" aria-label="复制意群" title="复制意群">${icon("copy")}</button>
+            <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy-text="${attr(chunk.chunk)}" aria-label="复制意群" title="复制意群">${icon("copy")}</button>
           </div>
           <div class="word-lead-stack">
             ${pureEn

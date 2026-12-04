@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "337"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "338"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -874,7 +874,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     },
     "copy-text"({ event, target }) {
       event.preventDefault();
-      const text = target.dataset.copy || "";
+      const text = target.dataset.copyText ?? target.dataset.copy ?? "";
       if (!text) return;
       void copyText(text).then((copied) => toast(copied ? "已复制" : "这个浏览器不允许复制"));
     },
@@ -1579,11 +1579,17 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   function contentValue(path) {
     const parts = String(path || "").split(".");
     const section = parts.shift();
-    return parts.reduce((value, key) => value?.[key], copyFor(section));
+    if (!section) return "";
+    let cur = copyFor(section);
+    for (const key of parts) {
+      if (!cur || typeof cur !== "object" || !Object.hasOwn(cur, key)) return "";
+      cur = cur[key];
+    }
+    return typeof cur === "string" ? cur : "";
   }
 
   function applyContentCopy(root = document) {
-    $$("[data-copy]", root).forEach((element) => {
+    $$('[data-copy]:not([data-action="copy-text"])', root).forEach((element) => {
       const value = contentValue(element.dataset.copy);
       if (value) element.textContent = value;
     });

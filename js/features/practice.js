@@ -164,7 +164,7 @@ export function createPracticeFeature({
             <span class="practice-row-tag is-native">母语顺手说</span>
             <div class="practice-natural-actions">
               <button class="example-speak" type="button" data-action="speak" data-text="${attr(fb.natural)}" aria-label="朗读改写句">${icon("volume")}</button>
-              <button class="example-speak" type="button" data-action="copy-text" data-copy="${attr(fb.natural)}" aria-label="复制改写句">${icon("copy")}</button>
+              <button class="example-speak" type="button" data-action="copy-text" data-copy-text="${attr(fb.natural)}" aria-label="复制改写句">${icon("copy")}</button>
             </div>
           </div>
           <p class="practice-natural-en">${esc(fb.natural)}</p>

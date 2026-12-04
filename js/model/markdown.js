@@ -14,16 +14,26 @@ export function reverseAnchorWords(text) {
   return String(text || "").trim().split(/\s+/).filter(Boolean).length;
 }
 
+function cleanBracketExpr(expr) {
+  return String(expr || "").trim().replace(/^\*\*([^\n]+)\*\*$/, "$1").trim();
+}
+
 export function stripReverseAnchors(text) {
-  return String(text || "").replace(REVERSE_ANCHOR_RE, "$1");
+  return String(text || "")
+    .replace(REVERSE_ANCHOR_RE, (_m, expr) => cleanBracketExpr(expr))
+    .replace(/\[\[([^\n]+?)\]\]/g, (_m, expr) => cleanBracketExpr(expr));
 }
 
 export function inlineMarkup(text) {
   const slots = [];
-  const working = String(text || "").replace(REVERSE_ANCHOR_RE, (_match, expression) => {
-    const index = slots.push(String(expression).trim()) - 1;
-    return `\u0000${index}\u0000`;
-  });
+  const working = String(text || "")
+    .replace(REVERSE_ANCHOR_RE, (_match, expression) => {
+      const clean = cleanBracketExpr(expression);
+      if (!clean) return "";
+      const index = slots.push(clean) - 1;
+      return `\u0000${index}\u0000`;
+    })
+    .replace(/\[\[([^\n]+?)\]\]/g, (_match, expression) => cleanBracketExpr(expression));
   let html = esc(working);
   html = html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/~~([^~\n]+)~~/g, "<del>$1</del>");
@@ -40,24 +50,38 @@ export function inlineMarkup(text) {
 export function ensureMarkdownAnchors(source) {
   const englishSentence = (text) => {
     const value = String(text || "").trim();
-    if (value.length < 8 || /[\u4e00-\u9fff]/.test(value)) return "";
+    if (value.length < 8 || value.length > 140 || /[\u4e00-\u9fff]/.test(value)) return "";
     const words = value.split(/\s+/).filter(Boolean);
     if (words.length < 3 || !/^[A-Za-z"'“(]/.test(value)) return "";
     return value;
   };
   return String(source || "").split("\n").map((line) => {
     if (line.includes("[[") || /^\s*#{1,4}\s/.test(line)) return line;
+    const bracketPair = line.match(/^(\s*[-*]\s+)\[([A-Za-z][^\n\]]{0,100}?)\](\s+[—–:]\s+)(.+)$/);
+    if (bracketPair) return `${bracketPair[1]}[[${bracketPair[2].trim()}]]${bracketPair[3]}${bracketPair[4]}`;
+    const boldPair = line.match(/^(\s*[-*]\s+)\*\*([A-Za-z][^\n*]{0,90}?)\*\*(\s+[—–:]\s+)(.+)$/);
+    if (boldPair) return `${boldPair[1]}[[${boldPair[2].trim()}]]${boldPair[3]}${boldPair[4]}`;
     const pair = line.match(/^(\s*[-*]\s+)([A-Za-z][^\n—–]{1,90}?)(\s+[—–]\s+)(.+)$/);
     if (pair) return `${pair[1]}[[${pair[2].trim()}]]${pair[3]}${pair[4]}`;
+    const bracketSolo = line.match(/^(\s*[-*]\s+)\[([A-Za-z][^\n\]]{0,138}?)\]\s*$/);
+    if (bracketSolo) return `${bracketSolo[1]}[[${bracketSolo[2].trim()}]]`;
     const solo = line.match(/^(\s*[-*]\s+)([A-Za-z][^\n]{1,140}?[.!?])\s*$/);
     if (solo) return `${solo[1]}[[${solo[2].trim()}]]`;
     const quote = line.match(/^(\s*>\s*)(.+)$/);
     if (quote) {
-      const body = englishSentence(quote[2]);
+      const inner = quote[2].trim().replace(/^\[([^\[\]\n]+)\]$/, "$1");
+      const body = englishSentence(inner);
       return body ? `${quote[1]}[[${body}]]` : line;
     }
-    const plain = englishSentence(line);
-    return plain ? `[[${plain}]]` : line;
+    const wholeBracket = line.match(/^(\s*)\[([^\[\]\n]+)\]\s*$/);
+    if (wholeBracket) {
+      const inner = cleanBracketExpr(wholeBracket[2]);
+      if (inner.length <= 140 && /^[A-Za-z]/.test(inner) && !/[\u4e00-\u9fff]/.test(inner) && reverseAnchorWords(inner) <= 12) {
+        return `${wholeBracket[1]}[[${inner}]]`;
+      }
+      return `${wholeBracket[1]}${inner}`;
+    }
+    return line;
   }).join("\n");
 }
 

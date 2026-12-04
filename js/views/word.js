@@ -203,7 +203,7 @@ export function createWordView({
                 ${displaySource ? `<span class="example-source">${esc(displaySource)}</span>` : ""}
                 <div class="example-actions">
                   <button class="example-speak" type="button" data-action="speak" data-text="${attr(example.en)}" aria-label="朗读例句" title="朗读例句">${icon("volume")}</button>
-                  <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy="${attr(`${example.en}${showZh ? `\n${example.zh}` : ""}`)}" aria-label="复制例句" title="复制例句">${icon("copy")}</button>
+                  <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy-text="${attr(`${example.en}${showZh ? `\n${example.zh}` : ""}`)}" aria-label="复制例句" title="复制例句">${icon("copy")}</button>
                   <button class="example-speak example-regen" type="button" data-action="regen-examples" data-word="${attr(word.word)}" aria-label="换一批例句" title="换一批例句">${icon("refresh")}</button>
                 </div>
               </div>
@@ -303,7 +303,7 @@ export function createWordView({
             ${wordPosSwitchHtml(wordPosGroups(word))}
             <button class="speak-btn" type="button" data-action="speak" data-text="${attr(word.word)}">${icon("volume")} 发音</button>
             <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(word.word)}" title="跳过语音缓存，重新生成">${icon("refresh")}</button>
-            <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy="${attr(word.word)}" aria-label="复制单词" title="复制单词">${icon("copy")}</button>
+            <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy-text="${attr(word.word)}" aria-label="复制单词" title="复制单词">${icon("copy")}</button>
           </div>
           <div class="word-lead-stack">
             ${pureEn
