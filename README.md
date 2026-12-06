@@ -29,17 +29,17 @@
 
 | 模块 | 能力一览 |
 | :--- | :--- |
-| **词典 · 单词** | 音标、多词性分栏义项、词源时间轴、同根词、近反义词、常见搭配、主题例句、记忆法；支持**先英后中（概念直连，轻点掀开中文）**、**试写一句（母语编辑输出诊脉）**，以及点任意关联词叠出的**二级词层抽屉** |
-| **词典 · 意群** | 自动识别固定搭配 / 短语动词 / 习语，先讲整体意思与使用场景，拆出可点击的**词眼**、句法槽位与替换例句，同样支持先英后中与造句诊脉 |
+| **词典 · 单词** | 音标、多词性分栏义项、词源时间轴、同根词、近反义词、常见搭配抽屉、主题例句、记忆法；支持**双语/纯英单一统一缓存（切语言增量补全）**、**先英后中（概念直连，轻点掀开中文）**、**试写一句（母语编辑输出诊脉）**、**问 AI 页内浮层**以及点任意关联词叠出的**二级词层抽屉** |
+| **词典 · 意群** | 自动识别固定搭配 / 短语动词 / 习语，先讲整体意思与使用场景，拆出可点击的**词眼**、句法槽位与替换例句，同样支持先英后中、造句诊脉与双语单缓存补全 |
 | **词典 · 句子** | **三视角可视化阅读**（原句 / 意群切分 / 信息焦点）、编号信息推进流、语气与句式拆解、按考试阶段（中考 → 托福）动态标出重点词 |
-| **词典 · 语境寻词** | 用中文描述想表达的感觉或场景，AI 给出带行内下划线标注的 3–5 个英文表达，点开看语气判断并支持**多轮追问（刷新不丢上下文）** |
+| **词典 · 语境寻词** | 用中文描述想表达的感觉或场景，AI 给出带 `[[...]]` 行内标注的 3–5 个英文表达，对比表格支持**长按缓慢上浮进入词卡抽屉**，支持**多轮追问（刷新不丢上下文）** |
 | **多风格翻译** | 一句话一次生成最多 5 种语气（极简口语 / 地道习语 / 书面正式 / 网络流行 / 优雅文句），按需勾选省 token，支持自动 / 中→英 / 英→英 |
-| **长文精读本** | 粘贴或导入英文长文 / Markdown，或直接从 **RSS 订阅源**点开文章进入精读；自动生成全文导读、精读前提示、逐段精读与降阶版对照；行内点词底部速查、一键收藏、**导出可装订 PDF** |
-| **词汇书库** | 历史与收藏统一收进时钟抽屉，内置「密集书库」与自定义分册，支持 **AI 自动归类（零丢失审计）**、后台并发批量预加载、词册左右滑动速刷以及 `.txt` / CSV / JSON 导入导出 |
+| **长文精读本** | 粘贴或导入英文长文 / Markdown，或直接从 **RSS 订阅源**点开文章进入独立精读子页面（切出再切回自动归位入口页并保留草稿）；自动生成全文导读、精读前提示、逐段精读与降阶版对照，**切换语言后自动按需补全缺失译注**；行内点词底部速查、一键收藏、导出**经典外刊版式可装订 PDF** |
+| **词汇书库** | 历史与收藏统一收进时钟抽屉，内置「密集书库」与自定义分册，支持 **AI 自动归类（13 域规范分类 · 零丢失审计）**、后台并发批量预加载、词册左右滑动速刷以及 `.txt` / CSV / JSON 导入导出 |
 | **主题沙龙 & RSS 来信** | 首页每日一词（自动过滤贬义词 + 东西方节日彩蛋）、支持固定一个 **RSS 订阅源**展示编辑部风格最新文章，以及 AI 策展「主题词展」与 1080px 分享长图 |
-| **八套完整主题** | Paper、Still、Constructivist、Swiss Lab、Topo Acid、Archive Grid、Retro Stub、Oxford Press，支持惰性按需激活、一键切换与中文 / English / Pure English 三档语言模式 |
+| **八套完整主题** | Paper、Still、Constructivist、Swiss Lab、Topo Acid、Archive Grid、Retro Stub、Oxford Press，支持惰性按需激活、一键切换、**各主题专属平板顶部装饰纹样**与中文 / English / Pure English 三档语言模式 |
 | **三大原生模型协议** | 原生支持 **OpenAI 兼容**、**Anthropic (Claude Messages API)**、**Google Gemini**，支持拉取模型列表、扩展思考配置与一键连通测试 |
-| **多端与离线** | PWA 离线可用 + Capacitor 打包 **Android 原生 APK**（原生返回键、状态栏与手势适配）；全量 IndexedDB 永久缓存，支持 JSON 备份恢复 |
+| **多端与离线** | PWA 离线可用 + Capacitor 打包 **Android 原生 APK**（**L1 右侧推入栈、左边缘跟手右滑返回、平板横屏左侧导航栏与安全区适配**）；全量 IndexedDB 永久缓存，支持 JSON 备份恢复 |
 
 ---
 
@@ -55,10 +55,10 @@
   <img src="docs/screenshots/sentence.jpg" width="270" alt="句子三视角意群切分">
 </p>
 
-- **单词页**：三档生成深度（快速 / 标准 / 深入）控制释义与搭配详略，仅作用于新生成词条，已缓存词条不会重复花钱请求；支持一键切换 **先英后中（概念直连）**——优先呈现英文释义、中文轻模糊按需点开；页尾内置 **试写一句 · 输出诊脉**，写半句（可中英混写）即获母语编辑视角的「用对了 / 语境缝隙 / 母语顺手说」反馈并持久化记录；点击任意同根词、近反义词或例句高亮词，会自底向上叠开**多层词义抽屉**。
+- **单词页**：三档生成深度（快速 / 标准 / 深入）控制释义与搭配详略，仅作用于新生成词条，已缓存词条按统一双语/纯英记录复用、切换语言按需增量补全；支持 **先英后中（概念直连）**、页尾 **试写一句 · 输出诊脉**、页内「问 AI」浮层（不离开当前词页）；点击常见搭配打开**搭配抽屉**，点击同根词或例句高亮词自底向上叠开**多层词义抽屉**。
 - **意群页**：针对 `formal inquiry`、`take off`、`by the way` 这类多词表达，先交代整体语义、语体与适用场景，再把核心词眼、句法槽位拆出来供点击深入，同样支持先英后中与造句诊脉。
 - **句子页**：支持单句与多句段落，在 **原句 / 意群切分 / 信息焦点** 三个视角之间无跳动切换，配合下方编号「信息推进」看清句子的主干与节奏；按你在设置里选定的学习阶段（中考 / 高考 / CET-4 / CET-6 / 考研 / 雅思 / 托福）动态调整重点词深度。
-- **语境寻词**：直接用中文描述你想说的话（如「一种荒诞里透出一点线索的感觉」），AI 用自然段落讲解并用 `[[...]]` 行内标注出可替换表达；底部支持持续追问，整条对话链保存在本地 IndexedDB，刷新后完整恢复。
+- **语境寻词**：直接用中文描述你想说的话（如「一种荒诞里透出一点线索的感觉」），AI 用自然段落讲解并用 `[[...]]` 行内标注出可替换表达；对比表格中**长按单词卡片缓慢上浮进入完整词卡**；底部支持持续追问，整条对话链保存在本地 IndexedDB，刷新后完整恢复。
 
 <p align="center">
   <img src="docs/screenshots/reverse.jpg" width="320" alt="语境寻词">
@@ -84,11 +84,11 @@
 
 切换到顶部 **精读** 模式，粘贴英文文章、导入 Markdown / 纯文本，或直接从 **RSS 订阅文章**栏挑选已订阅外刊文章，把一篇长文变成一份可交互的精读小册子（内置免 API Key 的离线示例文章可直接体验）：
 
-- **结构化导读**：自动提炼整篇主旨、精读前观察提示（Noticing Cues）与分节脉络。
+- **结构化导读与独立子页面**：精读正文以**子页面工作区**滑入打开（底层保留精读入口与草稿；切到其他模块或点击「换一篇」/ 返回键 / 左边缘右滑即关闭归位）；自动提炼主旨、观察提示（Noticing Cues）与分节脉络，**切换 UI 语言或 Pure English 时自动并发补全目标语言的缺失译注**，无需手动重试。
 - **RSS 订阅联动**：在 **设置 → 阅读** 添加多个 RSS / Atom 订阅源，可固定其中一个到首页展示编辑部风格最新一篇文章，并在精读页浏览全部订阅文章、一键跳转进入精读；对仅提供摘要的外刊源（如 BBC News）默认开启**自动抓取网页完整正文**（提取正文与小标题并缓存至本地）。
 - **双模式阅读**：支持原文 / 降阶版切换与「专注英文」模糊遮罩（点击单段揭示中文释义）。
-- **行内速查与书库联动**：点击文中任意英文词，底部 Dock 即刻弹出结合当前上下文的速查释义，一键收入生词书库。
-- **实体打印友好**：支持导出排版考究的 PDF 精读本，并可开启**左侧装订边距**方便打印装订。
+- **行内速查与书库联动**：点击文中任意英文词，底部 Dock 即刻弹出结合当前上下文的速查释义，可上拉拉起完整词条抽屉（层叠位于工作区之上）或一键收入生词书库。
+- **经典外刊 A4 打印版式**：支持导出带报头刊名、分栏精读注记与词汇附录的矢量 PDF 精读本，并可开启**左侧装订边距**方便打印装订。
 
 <p align="center">
   <img src="docs/screenshots/reader.jpg" width="320" alt="长文精读本">
@@ -186,7 +186,7 @@ css/theme.css             基础设计 token（Paper）
 css/styles.css            核心布局、排版 token（--lh-display*）、组件与响应式规则
 css/print-reader.css      长文精读本与 PDF 打印装订样式
 css/pure-en-serif.css     Pure English 文艺衬线字体系统（Fraunces + Newsreader）与防方框中文回落
-css/native-app.css        Capacitor Android 原生壳层样式（底部单手导航、字号底线、轻阴影与触控热区）
+css/native-app.css        Capacitor Android 原生壳层样式（X 风格极简底栏、平板横屏左侧栏、字号底线与安全区适配）
 css/themes/               其余七套主题覆盖（still / constructivist / swiss-lab / topo-acid / archive-grid / retro-stub / oxford-press）
 fonts/                    自托管 SIL OFL-1.1 可变衬线字体（Fraunces + Newsreader WOFF2）与开源许可
 js/llm-client.js          统一模型传输层（OpenAI / Anthropic Claude / Gemini 流式、重试与探测）
@@ -198,7 +198,7 @@ js/theme.js               八套主题注册表与惰性 CSS 激活
 js/i18n.js                中文 / English / Pure English 三档语言映射与沉浸模式
 js/wordbooks.js           词汇书库引擎（多书库、AI 零丢失分册、导入导出）
 js/doc-parser.js          长文精读解析器（Markdown / 纯文本）
-js/doc-reader.js          长文精读本视图、行内速查 Dock 与 PDF 导出
+js/doc-reader.js          长文精读子页面工作区、多语言缺失译注自动补全、行内速查 Dock 与 PDF 导出
 js/native-bridge.js       Capacitor Android 原生返回键、状态栏与恢复重绘桥接
 js/core/                  通用工具、图标、脱敏诊断日志与 data-action 分发器
 js/storage/               AES-GCM 密钥封存、设置/历史、通用 IndexedDB KV 与词条/句子缓存
@@ -244,8 +244,8 @@ npm run bump           # 递增构建号并自动同步 index.html / sw.js / js/
 
 **talk.** is a zero-build, backend-free English–Chinese AI dictionary, multi-style translator, and intensive reading booklet that runs as both a static PWA and a Capacitor Android app.
 
-- **Three integrated workspaces**: **Dictionary** (living word entries with layered drill-down drawers, collocation/chunk breakdowns, 3-view sentence segmentation, and multi-turn context word search), **Translator** (up to 5 English registers in one call), and **Reader** (long-form English articles with overview, noticing cues, inline contextual lookup dock, wordbook sync, and printable PDF export).
+- **Three integrated workspaces**: **Dictionary** (living word entries with unified bilingual/Pure-English single-record caching, in-page Ask AI overlay, collocation drawers, 3-view sentence segmentation, and multi-turn context word search), **Translator** (up to 5 English registers in one call), and **Reader** (pushed `.reader-workspace` sub-page keeping Reader landing draft intact, automatic per-language re-generation on language switch, inline contextual lookup dock, wordbook sync, and classic literary-periodical A4 PDF export).
 - **Native multi-protocol LLM client**: speaks **OpenAI-compatible**, **Anthropic (Claude Messages API)**, and **Google Gemini** natively from the browser, with model discovery, extended thinking controls, connectivity tests, and AES-GCM sealed local key storage.
-- **Local-first & themeable**: unlimited IndexedDB persistence for words, chunks, sentences, reverse threads, translations, wordbooks, reader booklets, and cached TTS audio; 7 full design themes with one-tap switching and Chinese / English / Pure English (zero-Chinese immersion with self-hosted SIL OFL-1.1 Fraunces + Newsreader literary serif pairing and anti-tofu CJK/IPA fallback) modes.
+- **Local-first & themeable**: unlimited IndexedDB persistence for words, chunks, sentences, reverse threads, translations, wordbooks, reader booklets, and cached TTS audio; **8 full design themes** with themed tablet header folio ornaments, one-tap switching, and Chinese / English / Pure English (zero-Chinese immersion with self-hosted SIL OFL-1.1 Fraunces + Newsreader literary serif pairing and anti-tofu CJK/IPA fallback) modes.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for implementation details and [docs/TESTING.md](docs/TESTING.md) for the offline test suite.
