@@ -1,0 +1,659 @@
+/* ============================================================
+   Oxford Press — 英伦辞书印本：温润书纸、英国赛车绿、勃艮第酒红与古铜细线。
+   Crafted for pure-en & bilingual literary reading using self-hosted
+   TalkFraunces + TalkNewsreader variable serifs (zero external font calls).
+   Overrides visual tokens & surfaces only — never touches layout grids.
+   ============================================================ */
+
+[data-theme="oxford-press"] {
+  --ox-green: #1c4a38;
+  --ox-green-deep: #133528;
+  --ox-green-wash: rgba(28, 74, 56, 0.085);
+  --ox-green-soft: #e5eee8;
+
+  --ox-claret: #7d2633;
+  --ox-claret-wash: rgba(125, 38, 51, 0.085);
+  --ox-claret-soft: #f5e6e8;
+
+  --ox-brass: #966f28;
+  --ox-brass-wash: rgba(150, 111, 40, 0.11);
+  --ox-brass-soft: #f4ecd7;
+
+  --ox-slate: #2c475e;
+  --ox-slate-wash: rgba(44, 71, 94, 0.08);
+
+  /* Core paper & ink tokens */
+  --paper: #f6f1e6;
+  --paper-deep: #ece4d3;
+  --card: #fbf8f1;
+  --ink: #1a211d;
+  --ink-soft: #2e3832;
+  --muted: #5d645b;
+  --muted-2: #868b80;
+  --line: rgba(26, 33, 29, 0.14);
+  --line-strong: rgba(26, 33, 29, 0.28);
+
+  /* Replace every Paper lime / coral / lavender / sky base token */
+  --lime: var(--ox-green);
+  --lime-deep: var(--ox-green-deep);
+  --lime-wash: var(--ox-green-wash);
+  --coral: var(--ox-claret);
+  --coral-wash: var(--ox-claret-wash);
+  --lavender: var(--ox-brass);
+  --lavender-wash: var(--ox-brass-wash);
+  --sky: var(--ox-slate);
+  --sky-wash: var(--ox-slate-wash);
+
+  /* Surfaces */
+  --surface-page: var(--paper);
+  --surface-card: var(--card);
+  --surface-raised: #fdfbf6;
+  --surface-soft: rgba(251, 248, 241, 0.78);
+  --surface-veil: rgba(246, 241, 230, 0.95);
+
+  /* Text & accents */
+  --text-primary: var(--ink);
+  --text-secondary: var(--muted);
+  --text-tertiary: var(--muted-2);
+  --text-on-accent: #fbf8f1;
+
+  --accent: var(--ox-green);
+  --accent-strong: var(--ox-green-deep);
+  --accent-wash: var(--ox-green-wash);
+  --accent-ink: var(--ox-green);
+  --label-accent: var(--ox-brass);
+  --accent-secondary: var(--ox-claret);
+  --accent-secondary-wash: var(--ox-claret-wash);
+  --accent-tertiary: var(--ox-brass);
+  --accent-tertiary-wash: var(--ox-brass-wash);
+  --focus-ring: rgba(28, 74, 56, 0.22);
+
+  /* Bookbinding hairlines & restrained shadows */
+  --border-soft: var(--line);
+  --border-strong: var(--line-strong);
+  --shadow-card: 0 1px 2px rgba(26, 33, 29, 0.05), 0 8px 18px -12px rgba(26, 33, 29, 0.18);
+  --shadow-float: 0 2px 6px rgba(26, 33, 29, 0.06), 0 14px 26px -14px rgba(26, 33, 29, 0.24);
+
+  /* Crisp bookplate geometry */
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-card: 9px;
+  --radius-sheet: 16px;
+  --radius-pill: 999px;
+
+  /* Typography: self-hosted literary serifs with upright CJK fallback */
+  --display: "TalkFraunces", "TalkCjkLiterary", Georgia, "Times New Roman", serif;
+  --serif: "TalkNewsreader", "TalkCjkLiterary", Georgia, "Times New Roman", serif;
+}
+
+/* ---------- Chrome, Topbar & Module Bar ---------- */
+[data-theme="oxford-press"] .topbar {
+  background: var(--paper);
+  border-bottom: 1px solid var(--line-strong);
+  box-shadow: inset 0 -1px 0 rgba(150, 111, 40, 0.22);
+}
+
+[data-theme="oxford-press"] .brand {
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+[data-theme="oxford-press"] .brand .dot {
+  color: var(--ox-claret);
+}
+
+[data-theme="oxford-press"] .module-bar {
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+
+[data-theme="oxford-press"] .module-switch {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--paper-deep);
+}
+
+[data-theme="oxford-press"] .module-switch .module-indicator {
+  border-radius: 3px;
+  background: var(--ox-green);
+}
+
+[data-theme="oxford-press"] .module-btn {
+  color: var(--muted);
+  border-radius: 3px;
+}
+
+[data-theme="oxford-press"] .module-btn.active {
+  color: #fbf8f1;
+  background: var(--ox-green);
+}
+
+[data-theme="oxford-press"] .icon-btn {
+  background: var(--card);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="oxford-press"] .icon-btn:hover {
+    background: var(--ox-green-soft);
+    border-color: var(--ox-green);
+    color: var(--ox-green);
+  }
+}
+
+/* ---------- Home Hero, Search, Daily, Moods & Recent ---------- */
+[data-theme="oxford-press"] .home-eyebrow {
+  color: var(--ox-brass);
+  letter-spacing: 0.14em;
+}
+
+[data-theme="oxford-press"] .home-title,
+[data-theme="oxford-press"] .word-title,
+[data-theme="oxford-press"] .chunk-title,
+[data-theme="oxford-press"] .daily-word {
+  font-family: var(--display);
+  color: var(--ink);
+}
+
+[data-theme="oxford-press"] .home-title em {
+  color: var(--ox-green);
+  font-style: italic;
+}
+
+[data-theme="oxford-press"] .search-card {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+[data-theme="oxford-press"] .search-card:focus-within {
+  border-color: var(--ox-green);
+  box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-card);
+}
+
+[data-theme="oxford-press"] .search-submit {
+  background: var(--ox-green);
+  color: #fbf8f1;
+  border-radius: var(--radius-sm);
+}
+
+[data-theme="oxford-press"] .mode-btn.active {
+  background: var(--ox-green);
+  color: #fbf8f1;
+  border-color: var(--ox-green);
+}
+
+[data-theme="oxford-press"] .recent-chip,
+[data-theme="oxford-press"] .chip {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="oxford-press"] .recent-chip:hover,
+  [data-theme="oxford-press"] .chip:hover {
+    background: var(--ox-green-soft);
+    border-color: var(--ox-green);
+    color: var(--ox-green-deep);
+  }
+}
+
+[data-theme="oxford-press"] .daily-card {
+  background: linear-gradient(180deg, #fdfbf6 0%, #f4ede0 100%);
+  border: 1px solid var(--line-strong);
+  border-top: 3px double var(--ox-green);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+[data-theme="oxford-press"] .daily-kicker,
+[data-theme="oxford-press"] .section-kicker,
+[data-theme="oxford-press"] .block-no {
+  color: var(--ox-brass);
+}
+
+[data-theme="oxford-press"] .mood-card {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  color: var(--ink);
+}
+
+[data-theme="oxford-press"] .mood-card .mood-tag {
+  background: var(--ox-green-wash);
+  color: var(--ox-green);
+}
+
+[data-theme="oxford-press"] .theme-salon {
+  background: var(--paper-deep);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+}
+
+/* ---------- Word / Chunk / Sentence: Badges, Senses & Buttons ---------- */
+[data-theme="oxford-press"] .kicker-pill {
+  background: var(--paper-deep);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  color: var(--ink-soft);
+}
+
+[data-theme="oxford-press"] .kicker-pill.accent {
+  background: var(--ox-green);
+  border-color: var(--ox-green);
+  color: #fbf8f1;
+}
+
+[data-theme="oxford-press"] .pos-tab {
+  border-radius: var(--radius-xs);
+  border-color: var(--line);
+  background: var(--card);
+  color: var(--muted);
+}
+
+[data-theme="oxford-press"] .pos-tab.active {
+  background: var(--ox-green);
+  border-color: var(--ox-green);
+  color: #fbf8f1;
+}
+
+[data-theme="oxford-press"] .speak-btn,
+[data-theme="oxford-press"] .example-speak {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  color: var(--ox-green);
+}
+
+[data-theme="oxford-press"] .speak-btn.is-speaking,
+[data-theme="oxford-press"] .example-speak.is-speaking {
+  background: var(--ox-green);
+  border-color: var(--ox-green);
+  color: #fbf8f1;
+}
+
+[data-theme="oxford-press"] .meaning-card,
+[data-theme="oxford-press"] .sense-card,
+[data-theme="oxford-press"] .hero-note,
+[data-theme="oxford-press"] .practice-card {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+[data-theme="oxford-press"] .sense-en,
+[data-theme="oxford-press"] .word-gloss,
+[data-theme="oxford-press"] .example-en,
+[data-theme="oxford-press"] .sentence-text {
+  font-family: var(--serif);
+}
+
+[data-theme="oxford-press"] .collocation {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="oxford-press"] .collocation:hover {
+    background: var(--ox-green-soft);
+    border-color: var(--ox-green);
+    color: var(--ox-green-deep);
+  }
+}
+
+/* ---------- Synonyms & Antonyms (Zero Paper Lime / Coral Leakage) ---------- */
+[data-theme="oxford-press"] .relation-card {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+
+[data-theme="oxford-press"] .relation-card::after {
+  opacity: 0.06;
+  color: var(--ink);
+}
+
+[data-theme="oxford-press"] .relation-card.syn {
+  background: linear-gradient(180deg, #f3f7f4 0%, var(--card) 100%);
+  border-top: 2px solid var(--ox-green);
+}
+
+[data-theme="oxford-press"] .relation-card.syn .relation-label {
+  color: var(--ox-green);
+}
+
+[data-theme="oxford-press"] .relation-card.ant {
+  background: linear-gradient(180deg, #faf2f3 0%, var(--card) 100%);
+  border-top: 2px solid var(--ox-claret);
+}
+
+[data-theme="oxford-press"] .relation-card.ant .relation-label {
+  color: var(--ox-claret);
+}
+
+[data-theme="oxford-press"] .rel-chip {
+  background: rgba(251, 248, 241, 0.88);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  color: var(--ink);
+}
+
+[data-theme="oxford-press"] .rel-word {
+  font-family: var(--serif);
+  color: var(--ink);
+}
+
+[data-theme="oxford-press"] .rel-gloss {
+  color: var(--muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="oxford-press"] .relation-card.syn .rel-chip:hover {
+    background: var(--ox-green-soft);
+    border-color: var(--ox-green);
+  }
+  [data-theme="oxford-press"] .relation-card.ant .rel-chip:hover {
+    background: var(--ox-claret-soft);
+    border-color: var(--ox-claret);
+  }
+}
+
+[data-theme="oxford-press"] .mini-rel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--card);
+  color: var(--ink);
+}
+
+[data-theme="oxford-press"] .mini-rel.syn {
+  background: var(--ox-green-soft);
+  border-color: rgba(28, 74, 56, 0.28);
+  color: var(--ox-green-deep);
+}
+
+[data-theme="oxford-press"] .mini-rel.ant {
+  background: var(--ox-claret-soft);
+  border-color: rgba(125, 38, 51, 0.28);
+  color: var(--ox-claret);
+}
+
+/* ---------- Word Family, Memory Hook & Examples (Zero Lavender / Lime) ---------- */
+[data-theme="oxford-press"] .family-card {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+
+[data-theme="oxford-press"] .family-pos {
+  color: var(--ox-green);
+  background: var(--ox-green-wash);
+  border-radius: var(--radius-xs);
+}
+
+[data-theme="oxford-press"] .family-word {
+  font-family: var(--serif);
+  color: var(--ink);
+}
+
+[data-theme="oxford-press"] .family-gloss {
+  color: var(--muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="oxford-press"] .family-card:hover {
+    border-color: var(--ox-green);
+    background: #fdfbf6;
+  }
+}
+
+[data-theme="oxford-press"] .memory-card {
+  background: linear-gradient(135deg, var(--ox-brass-soft) 0%, #fbf7ec 100%);
+  border: 1px solid rgba(150, 111, 40, 0.34);
+  border-left: 3px solid var(--ox-brass);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+}
+
+[data-theme="oxford-press"] .memory-label {
+  color: var(--ox-brass);
+}
+
+[data-theme="oxford-press"] .memory-text {
+  color: var(--ink-soft);
+}
+
+[data-theme="oxford-press"] .example-card {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+}
+
+[data-theme="oxford-press"] .example-en mark,
+[data-theme="oxford-press"] .sentence-text .kw {
+  background: linear-gradient(transparent 58%, rgba(150, 111, 40, 0.28) 58%);
+  color: var(--ox-green-deep);
+  border-radius: 2px;
+}
+
+[data-theme="oxford-press"] .example-quote {
+  color: var(--ox-brass);
+  opacity: 0.14;
+}
+
+/* ---------- Context Cards & Etymology Timeline ---------- */
+[data-theme="oxford-press"] .sheet-context,
+[data-theme="oxford-press"] .context-note {
+  background: linear-gradient(135deg, var(--ox-green-soft) 0%, #f7f4ea 100%);
+  border: 1px solid rgba(28, 74, 56, 0.28);
+  border-left: 3px solid var(--ox-green);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+}
+
+[data-theme="oxford-press"] .sheet-context-label,
+[data-theme="oxford-press"] .context-note-label {
+  color: var(--ox-green);
+}
+
+[data-theme="oxford-press"] .context-note-en,
+[data-theme="oxford-press"] .context-note-why,
+[data-theme="oxford-press"] .sheet-context p {
+  color: var(--ink-soft);
+}
+
+[data-theme="oxford-press"] .origin-card {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+}
+
+[data-theme="oxford-press"] .origin-root {
+  background: var(--ox-brass-wash);
+  border: 1px solid rgba(150, 111, 40, 0.34);
+  color: var(--ink);
+  border-radius: var(--radius-xs);
+}
+
+[data-theme="oxford-press"] .origin-timeline::before {
+  background: linear-gradient(180deg, var(--ox-brass) 0%, var(--line-strong) 100%);
+}
+
+[data-theme="oxford-press"] .origin-dot,
+[data-theme="oxford-press"] .origin-stage::before {
+  background: var(--ox-green);
+  border-color: var(--card);
+}
+
+/* ---------- Reverse Desk, Translator & Intensive Reader ---------- */
+[data-theme="oxford-press"] .reverse-bubble {
+  background: var(--ox-green);
+  color: #fbf8f1;
+  border-radius: var(--radius-md);
+}
+
+[data-theme="oxford-press"] .reverse-turn {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+}
+
+[data-theme="oxford-press"] .rev-anchor {
+  background: var(--ox-green-soft);
+  border: 1px solid rgba(28, 74, 56, 0.26);
+  color: var(--ox-green-deep);
+  border-radius: var(--radius-xs);
+}
+
+[data-theme="oxford-press"] .reverse-composer {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+}
+
+[data-theme="oxford-press"] .reverse-send {
+  background: var(--ox-green);
+  color: #fbf8f1;
+  border-radius: var(--radius-sm);
+}
+
+[data-theme="oxford-press"] .reverse-chip {
+  background: var(--paper-deep);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
+}
+
+[data-theme="oxford-press"] .translator-card,
+[data-theme="oxford-press"] .translation-card {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+[data-theme="oxford-press"] .translator-style-chip.active,
+[data-theme="oxford-press"] .translator-mode-btn.active {
+  background: var(--ox-green);
+  border-color: var(--ox-green);
+  color: #fbf8f1;
+}
+
+[data-theme="oxford-press"] .reader-topbar {
+  background: var(--paper);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+[data-theme="oxford-press"] .reader-dock,
+[data-theme="oxford-press"] .reader-card,
+[data-theme="oxford-press"] .reader-focus-box {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+}
+
+[data-theme="oxford-press"] .reader-focus-box {
+  border-left: 3px solid var(--ox-brass);
+}
+
+/* ---------- Bottom Sheet, Wordbook Deck & Native App Shell ---------- */
+[data-theme="oxford-press"] .sheet {
+  background: var(--paper);
+  border-top: 1px solid var(--line-strong);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+}
+
+[data-theme="oxford-press"] .sheet-handle {
+  background: rgba(26, 33, 29, 0.24);
+}
+
+[data-theme="oxford-press"] .wb-deck-bar {
+  background: var(--paper);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+[data-theme="oxford-press"] .wb-deck-progress {
+  background: var(--paper-deep);
+}
+
+[data-theme="oxford-press"] .wb-deck-progress-fill {
+  background: var(--ox-green);
+}
+
+[data-theme="oxford-press"] .wb-deck-btn {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+}
+
+[data-theme="oxford-press"] .wb-deck-edge-pill {
+  background: var(--ox-green);
+  color: #fbf8f1;
+}
+
+[data-theme="oxford-press"] .wb-deck-edge-pill.is-boundary {
+  background: var(--ox-claret);
+  color: #fbf8f1;
+}
+
+/* Native APK shell: bottom tab bar & single-line topbar harmony */
+html.is-native-app[data-theme="oxford-press"] .module-bar {
+  background: var(--card);
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 0;
+}
+
+html.is-native-app[data-theme="oxford-press"] .module-switch {
+  background: transparent;
+  border: 0;
+}
+
+html.is-native-app[data-theme="oxford-press"] .module-switch .module-indicator {
+  background: var(--ox-green);
+  border-radius: var(--radius-sm);
+}
+
+html.is-native-app[data-theme="oxford-press"] .module-btn {
+  color: var(--muted);
+}
+
+html.is-native-app[data-theme="oxford-press"] .module-btn.active {
+  color: #fbf8f1;
+}
+
+html.is-native-app[data-theme="oxford-press"] .wb-deck-bar {
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 0;
+}
+
+/* Action buttons & settings active pills */
+[data-theme="oxford-press"] .btn.primary,
+[data-theme="oxford-press"] .btn-primary,
+[data-theme="oxford-press"] .settings-tab.active,
+[data-theme="oxford-press"] .pref-switch input:checked + .pref-slider,
+[data-theme="oxford-press"] .level-pill.active,
+[data-theme="oxford-press"] .detail-pill.active,
+[data-theme="oxford-press"] .lang-pill.active,
+[data-theme="oxford-press"] .tts-engine-btn.active {
+  background: var(--ox-green);
+  border-color: var(--ox-green);
+  color: #fbf8f1;
+}
+
+[data-theme="oxford-press"] .settings-card {
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+}

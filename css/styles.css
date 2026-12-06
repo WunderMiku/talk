@@ -57,7 +57,9 @@ html {
 html,
 body {
   height: 100%;
-  overscroll-behavior: none;
+  /* Keep horizontal chaining off; restore native vertical edge stretch (Android 12+). */
+  overscroll-behavior-x: none;
+  overscroll-behavior-y: auto;
 }
 
 body {
@@ -325,6 +327,16 @@ textarea:focus-visible,
   overflow: hidden;
 }
 
+/* L0 three-tab keep-alive panes inside #screen (display: contents preserves
+   all .screen[data-page="..."] grid/flex layouts with zero wrapper overhead) */
+.l0-pane {
+  display: contents;
+}
+
+.l0-pane[hidden] {
+  display: none !important;
+}
+
 /* ============================================================
    Top bar
    ============================================================ */
@@ -361,8 +373,10 @@ textarea:focus-visible,
   transition: transform 0.45s var(--ease-spring);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .brand:hover {
   transform: rotate(-2deg) scale(1.02);
+}
 }
 
 .brand .dot {
@@ -434,10 +448,12 @@ textarea:focus-visible,
     transform 0.35s var(--ease-spring);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .icon-btn:hover {
   background: var(--card);
   border-color: var(--line-strong);
   transform: translateY(-1px);
+}
 }
 
 .icon-btn:active {
@@ -649,8 +665,10 @@ textarea:focus-visible,
     transform 0.3s var(--ease-spring);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mode-btn:hover {
   color: var(--ink);
+}
 }
 
 .mode-btn.active {
@@ -833,10 +851,12 @@ textarea:focus-visible,
     border-color 0.25s ease;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .chip:hover {
   background: var(--card);
   border-color: var(--line-strong);
   transform: translateY(-1px);
+}
 }
 
 .chip .quote-dot {
@@ -990,8 +1010,10 @@ textarea:focus-visible,
   transition: transform 0.45s var(--ease-spring);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .daily:hover .daily-arrow {
   transform: rotate(-35deg) scale(1.05);
+}
 }
 
 .daily-arrow svg {
@@ -1260,9 +1282,11 @@ textarea:focus-visible,
   height: 14px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .speak-btn:hover {
   transform: translateY(-1px);
   background: var(--lime-wash);
+}
 }
 
 .speak-btn:active {
@@ -1465,10 +1489,12 @@ textarea:focus-visible,
     box-shadow 0.4s ease;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .family-card:hover {
   transform: translateY(-3px);
   background: #fffdf8;
   box-shadow: 0 20px 30px -26px rgba(23, 24, 19, 0.4);
+}
 }
 
 .family-card:active {
@@ -1498,9 +1524,11 @@ textarea:focus-visible,
   transition: transform 0.35s var(--ease-spring);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .family-card:hover .family-arrow {
   transform: translate(2px, -2px);
   color: var(--ink);
+}
 }
 
 .family-word {
@@ -1610,9 +1638,11 @@ textarea:focus-visible,
     transform 0.3s var(--ease-spring);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .rel-chip:hover {
   background: rgba(255, 255, 255, 0.92);
   transform: translateX(2px);
+}
 }
 
 .rel-chip:active {
@@ -1719,9 +1749,11 @@ textarea:focus-visible,
     transform 0.3s var(--ease-spring);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .collocation:hover {
   background: var(--lime-wash);
   transform: translateY(-1px);
+}
 }
 
 /* Memory hook */
@@ -1804,9 +1836,11 @@ textarea:focus-visible,
   color: var(--muted);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .related-pill:hover {
   background: var(--lime-wash);
   transform: translateY(-2px);
+}
 }
 
 /* Page actions */
@@ -1850,8 +1884,10 @@ textarea:focus-visible,
   color: var(--paper);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .btn-primary:hover {
   background: #2b2c25;
+}
 }
 
 .btn-secondary {
@@ -1860,9 +1896,11 @@ textarea:focus-visible,
   border-color: var(--line);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .btn-secondary:hover {
   border-color: var(--line-strong);
   background: #fffdf8;
+}
 }
 
 .btn-lime {
@@ -1870,8 +1908,10 @@ textarea:focus-visible,
   color: var(--ink);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .btn-lime:hover {
   background: #e4ff8c;
+}
 }
 
 /* ============================================================
@@ -1908,9 +1948,14 @@ textarea:focus-visible,
   cursor: pointer;
 }
 
-.sentence-text .kw:hover,
+
 .sentence-text .kw:focus-visible {
   background: var(--lime);
+}
+@media (hover: hover) and (pointer: fine) {
+.sentence-text .kw:hover {
+  background: var(--lime);
+}
 }
 
 .sentence-text .kw::after {
@@ -2219,9 +2264,11 @@ textarea:focus-visible,
     transform 0.3s var(--ease-spring);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mini-rel:hover {
   background: #fff;
   transform: translateY(-1px);
+}
 }
 
 .mini-rel.syn {
@@ -2547,6 +2594,24 @@ textarea:focus-visible,
   user-select: none;
 }
 
+/* The sheet shell is parked (hidden) between uses instead of being destroyed. */
+.sheet[hidden],
+.sheet-backdrop[hidden] {
+  display: none !important;
+}
+
+/* Native app: no live backdrop blur at any size, and a light shadow + hairline
+   instead of the 80px diffuse drop (cheaper to composite on mid-range GPUs). */
+html.is-native-app .sheet-backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html.is-native-app .sheet {
+  box-shadow: 0 -6px 20px -10px rgba(23, 24, 19, 0.35);
+  border-top: 1px solid var(--line);
+}
+
 /* The sheet is its own world: containing it keeps the page behind from being
    laid out again every time the panel opens or one of its inputs changes. */
 .sheet {
@@ -2662,9 +2727,11 @@ textarea:focus-visible,
     background 0.25s ease;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .sheet-close:hover {
   transform: rotate(90deg);
   background: #fffdf8;
+}
 }
 
 .sheet-close svg {
@@ -2697,8 +2764,10 @@ textarea:focus-visible,
   color: var(--muted);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .sheet-back:hover {
   color: var(--ink);
+}
 }
 
 /* Word sheet */
@@ -2833,9 +2902,11 @@ textarea:focus-visible,
   color: var(--muted);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .sheet-rel:hover {
   background: var(--lime-wash);
   transform: translateY(-1px);
+}
 }
 
 .sheet-example {
@@ -3064,9 +3135,11 @@ textarea:focus-visible,
     transform 0.3s var(--ease-spring);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .history-item:hover {
   background: #fffdf8;
   transform: translateX(2px);
+}
 }
 
 .history-icon {
@@ -3195,7 +3268,6 @@ html.motion-ready .reveal.is-in .reveal {
 
 .reveal-blur {
   opacity: 0;
-  filter: blur(3px);
   transform: translateY(8px);
   animation: reveal-blur 260ms var(--ease-out) forwards;
   animation-delay: calc(var(--d, 0) * 35ms);
@@ -3247,7 +3319,6 @@ html.motion-ready .reveal.is-in .reveal {
 @keyframes reveal-blur {
   to {
     opacity: 1;
-    filter: blur(0);
     transform: translateY(0);
   }
 }
@@ -3261,12 +3332,10 @@ html.motion-ready .reveal.is-in .reveal {
   0% {
     opacity: 0;
     transform: translateY(0.38em) rotate(3deg);
-    filter: blur(4px);
   }
   100% {
     opacity: 1;
     transform: translateY(0) rotate(0);
-    filter: blur(0);
   }
 }
 
@@ -3321,9 +3390,10 @@ html.motion-ready .reveal.is-in .reveal {
 }
 
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgba(217, 255, 107, 0.55); }
-  70% { box-shadow: 0 0 0 12px rgba(217, 255, 107, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(217, 255, 107, 0); }
+  /* compositor-only: scale + fade the ring element instead of animating box-shadow */
+  0% { transform: scale(1); opacity: 0.55; }
+  70% { transform: scale(1.5); opacity: 0; }
+  100% { transform: scale(1); opacity: 0; }
 }
 
 /* ============================================================
@@ -3670,6 +3740,101 @@ html.motion-ready .reveal.is-in .reveal {
   transition:
     transform 260ms var(--ease-drawer),
     filter 220ms var(--ease-out);
+}
+
+/* L1 push-stack layer (slides in from right edge over kept-alive L0 screen) */
+.word-layer.is-push-layer {
+  top: 0;
+  border-radius: 0;
+  box-shadow: -8px 0 24px -10px rgba(23, 24, 19, 0.28);
+  transform: translate3d(100%, 0, 0);
+}
+
+.word-layer.is-push-layer.is-open {
+  transform: translate3d(0, 0, 0);
+  transition:
+    transform 280ms var(--ease-drawer),
+    filter 240ms var(--ease-out);
+}
+
+.word-layer.is-push-layer.is-closing {
+  transform: translate3d(100%, 0, 0);
+  transition:
+    transform 220ms var(--ease-drawer),
+    filter 200ms var(--ease-out);
+}
+
+.word-layer.is-edge-dragging {
+  transition: none !important;
+}
+
+/* In-place Ask AI overlay layer (stays on top of current word/deck without unmounting it) */
+.word-layer.is-reverse-layer > .layer-scroll {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.word-layer.is-reverse-layer .reverse-topbar {
+  flex: 0 0 auto;
+  margin: 0;
+  padding-inline: 18px;
+}
+
+.word-layer.is-reverse-layer .reverse-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 18px calc(92px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+}
+
+.word-layer.is-reverse-layer .reverse-composer {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(720px, calc(100% - 28px));
+  bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)) + var(--kb-inset, 0px));
+}
+
+.app.has-push-layer > .screen {
+  transform: translate3d(-12px, 0, 0) scale(0.985);
+  filter: brightness(0.94);
+  transition: transform 280ms var(--ease-drawer), filter 240ms var(--ease-out);
+  pointer-events: none;
+}
+
+/* Sticky headword in layer topbar once scrolled past hero */
+.word-layer .topbar-context {
+  position: relative;
+}
+
+.word-layer .topbar-sticky-word {
+  display: block;
+  position: absolute;
+  inset: 0;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+.word-layer.is-scrolled .topbar-context > .mono {
+  opacity: 0;
+  transition: opacity 160ms var(--ease-out);
+}
+
+.word-layer.is-scrolled .topbar-sticky-word {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .layer-scroll {
@@ -4053,9 +4218,14 @@ html.motion-ready .reveal.is-in .reveal {
   stroke: rgba(23, 24, 19, 0.62);
 }
 
-.cache-corner:hover,
+
 .cache-corner:focus-visible {
   opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+.cache-corner:hover {
+  opacity: 1;
+}
 }
 
 .cache-corner:active {
@@ -4064,8 +4234,8 @@ html.motion-ready .reveal.is-in .reveal {
 
 .cloud-corner {
   position: absolute;
-  left: 12px;
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  right: 12px;
+  top: calc(12px + var(--safe-top, 0px));
   z-index: 150;
   display: inline-flex;
   align-items: center;
@@ -4084,6 +4254,16 @@ html.motion-ready .reveal.is-in .reveal {
 }
 .cloud-corner[hidden] {
   display: none;
+}
+/* Docked into the top bar's action row (see dockCloudCorner in app.js). */
+.top-actions .cloud-corner {
+  position: relative;
+  inset: auto;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .cloud-corner svg {
   width: 15px;
@@ -6023,11 +6203,18 @@ html.motion-ready .reveal.is-in .reveal {
   transition: transform 0.3s var(--ease-spring), box-shadow 0.3s ease;
 }
 
-.translation-card:hover,
+
 .translation-card:focus-visible {
   transform: translateY(-2px);
   box-shadow: var(--shadow-card);
   outline: none;
+}
+@media (hover: hover) and (pointer: fine) {
+.translation-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card);
+  outline: none;
+}
 }
 
 .translation-card:active {
@@ -6267,10 +6454,15 @@ html.motion-ready .reveal.is-in .reveal {
     filter 0.22s ease;
 }
 
-.translator-style-chip.selected,
+.translator-style-chip.selected {
+  opacity: 1;
+  filter: none;
+}
+@media (hover: hover) and (pointer: fine) {
 .translator-style-chip:hover {
   opacity: 1;
   filter: none;
+}
 }
 
 .translator-style-chip.selected {
@@ -7388,9 +7580,11 @@ html.motion-ready .reveal.is-in .reveal {
   line-height: 1;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .poster-nav button:hover:not(:disabled) {
   background: var(--ink);
   color: var(--paper);
+}
 }
 
 .poster-nav button:disabled {
@@ -7433,9 +7627,11 @@ html.motion-ready .reveal.is-in .reveal {
   height: 11px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .poster-batch:hover:not(:disabled) {
   background: var(--ink);
   color: var(--paper);
+}
 }
 
 .poster-batch.is-loading {
@@ -7458,17 +7654,14 @@ html.motion-ready .reveal.is-in .reveal {
 @keyframes poster-print {
   0% {
     opacity: 0.08;
-    filter: blur(0.7px) contrast(0.88);
     transform: translateY(3px);
   }
   55% {
     opacity: 0.92;
-    filter: blur(0);
     transform: translateY(0.5px);
   }
   100% {
     opacity: 1;
-    filter: none;
     transform: translateY(0);
   }
 }
@@ -7509,18 +7702,22 @@ html.motion-ready .reveal.is-in .reveal {
   font-weight: 650;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .poster-picker:hover {
   background: var(--card);
   border-color: var(--line-strong);
+}
 }
 
 .poster-single {
   border-color: var(--ink);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .poster-single:hover:not(:disabled) {
   background: var(--ink);
   color: var(--paper);
+}
 }
 
 .poster-single svg {
@@ -7649,9 +7846,11 @@ html.motion-ready .reveal.is-in .reveal {
     color 0.2s ease;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .pos-tab:hover {
   border-color: var(--line-strong);
   color: var(--ink);
+}
 }
 
 .pos-tab.active {
@@ -7726,9 +7925,11 @@ html.motion-ready .reveal.is-in .reveal {
   line-height: 1;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .meaning-pager-arrow:hover {
   background: var(--ink);
   color: var(--paper);
+}
 }
 
 .meaning-pager-label {
@@ -7897,7 +8098,7 @@ html.motion-ready .reveal.is-in .reveal {
   }
 }
 
-@media (orientation: landscape) and (min-width: 720px) {
+@media (min-width: 960px) {
   body {
     overflow: hidden;
   }
@@ -7934,9 +8135,13 @@ html.motion-ready .reveal.is-in .reveal {
   }
 
   /* The module switch becomes a rail down the left edge. */
+  html {
+    --rail-w: 88px;
+  }
+
   .app {
     display: grid;
-    grid-template-columns: 88px minmax(0, 1fr);
+    grid-template-columns: var(--rail-w, 88px) minmax(0, 1fr);
   }
 
   /* One class deeper than the theme rules so the edges can move to the side. */
@@ -8385,7 +8590,9 @@ html.motion-ready .reveal.is-in .reveal {
   color: var(--ink);
   cursor: pointer;
 }
+@media (hover: hover) and (pointer: fine) {
 .example-speak:hover { border-color: var(--line-strong); }
+}
 .example-speak svg { width: 13px; height: 13px; }
 
 .example-hint {
@@ -8450,7 +8657,9 @@ html.motion-ready .reveal.is-in .reveal {
   font: inherit;
   color: inherit;
 }
+@media (hover: hover) and (pointer: fine) {
 .tree-main:hover .tree-text { text-decoration: underline; text-decoration-style: dotted; }
+}
 
 .tree-kind {
   flex: 0 0 auto;
@@ -8534,7 +8743,9 @@ html.motion-ready .reveal.is-in .reveal {
   cursor: pointer;
   transition: color 0.2s ease, border-color 0.2s ease;
 }
+@media (hover: hover) and (pointer: fine) {
 .onion-mark:hover { color: var(--ink); border-color: var(--ink); }
+}
 .onion-slot.is-open > .onion-mark { color: var(--ink); border-color: var(--ink); font-size: 0.44em; }
 .onion-wrap { display: none; }
 .onion-slot.is-open > .onion-wrap { display: inline; }
@@ -8563,8 +8774,12 @@ html.motion-ready .reveal.is-in .reveal {
   font-size: 0.78em;
   font-weight: 700;
 }
+@media (hover: hover) and (pointer: fine) {
 .onion-clause:hover { color: var(--ink); }
+}
+@media (hover: hover) and (pointer: fine) {
 .onion-clause:hover .kw { background: var(--lime); }
+}
 @keyframes onion-reveal {
   from { opacity: 0; letter-spacing: -0.05em; }
   to { opacity: 1; letter-spacing: -0.005em; }
@@ -8639,7 +8854,6 @@ html.motion-ready .reveal.is-in .reveal {
 .sentence-text { line-height: 1.8; letter-spacing: -0.012em; }
 
 .sentence-text .kw,
-.sentence-text .kw:hover,
 .sentence-text .kw:focus-visible {
   padding: 0;
   border: 0;
@@ -8652,9 +8866,23 @@ html.motion-ready .reveal.is-in .reveal {
   cursor: pointer;
   position: relative;
 }
+@media (hover: hover) and (pointer: fine) {
+.sentence-text .kw:hover {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  border-bottom: 2px solid var(--accent);
+  border-radius: 0;
+  cursor: pointer;
+  position: relative;
+}
+}
 .sentence-text .kw::after { display: none; }
 
-.sentence-text .kw[data-tip]:hover::before,
+
 .sentence-text .kw[data-tip]:focus-visible::before {
   content: attr(data-tip);
   position: absolute;
@@ -8676,6 +8904,29 @@ html.motion-ready .reveal.is-in .reveal {
   pointer-events: none;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
+@media (hover: hover) and (pointer: fine) {
+.sentence-text .kw[data-tip]:hover::before {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 7px 10px;
+  min-width: max-content;
+  max-width: 240px;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 8px;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0;
+  pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+}
 
 .onion-mark {
   border: 0;
@@ -8691,8 +8942,11 @@ html.motion-ready .reveal.is-in .reveal {
   cursor: pointer;
   transition: color 0.2s ease;
 }
-.onion-mark:hover,
+
 .onion-slot.is-open > .onion-mark { color: color-mix(in srgb, var(--ink) 62%, transparent); }
+@media (hover: hover) and (pointer: fine) {
+.onion-mark:hover { color: color-mix(in srgb, var(--ink) 62%, transparent); }
+}
 
 .onion-clause {
   border: 0 !important;
@@ -8717,7 +8971,9 @@ html.motion-ready .reveal.is-in .reveal {
 .onion-clause.depth-1 { color: color-mix(in srgb, var(--ink) 60%, transparent); font-size: 1em; }
 .onion-clause.depth-2 { color: color-mix(in srgb, var(--ink) 36%, transparent); font-size: 0.9em; }
 .onion-clause.depth-3 { color: color-mix(in srgb, var(--ink) 28%, transparent); font-size: 0.86em; }
+@media (hover: hover) and (pointer: fine) {
 .onion-clause:hover { color: color-mix(in srgb, var(--ink) 78%, transparent); }
+}
 .onion-clause .kw { border-bottom-width: 1.5px; }
 .onion-mark { font-size: 0.75em; }
 /* a small, quiet control that still reads as tappable */
@@ -8740,8 +8996,11 @@ html.motion-ready .reveal.is-in .reveal {
   vertical-align: 0.12em;
   cursor: pointer;
 }
-.onion-mark:hover,
+
 .onion-mark:focus-visible { background: var(--accent-wash); color: var(--accent-ink); }
+@media (hover: hover) and (pointer: fine) {
+.onion-mark:hover { background: var(--accent-wash); color: var(--accent-ink); }
+}
 .onion-slot.is-open > .onion-mark { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
 /* the other fold style: put the clause back in the sentence */
 .onion-block[data-fold="inline"] .onion-slot.is-open > .onion-wrap {
@@ -8780,7 +9039,9 @@ html.motion-ready .reveal.is-in .reveal {
   padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: var(--r-md);
   background: var(--paper-2); color: var(--ink);
 }
+@media (hover: hover) and (pointer: fine) {
 .template-row:hover { border-color: var(--ink); }
+}
 .template-head { display: flex; align-items: center; gap: 8px; }
 .template-head strong { font-size: 15px; font-weight: 700; }
 .template-badge {
@@ -9340,8 +9601,10 @@ html.motion-ready .reveal.reveal-soft.is-in {
   text-align: left;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reverse-card:hover {
   border-color: var(--ink);
+}
 }
 
 .reverse-index {
@@ -9461,8 +9724,10 @@ html.motion-ready .reveal.reveal-soft.is-in {
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reclassify-btn:hover {
   color: var(--ink);
+}
 }
 
 .reclassify-btn.is-current {
@@ -9800,8 +10065,10 @@ html.motion-ready .reveal.reveal-soft.is-in {
   text-align: left;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .construction-row:hover {
   border-color: var(--ink);
+}
 }
 
 .construction-text {
@@ -9912,8 +10179,10 @@ html.motion-ready .reveal.reveal-soft.is-in {
   pointer-events: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .sentence-page[data-view="segments"] .sentence-line .seg:hover {
   border-bottom-color: color-mix(in srgb, var(--ink) 72%, transparent);
+}
 }
 
 /* share card */
@@ -10065,10 +10334,16 @@ html.motion-ready .reveal.reveal-soft.is-in {
   opacity: 0.7;
 }
 
-.gen-meta-close:hover,
+
 .gen-meta-close:focus-visible {
   color: var(--ink);
   opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+.gen-meta-close:hover {
+  color: var(--ink);
+  opacity: 1;
+}
 }
 
 .page-gen-note {
@@ -10083,7 +10358,7 @@ html.motion-ready .reveal.reveal-soft.is-in {
 
 /* Very wide screens: keep the editorial column a sane width instead of
    stretching every card across the whole monitor. */
-@media (orientation: landscape) and (min-width: 1280px) {
+@media (min-width: 1280px) {
   .screen {
     width: 100%;
     max-width: 1240px;
@@ -10091,7 +10366,7 @@ html.motion-ready .reveal.reveal-soft.is-in {
   }
 }
 
-@media (orientation: landscape) and (min-width: 720px) {
+@media (min-width: 960px) {
   /* Give the home grid explicit rows: topbar, hero, manifesto, search + daily, recent, rss, salon, footer. */
   .screen[data-page="home"] > .topbar { grid-row: 1; grid-column: 1 / -1; }
   .screen[data-page="home"] .home-hero { grid-row: 2; grid-column: 1 / -1; }
@@ -10207,9 +10482,11 @@ html.motion-ready .reveal.reveal-soft.is-in {
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .provider-add:hover {
   color: var(--ink);
   border-color: var(--ink);
+}
 }
 
 .provider-form {
@@ -10334,9 +10611,11 @@ html.motion-ready .reveal.reveal-soft.is-in {
   font-weight: 600;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .provider-pick:hover {
   border-color: var(--ink);
   color: var(--ink);
+}
 }
 
 .provider-models {
@@ -10364,7 +10643,9 @@ html.motion-ready .reveal.reveal-soft.is-in {
 
 .provider-model-option:last-child { border-bottom: 0; }
 
+@media (hover: hover) and (pointer: fine) {
 .provider-model-option:hover { color: var(--ink); background: var(--card-soft, rgba(0,0,0,.03)); }
+}
 
 .provider-model-option.is-current {
   color: var(--ink);
@@ -10406,9 +10687,11 @@ html.motion-ready .reveal.reveal-soft.is-in {
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .provider-edit:hover {
   color: var(--ink);
   background: var(--card-soft, rgba(0,0,0,.03));
+}
 }
 
 
@@ -10523,10 +10806,16 @@ html.motion-ready .reveal.reveal-soft.is-in {
   color: var(--text-secondary);
 }
 
-.anchor:hover,
+
 .anchor[aria-expanded="true"] {
   color: var(--text-primary);
   background: var(--accent-wash);
+}
+@media (hover: hover) and (pointer: fine) {
+.anchor:hover {
+  color: var(--text-primary);
+  background: var(--accent-wash);
+}
 }
 
 .decision-popover {
@@ -10573,11 +10862,18 @@ html.motion-ready .reveal.reveal-soft.is-in {
   cursor: pointer;
 }
 
-.popover-drill:hover,
+
 .popover-drill:focus-visible {
   border-color: var(--accent);
   color: var(--accent-ink);
   background: var(--accent-wash);
+}
+@media (hover: hover) and (pointer: fine) {
+.popover-drill:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  background: var(--accent-wash);
+}
 }
 
 .popover-verdict {
@@ -10660,7 +10956,9 @@ html.motion-ready .reveal.reveal-soft.is-in {
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reverse-action:hover { color: var(--ink); border-color: var(--border-strong); }
+}
 
 .reverse-action-icon {
   display: inline-grid;
@@ -10712,11 +11010,17 @@ html.motion-ready .reveal.reveal-soft.is-in {
   cursor: pointer;
 }
 
-.reverse-narrative .anchor,
+.reverse-narrative .anchor {
+  display: inline !important;
+  width: auto !important;
+  height: auto !important;
+}
+@media (hover: hover) and (pointer: fine) {
 .reverse-narrative .anchor:hover {
   display: inline !important;
   width: auto !important;
   height: auto !important;
+}
 }
 
 /* The decision card docks above the composer; the prose is never covered. */
@@ -10945,9 +11249,11 @@ html.motion-ready .reveal.reveal-soft.is-in {
 .desk-pair .desk-note { margin: 6px 0 0; }
 .desk-pair.is-live { cursor: pointer; }
 
+@media (hover: hover) and (pointer: fine) {
 .desk-pair.is-live:hover {
   background: color-mix(in srgb, var(--ink) 7%, transparent);
   border-color: color-mix(in srgb, var(--ink) 12%, transparent);
+}
 }
 
 .desk-pair.is-active {
@@ -11015,8 +11321,11 @@ html.motion-ready .reveal.reveal-soft.is-in {
 }
 
 .dock-drill svg { transition: transform 0.15s var(--ease-paper); }
-.dock-drill:hover svg,
+
 .dock-drill:active svg { transform: translate(2px, -2px); }
+@media (hover: hover) and (pointer: fine) {
+.dock-drill:hover svg { transform: translate(2px, -2px); }
+}
 
 .anchor { transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
 
@@ -11239,12 +11548,20 @@ html.motion-ready .reveal.reveal-soft.is-in {
   text-decoration: none;
 }
 
-.rev-anchor:hover,
+
 .rev-anchor:focus-visible {
   color: var(--ink);
   background: color-mix(in srgb, var(--ink) 11%, transparent);
   text-decoration-color: var(--ink);
   outline: none;
+}
+@media (hover: hover) and (pointer: fine) {
+.rev-anchor:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+  text-decoration-color: var(--ink);
+  outline: none;
+}
 }
 
 /* Word tables in Reverse: restrained slow upward float on long-press before entry */
@@ -11340,7 +11657,9 @@ html.motion-ready .reveal.reveal-soft.is-in {
   transition: color 0.18s var(--ease-out), border-color 0.18s var(--ease-out);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reverse-chip:hover { color: var(--ink); border-color: var(--border-strong); }
+}
 .reverse-chip.is-icon { padding: 7px 9px; }
 .reverse-chip svg { width: 14px; height: 14px; }
 
@@ -11489,15 +11808,22 @@ html.motion-ready .reveal.reveal-soft.is-in {
   cursor: pointer;
 }
 .translation-example span { display: block; margin-top: 2px; font-size: 11.5px; color: var(--muted); }
+@media (hover: hover) and (pointer: fine) {
 .translation-example:hover { border-left-color: var(--ink); }
+}
 
 .chunk-example-link {
   cursor: pointer;
   border-bottom: 1px solid transparent;
 }
-.chunk-example-link:hover,
+
 .chunk-example-link:focus-visible {
   border-bottom-color: var(--line-strong);
+}
+@media (hover: hover) and (pointer: fine) {
+.chunk-example-link:hover {
+  border-bottom-color: var(--line-strong);
+}
 }
 
 /* The thread is reading material: let people select words and sentences. */
@@ -11662,9 +11988,14 @@ html[lang="en"] .translator-title em {
   font-weight: 500;
 }
 
-.app.is-l2-first .sentence-text .kw[data-tip]:hover::before,
+
 .app.is-l2-first .sentence-text .kw[data-tip]:focus-visible::before {
   display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+.app.is-l2-first .sentence-text .kw[data-tip]:hover::before {
+  display: none;
+}
 }
 
 /* ============================================================
@@ -12054,9 +12385,11 @@ html[lang="en"] .translator-title em {
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .rss-dispatch-origin:hover {
   color: var(--ink);
   border-bottom-color: var(--ink);
+}
 }
 
 /* Settings -> Reading RSS card */
@@ -12790,3 +13123,26 @@ html[data-lang-mode="pure-en"] .practice-natural-en {
 
 
 
+
+/* Long history / wordbook lists: off-screen rows skip layout & paint. */
+.history-item,
+.saved-row,
+.wb-list-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 68px;
+}
+
+.history-more {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 4px;
+}
+
+/* Wide layouts: the left rail owns --rail-w, so the fixed reverse composer is centred in the
+   content column (#screen) instead of the full viewport, and never slides under the rail. */
+@media (min-width: 960px) {
+  .screen[data-page="reverse"] .reverse-composer {
+    left: calc(var(--rail-w, 88px) + (100% - var(--rail-w, 88px)) / 2);
+    width: min(700px, calc(100% - var(--rail-w, 88px) - 28px));
+  }
+}

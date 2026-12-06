@@ -1,7 +1,7 @@
 /* ============================================================
    talk. — Pure English Literary Serif System & Anti-Tofu Fallback
    Self-hosted SIL OFL-1.1 Variable WOFF2 pairing (Fraunces + Newsreader)
-   scoped exclusively to html[data-lang-mode="pure-en"] across all 7 themes.
+   scoped exclusively to html[data-lang-mode="pure-en"] across all 8 themes.
    ============================================================ */
 
 @font-face {
@@ -561,7 +561,10 @@ html[data-lang-mode="pure-en"][data-pure-en-fonts="fallback"][data-theme] {
     Cambria, "Times New Roman", var(--pure-en-cjk-fallback);
 }
 
-@media (orientation: landscape) and (min-width: 720px) {
+@media (min-width: 960px) {
+  html[data-lang-mode="pure-en"][data-theme] {
+    --rail-w: 108px;
+  }
   html[data-lang-mode="pure-en"][data-theme] .app {
     grid-template-columns: 108px minmax(0, 1fr);
   }

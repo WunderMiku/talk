@@ -345,7 +345,7 @@ export function createWordView({
                   ${icon("arrowUpRight", "family-arrow")}
                 </span>
                 <strong class="family-word">${esc(item.word)}</strong>
-                <span class="family-gloss" data-l2-mask>${esc(glossOf(item))}</span>
+                <span class="family-gloss"${pureEn ? "" : " data-l2-mask"}>${esc(glossOf(item))}</span>
               </button>`).join("")}
           </div>
         </section>` : ""}
@@ -360,7 +360,7 @@ export function createWordView({
                 ${word.synonyms.map((item) => `
                   <button class="rel-chip" type="button" data-action="word-layer" data-word="${attr(item.word)}" data-cache-word="${attr(item.word)}" data-gloss="${attr(glossOf(item))}" data-pos="${attr(item.pos)}" data-relation="近义词">
                     <span class="rel-word">${esc(item.word)}</span>
-                    <span class="rel-gloss" data-l2-mask>${esc(glossOf(item))}</span>
+                    <span class="rel-gloss"${pureEn ? "" : " data-l2-mask"}>${esc(glossOf(item))}</span>
                   </button>`).join("")}
               </div>
             </div>
@@ -370,7 +370,7 @@ export function createWordView({
                 ${word.antonyms.map((item) => `
                   <button class="rel-chip" type="button" data-action="word-layer" data-word="${attr(item.word)}" data-cache-word="${attr(item.word)}" data-gloss="${attr(glossOf(item))}" data-pos="${attr(item.pos)}" data-relation="反义词">
                     <span class="rel-word">${esc(item.word)}</span>
-                    <span class="rel-gloss" data-l2-mask>${esc(glossOf(item))}</span>
+                    <span class="rel-gloss"${pureEn ? "" : " data-l2-mask"}>${esc(glossOf(item))}</span>
                   </button>`).join("")}
               </div>
             </div>

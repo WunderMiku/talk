@@ -197,30 +197,31 @@ memory                                   记法
 ### 按压、排版与复制
 
 - **词头排版 Token**：`css/styles.css` 在 `:root` 统一声明 `--lh-display: 1.18`、`--lh-display-phrase: 1.22`、`--lh-ui-single: 1.38`、`--hero-subrow-gap: 12px`，并由 `.word-subrow` 自己持有与上方标题的间距，防止 Android/桌面字体下 `q / y / g / p / j` 下伸部被音标行或 `overflow: hidden` 遮挡裁切。
-- **Pure English 文艺衬线与五层防方框中文回落**：`css/pure-en-serif.css` 与 `fonts/` 随仓库托管 **SIL OFL-1.1** 开源可变字体 `Fraunces`（标题/词头/品牌，支持 `SOFT`/`WONK`/`opsz` 轴）与 `Newsreader`（正文/真斜体引语/小号标签自动光学字号 + `font-size-adjust: from-font` 视觉稳定），仅在 `html[data-lang-mode="pure-en"]` 下生效并覆盖 7 套主题。为防止中文、音标或特殊符号出现方框（`□`），采用五层保护：① WOFF2 `@font-face` 严格限定拉丁 `unicode-range`（彻底排除 CJK 与音标区）；② `TalkCjkLiterary` 将 `normal` 与 `italic` 均绑定到直立系统宋体/黑体并做 `size-adjust` 度量对齐；③ 完整操作系统衬线→无衬线兜底链 `--pure-en-cjk-fallback` 与 IPA 专属栈 `--pure-en-ipa`；④ `font-size-adjust: from-font` 搭配 `@supports not` 降级；⑤ `js/i18n.js` 运行期扫描 CJK 节点及输入框输入事件标定 `data-cjk-fallback="1"` 并通过 `ensurePureEnFonts()` 检测字体加载态（失败平滑退回系统衬线）。
-- **按压动效**：可点元素统一悬停 `translate: 0 -1px`、按下 `0 1px`（160ms / 120ms，`--ease-out-expo`）；`prefers-reduced-motion` 下不位移。
-- **复制入口**：统一走 `data-action="copy-text"` + `data-copy`，复制成功弹「已复制」。
+- **Pure English 文艺衬线与五层防方框中文回落**：`css/pure-en-serif.css` 与 `fonts/` 随仓库托管 **SIL OFL-1.1** 开源可变字体 `Fraunces`（标题/词头/品牌，支持 `SOFT`/`WONK`/`opsz` 轴）与 `Newsreader`（正文/真斜体引语/小号标签自动光学字号 + `font-size-adjust: from-font` 视觉稳定），仅在 `html[data-lang-mode="pure-en"]` 下生效并覆盖 8 套主题。为防止中文、音标或特殊符号出现方框（`□`），采用五层保护：① WOFF2 `@font-face` 严格限定拉丁 `unicode-range`（彻底排除 CJK 与音标区）；② `TalkCjkLiterary` 将 `normal` 与 `italic` 均绑定到直立系统宋体/黑体并做 `size-adjust` 度量对齐；③ 完整操作系统衬线→无衬线兜底链 `--pure-en-cjk-fallback` 与 IPA 专属栈 `--pure-en-ipa`；④ `font-size-adjust: from-font` 搭配 `@supports not` 降级；⑤ `js/i18n.js` 运行期扫描 CJK 节点及输入框输入事件标定 `data-cjk-fallback="1"` 并通过 `ensurePureEnFonts()` 检测字体加载态（失败平滑退回系统衬线）。
+- **按压动效与分级震动**：所有 `:hover` 统一收拢进 `@media (hover: hover) and (pointer: fine)` 消除触屏粘滞；在 `.is-native-app` 下由 `js/core/actions.js` 统一接入轻触（7ms）/ 确认（12ms）分级触觉反馈；`prefers-reduced-motion` 下不位移。
+- **复制入口**：统一走 `data-action="copy-text"` + `data-copy-text`（兼容回退 `data-copy`），复制成功弹「已复制」。
 
 ## 主题系统
 
-主题是「基础 token + 覆盖文件」的结构：
+主题是「基础 token + 惰性按需覆盖文件」的结构：
 
 ```text
 css/theme.css        基础 token 契约（Paper 就是它本身）
-css/themes/*.css     其余六套主题覆盖（still / constructivist / swiss-lab / topo-acid / archive-grid / retro-stub）
+css/themes/*.css     其余七套主题覆盖（still / constructivist / swiss-lab / topo-acid / archive-grid / retro-stub / oxford-press），均以 media="not all" 挂载，仅激活主题切为 media="all"
+css/native-app.css   Capacitor APK / Android WebView 原生外壳层（底部导航、12px 字号底线、轻阴影与触控热区）
 js/theme.js          注册表：id / label / themeColor / accent / accentFill / css / copyKey / description / exampleStyle
 js/content.js        基础文案 + themeCopy[<id>] 的主题语气改写
 js/prompts.js        与主题无关，主题不影响提示词
 ```
 
-`theme.js` 的 `apply()` 负责写 `<html data-theme>`、切换 `theme-color`、更新激活样式表；`list()` 直接喂给 **设置 → 外观** 的双列主题网格。完整步骤见 [THEME.md](../THEME.md)。
+`theme.js` 的 `apply()` 负责写 `<html data-theme>`、切换 `theme-color`、仅解锁当前主题样式表；`list()` 直接喂给 **设置 → 外观** 的双列主题网格。完整步骤见 [THEME.md](../THEME.md)。
 
 主题**不参与组件布局**。版式差异（比如横屏间距）走 `styles.css` 里的 `--word-*` 变量，而不是在主题文件里写 `!important` 覆写。
 
-## 滚动与入场
+## 滚动、保活与入场
 
-- 页面自己滚 `.screen`，不滚 `body`；平滑滚动用 `vendor/lenis.min.js`（1.1.20，随仓库提交，SW 预缓存），在 `setupSmoothScroll()` 里 `wrapper` 与 `content` 都指向 `.screen`，`lerp 0.09`、`smoothWheel true`、`syncTouch false`（触屏保持原生）。
-- 路由切换用 `scrollScreenTo(0, true)` 复位，并在换页后 `lenis.resize()` 重算高度；`reduce-motion` 下完全不创建 Lenis。
+- 页面自己滚 `.screen`，不滚 `body`；`#screen` 内维护词典 / 翻译 / 精读三个 L0 常驻保活面板（`.l0-pane`），切 Tab 保留滚动位置与输入草稿；在 `.is-native-app` 下从首页进入词条 / 意群 / 句子 / 语境寻词走 `#layer-root` 右侧推入栈并支持左边缘右滑跟手返回。
+- 桌面精细指针端按需启用平滑滚动，触屏 / 原生 WebView 保持原生滚动零空转 rAF；`reduce-motion` 下完全不创建 Lenis。
 - 嵌套滚动区（设置弹层、翻译结果区、精读工作区）标 `data-lenis-prevent`，滚轮/触摸在其中不会被页面接管。
 - 入场用 `IntersectionObserver`：`.reveal` 按 section 触发；`html.motion-ready` 由 head 内联脚本在首帧前加上，超时自动摘除，保证 JS 异常时内容仍可见。
 
@@ -270,7 +271,7 @@ python3 -m http.server 8080     # 或任意静态服务器
 
 ## 自动化测试
 
-`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **15 组 98 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini）、核心工具与数据归一化、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词（含常见搭配抽屉、词册叠加关闭还原与切换语言保留复制图标 SVG）、意群、语境寻词多轮追问/重试/单词表格长按上浮进入/问 AI 返回原页面/纯英不误包注释/中文不科普中文词本身、句子三视角切分、长文精读与经典外刊 A4 打印版式、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与减弱动态可见性、全 7 主题宽屏沙龙与三模式滑块对齐/层级对比、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷、RSS 订阅/首页固定/全文抓取直达精读、Pure English 文艺衬线字体与防方框回落，以及抽屉下拉手势关闭与每日一词动态水印回归。细节见 [TESTING.md](TESTING.md)。
+`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **16 组 99 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini）、核心工具与数据归一化、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词（含常见搭配抽屉、词册叠加关闭还原与切换语言保留复制图标 SVG）、意群、语境寻词多轮追问/重试/单词表格长按上浮进入/问 AI 页内浮层不离开原词页/纯英不误包注释/中文不科普中文词本身、句子三视角切分、长文精读与经典外刊 A4 打印版式、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与减弱动态可见性、全 8 主题宽屏沙龙与三模式滑块对齐/层级对比、Oxford Press 英伦辞书无默认荧光色残留、L0 三 Tab 保活草稿与 `deckAutoSpeak` 持久化、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷、RSS 订阅/首页固定/全文抓取直达精读、Pure English 文艺衬线字体与防方框回落，以及抽屉下拉手势关闭与每日一词动态水印回归。细节见 [TESTING.md](TESTING.md)。
 
 ## 手工验收清单
 

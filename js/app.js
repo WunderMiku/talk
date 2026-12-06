@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "338"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "339"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -121,6 +121,30 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     cloudCorner.dataset.status = badge.status;
     cloudCorner.setAttribute("aria-label", label);
     cloudCorner.title = label;
+  }
+
+  // The cloud-sync badge lives in the top bar next to the settings entry (never in the
+  // bottom-left corner, where it collided with composers and the wide-screen rail).
+  // It is re-docked whenever a page re-renders its top bar; with no top bar it floats top-right.
+  function dockCloudCorner() {
+    if (!cloudCorner || !screen) return;
+    const slot = screen.querySelector(".topbar .top-actions");
+    if (slot) {
+      if (cloudCorner.parentElement !== slot) slot.prepend(cloudCorner);
+    } else if (app && cloudCorner.parentElement !== app) {
+      app.appendChild(cloudCorner);
+    }
+  }
+  if (cloudCorner && screen && typeof MutationObserver === "function") {
+    let dockRaf = 0;
+    new MutationObserver(() => {
+      if (dockRaf) return;
+      dockRaf = window.requestAnimationFrame(() => {
+        dockRaf = 0;
+        dockCloudCorner();
+      });
+    }).observe(screen, { childList: true, subtree: true });
+    dockCloudCorner();
   }
 
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -338,7 +362,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     usableApiKey,
     toast
   });
-  const { getAudioStats, clearAudioCache, refreshTtsError, speakText } = tts;
+  const { stopSpeech, getAudioStats, clearAudioCache, refreshTtsError, speakText } = tts;
 
   const sheets = createSheetController({
     state,
@@ -535,6 +559,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     reverseStyleName,
     modelLookup,
     closeAllWordLayers: (...args) => layers.closeAllWordLayers(...args),
+    openReverseLayer: (...args) => layers.openReverseLayer(...args),
+    openWordLayer: (...args) => layers.openWordLayer(...args),
+    openChunkLayer: (...args) => layers.openChunkLayer(...args),
     captureReturnOrigin: () => ({
       route: state.route ? { ...state.route } : { name: "home" },
       scrollTop: screen?.scrollTop || 0,
@@ -590,6 +617,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     updateCacheCorner,
     hideCacheCorner,
     updateScrollLock,
+    speakText,
+    stopSpeech,
     toast
   });
   const {
@@ -730,7 +759,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   function applyL2FirstMode() {
-    const on = Boolean(state.settings?.l2First);
+    // Pure English is already monolingual: "English first" has nothing to mask there.
+    const on = !window.TALK_I18N?.isPureEnglish && Boolean(state.settings?.l2First);
     app?.classList.toggle("is-l2-first", on);
     $$('[data-action="toggle-l2-first"]').forEach((btn) => {
       btn.classList.toggle("is-active", on);
@@ -1034,17 +1064,108 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     refreshCacheBorders();
   }
 
+  const L0_ROUTE_NAMES = new Set(["home", "translator", "reader"]);
+  const L1_PUSH_ROUTES = new Set(["word", "chunk", "sentence", "reverse"]);
+  const l0ScrollTop = { home: 0, translator: 0, reader: 0 };
+  const l0Mounted = { home: false, translator: false, reader: false };
+  const l0Fragments = Object.create(null);
+  let l0HomeHistorySig = "";
+  let nativePushRecord = null;
+  let suppressNativePushPop = false;
+
+  function isNativeAppShell() {
+    return typeof document !== "undefined" && document.documentElement.classList.contains("is-native-app");
+  }
+
+  function currentHistorySig() {
+    return (state.history || []).slice(0, 12).map((h) => `${h.type}:${h.query}`).join("|");
+  }
+
+  function parkActiveL0(routeName) {
+    if (!screen || !L0_ROUTE_NAMES.has(routeName) || !l0Mounted[routeName]) return;
+    l0ScrollTop[routeName] = screen.scrollTop || 0;
+    const frag = document.createDocumentFragment();
+    while (screen.firstChild) frag.appendChild(screen.firstChild);
+    if (frag.childNodes.length) l0Fragments[routeName] = frag;
+  }
+
+  function invalidateL0Panes(exceptName = "") {
+    for (const key of Object.keys(l0Mounted)) {
+      if (key !== exceptName) {
+        l0Mounted[key] = false;
+        delete l0Fragments[key];
+      }
+    }
+  }
+
+  function handleNativePushPop() {
+    if (suppressNativePushPop) return;
+    nativePushRecord = null;
+    app?.classList.remove("has-push-layer", "is-detail-page");
+    if (state.route && state.route.name !== "home") {
+      state.route = { name: "home" };
+      state.module = "dictionary";
+      if (screen) screen.dataset.page = "home";
+      document.title = pageTitle(state.route);
+      updateModuleBar();
+      const targetUrl = routeHash(state.route);
+      if (location.hash !== targetUrl) {
+        try { history.replaceState({ route: state.route, depth: 0 }, "", targetUrl); } catch (_) { /* no-op */ }
+      }
+      if (l0Mounted.home && currentHistorySig() !== l0HomeHistorySig && screen) {
+        const prevVal = $("#search-input", screen)?.value || "";
+        screen.innerHTML = pageHtml(state.route);
+        l0HomeHistorySig = currentHistorySig();
+        screen.querySelectorAll(".reveal, .reveal-item").forEach((el) => el.classList.add("is-in"));
+        const inp = $("#search-input", screen);
+        if (inp && prevVal) inp.value = prevVal;
+        applyCacheDisplay();
+        refreshCacheBorders(screen);
+        window.TALK_I18N?.apply(screen);
+      }
+      scrollScreenTo(l0ScrollTop.home || 0, true);
+    }
+  }
+
   function refreshThemedPage() {
     if (!screen || !state.route || state.route.name === "loading") return;
+    if (nativePushRecord?.el?.isConnected) {
+      const html = pageHtml(state.route);
+      if (html) {
+        layers.replaceLayerContent(nativePushRecord, html);
+        nativePushRecord.el.querySelectorAll(".reveal, .reveal-item").forEach((el) => el.classList.add("is-in"));
+      }
+      invalidateL0Panes("");
+      updateModuleBar();
+      applyContentCopy();
+      window.TALK_I18N?.apply(document.body);
+      return;
+    }
     const html = pageHtml(state.route);
     if (!html) return;
     const prevScroll = screen.scrollTop;
     const prevReverseScroll = $(".reverse-page", screen)?.scrollTop || 0;
+    const prevSearchVal = state.route.name === "home" ? ($("#search-input", screen)?.value || "") : "";
+    const prevTransVal = state.route.name === "translator" ? ($("#translator-input", screen)?.value || "") : "";
     screen.innerHTML = html;
+    if (L0_ROUTE_NAMES.has(state.route.name)) {
+      l0Mounted[state.route.name] = true;
+      delete l0Fragments[state.route.name];
+      if (state.route.name === "home") l0HomeHistorySig = currentHistorySig();
+    }
+    invalidateL0Panes(state.route.name);
     screen.querySelectorAll(".reveal, .reveal-item").forEach((element) => element.classList.add("is-in"));
+    if (prevSearchVal) {
+      const inp = $("#search-input", screen);
+      if (inp) inp.value = prevSearchVal;
+    }
+    if (prevTransVal) {
+      const inp = $("#translator-input", screen);
+      if (inp) inp.value = prevTransVal;
+    }
     enhanceWordColumns(screen);
     applyCacheDisplay();
-    refreshCacheBorders();
+    refreshCacheBorders(screen);
     updateModuleBar();
     applyContentCopy();
     window.TALK_I18N?.apply(document.body);
@@ -1094,6 +1215,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   function setupSmoothScroll() {
     if (reduceMotion || !window.Lenis || lenis) return;
+    // Native WebView / touch devices scroll natively: no Lenis, no idle rAF loop.
+    if (document.documentElement.classList.contains("is-native-app")
+      || window.matchMedia?.("(pointer: coarse)").matches) return;
     try {
       lenis = new Lenis({
         wrapper: screen,
@@ -1303,11 +1427,76 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
     const apply = (withViewTransition = false) => {
       if (!screen) return;
+      const canNativePush = isNativeAppShell()
+        && L1_PUSH_ROUTES.has(route.name)
+        && (prevRoute?.name === "home" || Boolean(nativePushRecord?.el?.isConnected))
+        && l0Mounted.home;
+
+      if (canNativePush) {
+        if (prevRoute?.name === "home") l0ScrollTop.home = screen.scrollTop || 0;
+        state.route = route;
+        state.module = "dictionary";
+        closeTranslationWorkspace({ immediate: true });
+        closeSheet({ immediate: true });
+        const html = pageHtml(route);
+        const label = route.word || route.chunk || route.query || route.name;
+        if (nativePushRecord?.el?.isConnected) {
+          nativePushRecord.kind = route.name;
+          nativePushRecord.word = label;
+          nativePushRecord.query = label;
+          nativePushRecord.el.dataset.page = route.name;
+          nativePushRecord.el.dataset.layerKind = route.name;
+          layers.replaceLayerContent(nativePushRecord, html);
+        } else {
+          closeAllWordLayers({ immediate: true });
+          nativePushRecord = layers.mountWordLayer({
+            word: label,
+            query: label,
+            data: route.name === "word" ? getWord(route) : route.name === "chunk" ? getChunk(route) : null,
+            origin: "talk.",
+            relation: "",
+            depth: 1,
+            content: html,
+            kind: route.name,
+            push: true,
+            immediate: Boolean(instant),
+            options: { onPop: () => handleNativePushPop() }
+          });
+        }
+        app?.classList.add("has-push-layer", "is-detail-page");
+        if (route.name === "word") {
+          const word = getWord(route);
+          if (word) {
+            schedulePrefetch(word);
+            scheduleThemeExamples(word);
+          }
+        } else {
+          cancelPrefetch();
+        }
+        document.title = pageTitle(route);
+        window.TALK_I18N?.apply(nativePushRecord.el);
+        return;
+      }
+
       if (prevRoute?.name === "reader" && route.name !== "reader") {
         window.TALK_READER?.onBeforeLeave?.(screen);
       }
+      if (prevRoute && L0_ROUTE_NAMES.has(prevRoute.name) && prevRoute.name !== route.name) {
+        parkActiveL0(prevRoute.name);
+      }
+
+      if (nativePushRecord?.el?.isConnected) {
+        suppressNativePushPop = true;
+        nativePushRecord = null;
+        closeAllWordLayers({ immediate: true });
+        suppressNativePushPop = false;
+        app?.classList.remove("has-push-layer");
+      }
+
       state.route = route;
       screen.dataset.page = route.name;
+      // Native tab bar steps aside on secondary pages (see css/native-app.css).
+      app?.classList.toggle("is-detail-page", !L0_ROUTE_NAMES.has(route.name));
       screen.classList.remove("is-swipe-selecting");
       const moduleChanged = state.module !== nextModule;
       state.module = nextModule;
@@ -1317,14 +1506,46 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       closeAllWordLayers({ immediate: true });
       // Drop observed nodes from the outgoing page before it is discarded.
       revealObserver?.disconnect();
-      screen.innerHTML = pageHtml(route);
+
+      const isL0 = L0_ROUTE_NAMES.has(route.name);
+      let keptAlive = false;
+      if (isL0 && l0Mounted[route.name] && l0Fragments[route.name]) {
+        const frag = l0Fragments[route.name];
+        delete l0Fragments[route.name];
+        if (route.name === "home" && currentHistorySig() !== l0HomeHistorySig) {
+          const prevVal = frag.querySelector("#search-input")?.value || "";
+          screen.innerHTML = pageHtml(route);
+          l0HomeHistorySig = currentHistorySig();
+          const inp = $("#search-input", screen);
+          if (inp && prevVal) inp.value = prevVal;
+        } else {
+          screen.replaceChildren(frag);
+          keptAlive = true;
+        }
+      } else if (isL0 && prevRoute?.name === route.name && l0Mounted[route.name] && screen.childElementCount > 0) {
+        keptAlive = true;
+      } else {
+        screen.innerHTML = pageHtml(route);
+        if (isL0) {
+          l0Mounted[route.name] = true;
+          if (route.name === "home") l0HomeHistorySig = currentHistorySig();
+        }
+      }
+
       screen.classList.toggle("reveal-soft-mode", revealMode === "soft");
-      applyInputMode($("#search-input"), "en");
-      enhanceWordColumns(screen);
+      if (!keptAlive) {
+        applyInputMode($("#search-input", screen), "en");
+        enhanceWordColumns(screen);
+      }
       applyCacheDisplay();
       refreshCacheBorders(screen);
-      scrollScreenTo(0, true);
-      if (withViewTransition || isCrossModule || isReaderRoute) {
+      const nextScrollTop = (returnOrigin && Number.isFinite(returnOrigin.scrollTop) && returnOrigin.scrollTop > 0)
+        ? returnOrigin.scrollTop
+        : (keptAlive ? (l0ScrollTop[route.name] || 0) : 0);
+      scrollScreenTo(nextScrollTop, true);
+      if (keptAlive) {
+        screen.querySelectorAll(".reveal:not(.is-in), .reveal-item:not(.is-in)").forEach((el) => el.classList.add("is-in"));
+      } else if (withViewTransition || isCrossModule || isReaderRoute) {
         observeReveals(screen, { syncAboveFold: true });
       } else {
         queueReveal(screen);
@@ -1349,8 +1570,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         state.moduleGlideTimer = 0;
       }
       if (isCrossModule && !reduceMotion) {
-        void screen.offsetWidth;
-        screen.classList.add("is-module-glide");
+        window.requestAnimationFrame(() => {
+          if (!screen) return;
+          screen.classList.add("is-module-glide");
+        });
         const finishGlide = () => {
           screen.classList.remove("is-module-glide");
           if (state.moduleGlideListener) {
@@ -1369,9 +1592,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         state.moduleGlideListener = onAnimEnd;
         screen.addEventListener("animationend", onAnimEnd);
         state.moduleGlideTimer = window.setTimeout(finishGlide, 240);
-      } else if (!withViewTransition && !isCrossModule && !isReaderRoute && !instant) {
-        void screen.offsetWidth;
-        screen.classList.add("is-entering");
+      } else if (!withViewTransition && !isCrossModule && !isReaderRoute && !instant && !keptAlive) {
+        window.requestAnimationFrame(() => {
+          if (!screen) return;
+          screen.classList.add("is-entering");
+        });
         if (screenEnterTimer) window.clearTimeout(screenEnterTimer);
         screenEnterTimer = window.setTimeout(() => {
           screenEnterTimer = 0;
@@ -1379,11 +1604,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         }, 1300);
       }
       document.title = pageTitle(route);
-      window.TALK_I18N?.apply(document.body);
+      if (!keptAlive) window.TALK_I18N?.apply(screen);
       if (returnOrigin) {
-        if (Number.isFinite(returnOrigin.scrollTop) && returnOrigin.scrollTop > 0) {
-          scrollScreenTo(returnOrigin.scrollTop, true);
-        }
         if (Array.isArray(returnOrigin.layers) && returnOrigin.layers.length) {
           layers.restoreWordLayers(returnOrigin.layers);
         }
@@ -1397,14 +1619,16 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         });
       }
       if (route.name === "reader") {
-        window.TALK_READER?.onMount?.(screen);
-        if (screen.scrollTop > 0) scrollScreenTo(screen.scrollTop, true);
+        window.TALK_READER?.onMount?.(screen, { keptAlive });
+        if (!keptAlive && screen.scrollTop > 0) scrollScreenTo(screen.scrollTop, true);
       }
       if (route.name === "translator") {
-        updateTranslatorLanguage({ syncInputMode: true });
-        updateTranslatorStyleControls();
+        if (!keptAlive) {
+          updateTranslatorLanguage({ syncInputMode: true });
+          updateTranslatorStyleControls();
+        }
         if (route.text) {
-          const field = $("#translator-input");
+          const field = $("#translator-input", screen);
           if (field) field.value = route.text;
           updateTranslatorLanguage();
           openTranslationWorkspace(route.text);
@@ -1645,8 +1869,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       ind.style.width = `${w}px`;
       ind.style.height = `${h}px`;
       ind.style.transform = `translate(${x}px, ${y}px)`;
-      void ind.offsetWidth;
-      ind.style.transition = prev;
+      window.requestAnimationFrame(() => {
+        if (ind.isConnected) ind.style.transition = prev;
+      });
     } else {
       ind.style.width = `${w}px`;
       ind.style.height = `${h}px`;
@@ -1817,8 +2042,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       const card = $(".search-card");
       if (card) {
         card.classList.remove("is-shaking");
-        void card.offsetWidth;
-        card.classList.add("is-shaking");
+        window.requestAnimationFrame(() => {
+          if (card.isConnected) card.classList.add("is-shaking");
+        });
       }
       toast("先输入一个单词或一句话");
       return;
@@ -2271,6 +2497,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   window.addEventListener("talk:lang-change", () => {
+    applyL2FirstMode();
     document.title = pageTitle(state.route);
     if (state.route?.name === "reader") {
       window.TALK_READER?.onLangChange?.();

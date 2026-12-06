@@ -37,7 +37,7 @@
 | **长文精读本** | 粘贴或导入英文长文 / Markdown，或直接从 **RSS 订阅源**点开文章进入精读；自动生成全文导读、精读前提示、逐段精读与降阶版对照；行内点词底部速查、一键收藏、**导出可装订 PDF** |
 | **词汇书库** | 历史与收藏统一收进时钟抽屉，内置「密集书库」与自定义分册，支持 **AI 自动归类（零丢失审计）**、后台并发批量预加载、词册左右滑动速刷以及 `.txt` / CSV / JSON 导入导出 |
 | **主题沙龙 & RSS 来信** | 首页每日一词（自动过滤贬义词 + 东西方节日彩蛋）、支持固定一个 **RSS 订阅源**展示编辑部风格最新文章，以及 AI 策展「主题词展」与 1080px 分享长图 |
-| **七套完整主题** | Paper、Still、Constructivist、Swiss Lab、Topo Acid、Archive Grid、Retro Stub，支持一键切换与中文 / English / Pure English 三档语言模式 |
+| **八套完整主题** | Paper、Still、Constructivist、Swiss Lab、Topo Acid、Archive Grid、Retro Stub、Oxford Press，支持惰性按需激活、一键切换与中文 / English / Pure English 三档语言模式 |
 | **三大原生模型协议** | 原生支持 **OpenAI 兼容**、**Anthropic (Claude Messages API)**、**Google Gemini**，支持拉取模型列表、扩展思考配置与一键连通测试 |
 | **多端与离线** | PWA 离线可用 + Capacitor 打包 **Android 原生 APK**（原生返回键、状态栏与手势适配）；全量 IndexedDB 永久缓存，支持 JSON 备份恢复 |
 
@@ -96,9 +96,9 @@
 
 ---
 
-## 七套主题与四分类设置
+## 八套主题与四分类设置
 
-七套主题不只是换颜色，还自带独立的文案语气、边框几何、字重比例与排版性格：
+八套主题不只是换颜色，还自带独立的文案语气、边框几何、字重比例与排版性格：
 
 | 主题 | 视觉性格 |
 | :--- | :--- |
@@ -109,6 +109,7 @@
 | **Topo Acid** | 工业终端：纸白切角面板与唯一信号黄 |
 | **Archive Grid** | 实验记录终端：细线窗口与酸性绿高亮 |
 | **Retro Stub** | 票根拼贴：米纸、墨线、检票章与虚线路线 |
+| **Oxford Press** | 英伦辞书：温润书纸、英国赛车绿、勃艮第酒红与经典衬线排印（专为 Pure English 细读打磨） |
 
 <p align="center">
   <img src="docs/screenshots/home-paper.jpg" width="265" alt="Paper 主题">
@@ -185,14 +186,15 @@ css/theme.css             基础设计 token（Paper）
 css/styles.css            核心布局、排版 token（--lh-display*）、组件与响应式规则
 css/print-reader.css      长文精读本与 PDF 打印装订样式
 css/pure-en-serif.css     Pure English 文艺衬线字体系统（Fraunces + Newsreader）与防方框中文回落
-css/themes/               其余六套主题覆盖（still / constructivist / swiss-lab / topo-acid / archive-grid / retro-stub）
+css/native-app.css        Capacitor Android 原生壳层样式（底部单手导航、字号底线、轻阴影与触控热区）
+css/themes/               其余七套主题覆盖（still / constructivist / swiss-lab / topo-acid / archive-grid / retro-stub / oxford-press）
 fonts/                    自托管 SIL OFL-1.1 可变衬线字体（Fraunces + Newsreader WOFF2）与开源许可
 js/llm-client.js          统一模型传输层（OpenAI / Anthropic Claude / Gemini 流式、重试与探测）
-js/app.js                 应用入口：依赖装配、路由、动效与 __TALK_BRIDGE__
+js/app.js                 应用入口：依赖装配、L0 三 Tab 保活路由、L1 推入详情栈与 __TALK_BRIDGE__
 js/content.js             基础文案与各主题语气改写
 js/prompts.js             静态系统提示词（最大化供应商前缀缓存命中）
 js/data.js                内置离线示例词条
-js/theme.js               七套主题注册表
+js/theme.js               八套主题注册表与惰性 CSS 激活
 js/i18n.js                中文 / English / Pure English 三档语言映射与沉浸模式
 js/wordbooks.js           词汇书库引擎（多书库、AI 零丢失分册、导入导出）
 js/doc-parser.js          长文精读解析器（Markdown / 纯文本）

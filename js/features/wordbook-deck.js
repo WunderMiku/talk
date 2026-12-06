@@ -45,15 +45,39 @@ export function shouldCommitSwipe({ dx = 0, durationMs = 200, viewportWidth = 39
   return abs >= 32 && velocity >= 0.42;
 }
 
-const GESTURE_EXCLUDED_SELECTOR = [
-  ".h-scroll",
-  ".meaning-pager",
-  ".recent-row",
+const HARD_EXCLUDED_SELECTOR = [
   "input",
   "textarea",
   "select",
   "[contenteditable='true']"
 ].join(",");
+
+const NESTED_SCROLLER_SELECTOR = [
+  ".h-scroll",
+  ".meaning-pager",
+  ".recent-row"
+].join(",");
+
+const SYSTEM_EDGE_GUARD_PX = 16;
+
+function fireDeckTick(ms = 8) {
+  try {
+    if (window.TalkHaptics?.tick) {
+      window.TalkHaptics.tick(ms);
+    } else {
+      navigator.vibrate?.(ms);
+    }
+  } catch (_) { /* no-op */ }
+}
+
+function canNestedScrollerConsume(scroller, dx) {
+  if (!scroller || !scroller.isConnected) return false;
+  const maxScroll = scroller.scrollWidth - scroller.clientWidth;
+  if (maxScroll <= 2) return false;
+  if (dx > 0) return scroller.scrollLeft > 1;
+  if (dx < 0) return scroller.scrollLeft < maxScroll - 1;
+  return false;
+}
 
 /**
  * Attaches horizontal swipe-through physics to a wordbook deck layer element.
@@ -79,8 +103,48 @@ export function attachDeckSwipeGesture({
   let armedDir = 0; // -1 (next) | 1 (prev) | 0
   let animating = false;
 
-  const getScrollEl = () => layerEl.querySelector(".layer-scroll");
-  const getEdgePill = () => layerEl.querySelector(".wb-deck-edge-pill");
+  // Per-gesture cached DOM & geometry to avoid layout reads on every touchmove.
+  let cachedScrollEl = null;
+  let cachedPill = null;
+  let cachedWidth = 390;
+  let nestedScroller = null;
+
+  // Single-frame rAF batching + interruptible transition timers.
+  let moveRafId = 0;
+  let pendingDx = 0;
+  let animOutTimer = 0;
+  let animInTimer = 0;
+  let animInRaf1 = 0;
+  let animInRaf2 = 0;
+  let pendingStepDelta = 0;
+
+  const getScrollEl = () => cachedScrollEl?.isConnected ? cachedScrollEl : layerEl.querySelector(".layer-scroll");
+  const getEdgePill = () => cachedPill?.isConnected ? cachedPill : layerEl.querySelector(".wb-deck-edge-pill");
+
+  function clearMoveRaf() {
+    if (moveRafId) {
+      window.cancelAnimationFrame(moveRafId);
+      moveRafId = 0;
+    }
+  }
+
+  function interruptAnimation() {
+    if (!animating) return;
+    if (animOutTimer) { window.clearTimeout(animOutTimer); animOutTimer = 0; }
+    if (animInTimer) { window.clearTimeout(animInTimer); animInTimer = 0; }
+    if (animInRaf1) { window.cancelAnimationFrame(animInRaf1); animInRaf1 = 0; }
+    if (animInRaf2) { window.cancelAnimationFrame(animInRaf2); animInRaf2 = 0; }
+    const delta = pendingStepDelta;
+    pendingStepDelta = 0;
+    animating = false;
+    const scrollEl = getScrollEl();
+    if (scrollEl) {
+      scrollEl.style.transition = "none";
+      scrollEl.style.transform = "";
+      scrollEl.style.opacity = "";
+    }
+    if (delta) onStep?.(delta, { animateFromDir: delta });
+  }
 
   function hideEdgePill() {
     const pill = getEdgePill();
@@ -111,61 +175,15 @@ export function attachDeckSwipeGesture({
     hideEdgePill();
     if (spring && !reduceMotion) {
       window.setTimeout(() => {
-        if (el.isConnected) el.style.transition = "";
+        if (el.isConnected && !tracking) el.style.transition = "";
       }, 380);
     }
   }
 
-  function onTouchStart(event) {
-    if (animating || !isTopLayer()) return;
-    const deck = getDeck();
-    if (!deck || !Array.isArray(deck.items) || deck.items.length < 1) return;
-    if (event.touches.length !== 1) return;
-    if (event.target?.closest?.(GESTURE_EXCLUDED_SELECTOR)) return;
-
-    const touch = event.touches[0];
-    tracking = true;
-    axis = null;
-    startX = touch.clientX;
-    startY = touch.clientY;
-    lastX = touch.clientX;
-    startTime = performance.now();
-    armedDir = 0;
-  }
-
-  function onTouchMove(event) {
-    if (!tracking || animating || !isTopLayer()) return;
-    if (event.touches.length !== 1) {
-      tracking = false;
-      resetTransform(getScrollEl(), { spring: true });
-      return;
-    }
-    const touch = event.touches[0];
-    const dx = touch.clientX - startX;
-    const dy = touch.clientY - startY;
-    lastX = touch.clientX;
-
-    if (!axis) {
-      const absX = Math.abs(dx);
-      const absY = Math.abs(dy);
-      if (absX < 10 && absY < 10) return;
-      if (absX > absY * 1.35) {
-        axis = "x";
-        const scrollEl = getScrollEl();
-        if (scrollEl) scrollEl.style.transition = "none";
-      } else {
-        axis = "y";
-        tracking = false;
-        return;
-      }
-    }
-
-    if (axis !== "x") return;
-    if (event.cancelable) event.preventDefault();
-
+  function applyDragFrame(dx) {
     const deck = getDeck();
     if (!deck) return;
-    const width = layerEl.clientWidth || window.innerWidth || 390;
+    const width = cachedWidth;
     const goingPrev = dx > 0;
     const targetIdx = goingPrev ? deck.index - 1 : deck.index + 1;
     const hasNeighbor = targetIdx >= 0 && targetIdx < deck.items.length;
@@ -194,7 +212,7 @@ export function attachDeckSwipeGesture({
       const nextArmed = armed ? (goingPrev ? 1 : -1) : 0;
       if (nextArmed && nextArmed !== armedDir) {
         armedDir = nextArmed;
-        try { navigator.vibrate?.(8); } catch (_) { /* no-op */ }
+        fireDeckTick(8);
       } else if (!nextArmed) {
         armedDir = 0;
       }
@@ -208,11 +226,89 @@ export function attachDeckSwipeGesture({
     }
   }
 
+  function onTouchStart(event) {
+    if (!isTopLayer()) return;
+    const deck = getDeck();
+    if (!deck || !Array.isArray(deck.items) || deck.items.length < 1) return;
+    if (event.touches.length !== 1) return;
+    if (event.target?.closest?.(HARD_EXCLUDED_SELECTOR)) return;
+
+    const width = layerEl.clientWidth || window.innerWidth || 390;
+    const touch = event.touches[0];
+    // Preserve Android / iOS system edge-back gesture band on outer edges.
+    if (touch.clientX < SYSTEM_EDGE_GUARD_PX || touch.clientX > width - SYSTEM_EDGE_GUARD_PX) return;
+
+    // Allow rapid continuous swiping by interrupting any in-flight card glide.
+    if (animating) interruptAnimation();
+
+    cachedScrollEl = layerEl.querySelector(".layer-scroll");
+    cachedPill = layerEl.querySelector(".wb-deck-edge-pill");
+    cachedWidth = width;
+    nestedScroller = event.target?.closest?.(NESTED_SCROLLER_SELECTOR) || null;
+
+    tracking = true;
+    axis = null;
+    startX = touch.clientX;
+    startY = touch.clientY;
+    lastX = touch.clientX;
+    startTime = performance.now();
+    armedDir = 0;
+    pendingDx = 0;
+  }
+
+  function onTouchMove(event) {
+    if (!tracking || !isTopLayer()) return;
+    if (event.touches.length !== 1) {
+      clearMoveRaf();
+      tracking = false;
+      resetTransform(getScrollEl(), { spring: true });
+      return;
+    }
+    const touch = event.touches[0];
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    lastX = touch.clientX;
+
+    if (!axis) {
+      const absX = Math.abs(dx);
+      const absY = Math.abs(dy);
+      if (absX < 7 && absY < 7) return;
+      if (absX > absY * 1.05) {
+        // Yield to a nested horizontal scroller only if it actually overflows and can scroll in this direction.
+        if (nestedScroller && canNestedScrollerConsume(nestedScroller, dx)) {
+          axis = "y";
+          tracking = false;
+          return;
+        }
+        axis = "x";
+        const scrollEl = getScrollEl();
+        if (scrollEl) scrollEl.style.transition = "none";
+      } else {
+        axis = "y";
+        tracking = false;
+        return;
+      }
+    }
+
+    if (axis !== "x") return;
+    if (event.cancelable) event.preventDefault();
+
+    pendingDx = dx;
+    if (!moveRafId) {
+      moveRafId = window.requestAnimationFrame(() => {
+        moveRafId = 0;
+        if (tracking && axis === "x") applyDragFrame(pendingDx);
+      });
+    }
+  }
+
   function finishGesture(cancelled = false) {
     if (!tracking) return;
+    clearMoveRaf();
     tracking = false;
     const wasX = axis === "x";
     axis = null;
+    nestedScroller = null;
     if (!wasX) return;
 
     const deck = getDeck();
@@ -224,7 +320,7 @@ export function attachDeckSwipeGesture({
 
     const dx = lastX - startX;
     const durationMs = performance.now() - startTime;
-    const width = layerEl.clientWidth || window.innerWidth || 390;
+    const width = cachedWidth;
     const goingPrev = dx > 0;
     const delta = goingPrev ? -1 : 1;
     const targetIdx = deck.index + delta;
@@ -243,6 +339,7 @@ export function attachDeckSwipeGesture({
 
     // Commit transition: glide out smoothly, swap content, then spring in from opposite edge.
     hideEdgePill();
+    fireDeckTick(8);
     if (reduceMotion) {
       scrollEl.style.transition = "none";
       scrollEl.style.transform = "";
@@ -252,34 +349,48 @@ export function attachDeckSwipeGesture({
     }
 
     animating = true;
+    pendingStepDelta = delta;
     const outX = goingPrev ? Math.round(width * 0.36) : -Math.round(width * 0.36);
-    scrollEl.style.transition = "transform 0.16s cubic-bezier(0.32, 0, 0.67, 0), opacity 0.14s ease";
+    scrollEl.style.transition = "transform 0.14s cubic-bezier(0.32, 0, 0.67, 0), opacity 0.12s ease";
     scrollEl.style.transform = `translate3d(${outX}px, 0, 0)`;
     scrollEl.style.opacity = "0";
 
-    window.setTimeout(() => {
+    animOutTimer = window.setTimeout(() => {
+      animOutTimer = 0;
       if (!layerEl.isConnected) {
         animating = false;
+        pendingStepDelta = 0;
         return;
       }
+      pendingStepDelta = 0;
       onStep?.(delta, { animateFromDir: delta });
       const inX = goingPrev ? -Math.round(width * 0.24) : Math.round(width * 0.24);
       scrollEl.style.transition = "none";
       scrollEl.style.transform = `translate3d(${inX}px, 0, 0)`;
       scrollEl.style.opacity = "0.08";
-      void scrollEl.offsetWidth;
-      scrollEl.style.transition = "transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease";
-      scrollEl.style.transform = "translate3d(0, 0, 0)";
-      scrollEl.style.opacity = "1";
-      window.setTimeout(() => {
-        if (scrollEl.isConnected) {
-          scrollEl.style.transition = "";
-          scrollEl.style.transform = "";
-          scrollEl.style.opacity = "";
-        }
-        animating = false;
-      }, 340);
-    }, 155);
+      animInRaf1 = window.requestAnimationFrame(() => {
+        animInRaf1 = 0;
+        animInRaf2 = window.requestAnimationFrame(() => {
+          animInRaf2 = 0;
+          if (!scrollEl.isConnected) {
+            animating = false;
+            return;
+          }
+          scrollEl.style.transition = "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease";
+          scrollEl.style.transform = "translate3d(0, 0, 0)";
+          scrollEl.style.opacity = "1";
+          animInTimer = window.setTimeout(() => {
+            animInTimer = 0;
+            if (scrollEl.isConnected && !tracking) {
+              scrollEl.style.transition = "";
+              scrollEl.style.transform = "";
+              scrollEl.style.opacity = "";
+            }
+            animating = false;
+          }, 300);
+        });
+      });
+    }, 135);
   }
 
   function onTouchEnd() {
@@ -319,6 +430,11 @@ export function attachDeckSwipeGesture({
   return {
     playBoundaryBounce,
     destroy() {
+      clearMoveRaf();
+      if (animOutTimer) window.clearTimeout(animOutTimer);
+      if (animInTimer) window.clearTimeout(animInTimer);
+      if (animInRaf1) window.cancelAnimationFrame(animInRaf1);
+      if (animInRaf2) window.cancelAnimationFrame(animInRaf2);
       layerEl.removeEventListener("touchstart", onTouchStart);
       layerEl.removeEventListener("touchmove", onTouchMove);
       layerEl.removeEventListener("touchend", onTouchEnd);

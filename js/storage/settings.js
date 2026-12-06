@@ -21,7 +21,8 @@ export const PREFERENCE_FIELDS = [
   "foldMode",
   "showGenMeta",
   "reverseMaxTokens",
-  "l2First"
+  "l2First",
+  "deckAutoSpeak"
 ];
 export const EXAMPLE_STYLE_KEY = "talk.exampleStyles.v1";
 export const HISTORY_KEY = "talk.history.v1";
@@ -57,7 +58,8 @@ export const DEFAULT_SETTINGS = {
   qwenTtsVoice: "longanhuan_v3.1",
   showGenMeta: true,
   reverseMaxTokens: 1500,
-  l2First: false
+  l2First: false,
+  deckAutoSpeak: false
 };
 
 export const DETAIL_LEVELS = {

@@ -95,6 +95,9 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     private int lastBottomDp = -1;
+    private int lastTopDp = -1;
+    private int lastImeDp = -1;
+    private boolean lastImeOpen = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -115,18 +118,25 @@ public class MainActivity extends BridgeActivity {
                 );
                 Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
                 boolean imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime()) && ime.bottom > 0;
-                // Keep top safely below status bar / punch-hole.
+                // True edge-to-edge: the root view keeps top padding 0 so web content bleeds behind the
+                // status bar; the status-bar height is handed to CSS as --safe-top (dp) instead.
                 // When keyboard is closed, keep bottom padding 0 so canvas bleeds behind the gesture bar.
                 // When keyboard is open, pad by ime.bottom so WebView shrinks above the IME and fixed composers ride on top.
                 int bottomPad = imeVisible ? ime.bottom : 0;
-                if (view.getPaddingLeft() != bars.left || view.getPaddingTop() != bars.top
+                if (view.getPaddingLeft() != bars.left || view.getPaddingTop() != 0
                         || view.getPaddingRight() != bars.right || view.getPaddingBottom() != bottomPad) {
-                    view.setPadding(bars.left, bars.top, bars.right, bottomPad);
+                    view.setPadding(bars.left, 0, bars.right, bottomPad);
                 }
-                float density = getResources().getDisplayMetrics().density;
-                int nextBottomDp = imeVisible ? 0 : Math.round(bars.bottom / Math.max(density, 1f));
-                if (nextBottomDp != lastBottomDp) {
+                float density = Math.max(getResources().getDisplayMetrics().density, 1f);
+                int nextBottomDp = imeVisible ? 0 : Math.round(bars.bottom / density);
+                int nextTopDp = Math.round(bars.top / density);
+                int nextImeDp = imeVisible ? Math.round(ime.bottom / density) : 0;
+                if (nextBottomDp != lastBottomDp || nextTopDp != lastTopDp
+                        || nextImeDp != lastImeDp || imeVisible != lastImeOpen) {
                     lastBottomDp = nextBottomDp;
+                    lastTopDp = nextTopDp;
+                    lastImeDp = nextImeDp;
+                    lastImeOpen = imeVisible;
                     pushSafeBottom();
                 }
                 return WindowInsetsCompat.CONSUMED;
@@ -136,6 +146,11 @@ public class MainActivity extends BridgeActivity {
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView wv = this.bridge.getWebView();
+            // GPU-composited WebView layer + pre-rastered off-screen tiles: smoother scroll, no resume flash.
+            wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                wv.getSettings().setOffscreenPreRaster(true);
+            }
             wv.addJavascriptInterface(new TalkPrintBridge(), "TalkPrintBridge");
             wv.addJavascriptInterface(new TalkSystemBars(), "TalkSystemBars");
             wv.addJavascriptInterface(new TalkHaptics(), "TalkHaptics");
@@ -170,7 +185,11 @@ public class MainActivity extends BridgeActivity {
     private void pushSafeBottom() {
         WebView webView = bridge != null ? bridge.getWebView() : null;
         if (webView == null || lastBottomDp < 0) return;
-        final String js = "document.documentElement.style.setProperty('--native-safe-bottom','" + lastBottomDp + "px');";
+        final String js = "(function(){var r=document.documentElement;"
+            + "r.style.setProperty('--native-safe-bottom','" + lastBottomDp + "px');"
+            + "r.style.setProperty('--safe-top','" + Math.max(lastTopDp, 0) + "px');"
+            + "r.style.setProperty('--ime-height','" + Math.max(lastImeDp, 0) + "px');"
+            + "r.classList.toggle('is-ime-open'," + (lastImeOpen ? "true" : "false") + ");})();";
         webView.post(() -> webView.evaluateJavascript(js, null));
     }
 
@@ -223,7 +242,8 @@ public class MainActivity extends BridgeActivity {
                 Window window = getWindow();
                 try {
                     int parsed = Color.parseColor(colorHex != null ? colorHex.trim() : "#F3F0E7");
-                    window.setStatusBarColor(parsed);
+                    // Edge-to-edge: the status bar stays transparent so page content flows behind it.
+                    window.setStatusBarColor(Color.TRANSPARENT);
                     window.getDecorView().setBackgroundColor(parsed);
                 } catch (IllegalArgumentException ignored) { }
                 window.setNavigationBarColor(Color.TRANSPARENT);

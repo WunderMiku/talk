@@ -46,46 +46,57 @@ export function createSheetController({
     return `<button class="sheet-head-back" type="button" data-action="${attr(backAction)}" aria-label="${attr(backLabel)}">${icon("arrowLeft")}<span>${esc(backLabel)}</span></button>`;
   }
 
+  function syncSheetHead(sheet, { kicker, title, backAction, backLabel }) {
+    sheet.setAttribute("aria-label", title);
+    const kickerEl = $(".sheet-head .mono", sheet);
+    if (kickerEl) kickerEl.textContent = kicker;
+    const titleEl = $(".sheet-title", sheet);
+    if (titleEl) titleEl.textContent = title;
+    const head = $(".sheet-head", sheet);
+    if (!head) return;
+    const oldBack = $(".sheet-head-back", head);
+    if (backAction) {
+      if (oldBack) {
+        oldBack.dataset.action = backAction;
+        oldBack.setAttribute("aria-label", backLabel);
+        const span = $("span", oldBack);
+        if (span) span.textContent = backLabel;
+      } else {
+        head.insertAdjacentHTML("afterbegin", renderSheetBackMarkup(backAction, backLabel));
+      }
+    } else if (oldBack) {
+      oldBack.remove();
+    }
+  }
+
+  // The shell (.sheet-backdrop + .sheet) is created once and parked (hidden)
+  // between uses; only #sheet-scroll content is rebuilt on every open.
   function openSheetShell({ kicker, title, reuse = false, backAction = "", backLabel = "返回" }) {
     state.sheetOpenedAt = performance.now();
     if (state.sheetCloseTimer) {
       window.clearTimeout(state.sheetCloseTimer);
       state.sheetCloseTimer = null;
     }
-    const existingBackdrop = $(".sheet-backdrop", overlayRoot);
-    const existingSheet = $(".sheet", overlayRoot);
-    if (reuse && existingBackdrop && existingSheet && $("#sheet-scroll", overlayRoot)) {
+    let backdropEl = $(".sheet-backdrop", overlayRoot);
+    let sheetEl = $(".sheet", overlayRoot);
+    const hasShell = Boolean(backdropEl && sheetEl && $("#sheet-scroll", overlayRoot));
+    const parked = hasShell && sheetEl.hidden;
+
+    if (hasShell && !parked) {
+      // Visible (or mid-close) shell: keep it in place, never replay the entry animation.
       sheetAnimToken += 1;
-      existingSheet.setAttribute("aria-label", title);
-      const kickerEl = $(".sheet-head .mono", existingSheet);
-      if (kickerEl) kickerEl.textContent = kicker;
-      const titleEl = $(".sheet-title", existingSheet);
-      if (titleEl) titleEl.textContent = title;
-      const head = $(".sheet-head", existingSheet);
-      if (head) {
-        const oldBack = $(".sheet-head-back", head);
-        if (backAction) {
-          if (oldBack) {
-            oldBack.dataset.action = backAction;
-            oldBack.setAttribute("aria-label", backLabel);
-            const span = $("span", oldBack);
-            if (span) span.textContent = backLabel;
-          } else {
-            head.insertAdjacentHTML("afterbegin", renderSheetBackMarkup(backAction, backLabel));
-          }
-        } else if (oldBack) {
-          oldBack.remove();
-        }
-      }
+      syncSheetHead(sheetEl, { kicker, title, backAction, backLabel });
+      if (!reuse) resetSheetBody(sheetEl);
       state.sheetOpen = true;
       updateScrollLock();
-      existingBackdrop.classList.add("show");
-      existingSheet.classList.add("show");
+      backdropEl.classList.add("show");
+      sheetEl.classList.add("show");
       return;
     }
 
     const token = ++sheetAnimToken;
-    overlayRoot.innerHTML = `
+    if (!hasShell) {
+      overlayRoot.innerHTML = `
       <div class="sheet-backdrop" data-action="close-sheet"></div>
       <section class="sheet" role="dialog" aria-modal="true" aria-label="${attr(title)}" tabindex="-1">
         <div class="sheet-handle" aria-hidden="true"></div>
@@ -99,10 +110,15 @@ export function createSheetController({
         </div>
         <div class="sheet-scroll" id="sheet-scroll" data-lenis-prevent></div>
       </section>`;
-
-    const sheetEl = $(".sheet", overlayRoot);
-    const backdropEl = $(".sheet-backdrop", overlayRoot);
-    bindSheetDragDismiss(sheetEl, backdropEl);
+      backdropEl = $(".sheet-backdrop", overlayRoot);
+      sheetEl = $(".sheet", overlayRoot);
+      bindSheetDragDismiss(sheetEl, backdropEl);
+    } else {
+      syncSheetHead(sheetEl, { kicker, title, backAction, backLabel });
+      resetSheetBody(sheetEl);
+      backdropEl.hidden = false;
+      sheetEl.hidden = false;
+    }
 
     state.sheetOpen = true;
     updateScrollLock();
@@ -117,6 +133,33 @@ export function createSheetController({
     });
   }
 
+  function resetSheetBody(sheet) {
+    // Per-use modifier classes (tone-*, translation-detail-sheet, ...) never leak between uses.
+    sheet.className = sheet.classList.contains("show") ? "sheet show" : "sheet";
+    const scroller = $("#sheet-scroll", sheet);
+    if (scroller) {
+      scroller.replaceChildren();
+      scroller.scrollTop = 0;
+    }
+  }
+
+  function parkSheetShell() {
+    const backdrop = $(".sheet-backdrop", overlayRoot);
+    const sheet = $(".sheet", overlayRoot);
+    if (!backdrop || !sheet) {
+      overlayRoot.replaceChildren();
+      return;
+    }
+    backdrop.classList.remove("show");
+    sheet.className = "sheet";
+    sheet.style.transform = "";
+    backdrop.style.opacity = "";
+    const scroller = $("#sheet-scroll", sheet);
+    if (scroller) scroller.replaceChildren();
+    backdrop.hidden = true;
+    sheet.hidden = true;
+  }
+
   function bindSheetDragDismiss(sheet, backdrop) {
     if (!sheet || sheet.dataset.dragBound === "1") return;
     sheet.dataset.dragBound = "1";
@@ -126,8 +169,29 @@ export function createSheetController({
     let startAt = 0;
     let dragging = false;
     let lastDy = 0;
+    let sheetHeight = 400; // cached once per gesture; pointermove never reads layout
+    let rafId = 0;
+
+    // One write per frame: translate + scrim opacity are coalesced into a single rAF.
+    const paint = () => {
+      rafId = 0;
+      const y = lastDy >= 0 ? lastDy : -Math.min(28, Math.abs(lastDy) * 0.18);
+      sheet.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0)`;
+      if (backdrop && lastDy >= 0) {
+        const progress = Math.min(1, lastDy / (sheetHeight * 0.85));
+        backdrop.style.opacity = String(Math.max(0.15, 1 - progress * 0.85));
+      }
+    };
+
+    const cancelPaint = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
 
     const resetTransform = () => {
+      cancelPaint();
       sheet.classList.remove("is-dragging");
       sheet.style.transform = "";
       if (backdrop) backdrop.style.opacity = "";
@@ -147,6 +211,7 @@ export function createSheetController({
       startAt = performance.now();
       dragging = false;
       lastDy = 0;
+      sheetHeight = Math.max(240, sheet.offsetHeight || 400);
     });
 
     sheet.addEventListener("pointermove", (e) => {
@@ -170,14 +235,8 @@ export function createSheetController({
         try { sheet.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
       }
       // Downward tracks 1:1; upward past rest applies rubber-band damping (friction over hard stop).
-      const y = dy >= 0 ? dy : -Math.min(28, Math.abs(dy) * 0.18);
       lastDy = dy;
-      sheet.style.transform = `translateY(${y.toFixed(1)}px)`;
-      if (backdrop && dy >= 0) {
-        const height = Math.max(240, sheet.getBoundingClientRect().height || 400);
-        const progress = Math.min(1, dy / (height * 0.85));
-        backdrop.style.opacity = String(Math.max(0.15, 1 - progress * 0.85));
-      }
+      if (!rafId) rafId = window.requestAnimationFrame(paint);
     });
 
     const finishDrag = (e, canceled = false) => {
@@ -188,20 +247,26 @@ export function createSheetController({
       try { sheet.releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
       const elapsed = Math.max(16, performance.now() - startAt);
       const velocity = lastDy / elapsed; // px/ms
-      const height = Math.max(240, sheet.getBoundingClientRect().height || 400);
-      const shouldDismiss = !canceled && (lastDy > Math.min(140, height * 0.28) || (lastDy > 48 && velocity > 0.45));
-      resetTransform();
+      const shouldDismiss = !canceled && (lastDy > Math.min(140, sheetHeight * 0.28) || (lastDy > 48 && velocity > 0.45));
       if (shouldDismiss) {
-        closeSheet();
+        // Hand over from the dragged position: flush the last offset, restore the
+        // transition and let closeSheet() glide to the closed state (no snap-back).
+        cancelPaint();
+        paint();
+        sheet.classList.remove("is-dragging");
+        closeSheet({ fromDrag: true });
+        return;
       }
+      resetTransform();
     };
 
     sheet.addEventListener("pointerup", (e) => finishDrag(e, false));
     sheet.addEventListener("pointercancel", (e) => finishDrag(e, true));
   }
 
-  function closeSheet({ immediate = false } = {}) {
-    if (!state.sheetOpen && !overlayRoot.firstElementChild) return;
+  function closeSheet({ immediate = false, fromDrag = false } = {}) {
+    const shellEl = $(".sheet", overlayRoot);
+    if (!state.sheetOpen && (!shellEl || shellEl.hidden)) return;
     sheetAnimToken += 1;
     if (state.settingsOpen) flushSettingsDraft();
     state.settingsOpen = false;
@@ -218,14 +283,20 @@ export function createSheetController({
         window.clearTimeout(state.sheetCloseTimer);
         state.sheetCloseTimer = null;
       }
-      overlayRoot.replaceChildren();
+      parkSheetShell();
       return;
     }
     backdrop?.classList.remove("show");
     sheet?.classList.remove("show");
+    if (fromDrag) {
+      // Inline drag offsets would pin the sheet; release them so the CSS
+      // transition carries it from the finger position to the closed state.
+      if (sheet) sheet.style.transform = "";
+      if (backdrop) backdrop.style.opacity = "";
+    }
     if (state.sheetCloseTimer) window.clearTimeout(state.sheetCloseTimer);
     state.sheetCloseTimer = window.setTimeout(() => {
-      overlayRoot.replaceChildren();
+      parkSheetShell();
       state.sheetCloseTimer = null;
     }, 300);
   }

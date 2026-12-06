@@ -6,7 +6,8 @@
  *
  * Adding a theme:
  *   1. create css/themes/<id>.css with a [data-theme="<id>"] block
- *   2. add css/themes/<id>.css to index.html and to the SHELL list in sw.js
+ *   2. add css/themes/<id>.css to index.html (with media="not all": theme.js flips the
+ *      active theme's link to media="all") and to the SHELL list in sw.js
  *   3. register the entry below (css + copyKey + label + accent)
  *   4. add a TALK_CONTENT.themeCopy[<id>] block when it needs its own voice
  */
@@ -92,6 +93,17 @@
       copyKey: "retro-stub",
       description: "票根拼贴：米纸、墨线、检票章与一条虚线路线",
       exampleStyle: "旅途与票根口吻的英语"
+    },
+    "oxford-press": {
+      id: "oxford-press",
+      label: "Oxford Press",
+      themeColor: "#f6f1e6",
+      accent: "#1c4a38",
+      accentFill: "#1c4a38",
+      css: "css/themes/oxford-press.css",
+      copyKey: "oxford-press",
+      description: "英伦辞书：温润书纸、英国赛车绿与经典衬线排印",
+      exampleStyle: "克制优雅、注重措辞分寸的英式书面英语"
     }
   };
 
@@ -124,9 +136,23 @@
     document.head.appendChild(link);
   }
 
+  // Lazy theme CSS: every css/themes/*.css <link> ships with media="not all" so the
+  // browser never matches the unused themes' selectors. Only the active theme's
+  // sheet is flipped to media="all"; the rest stay parked.
+  function syncThemeStyles(theme) {
+    Array.prototype.forEach.call(document.querySelectorAll('link[rel="stylesheet"]'), (link) => {
+      const href = (link.getAttribute("href") || "").split("?")[0];
+      if (href.indexOf("css/themes/") !== 0 || !/\.css$/.test(href)) return;
+      const active = Boolean(theme.css) && href === theme.css;
+      const next = active ? "all" : "not all";
+      if (link.media !== next) link.media = next;
+    });
+  }
+
   function apply(id) {
     const theme = metaOf(id);
     ensureStyles(theme);
+    syncThemeStyles(theme);
     document.documentElement.dataset.theme = theme.id;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", theme.themeColor);

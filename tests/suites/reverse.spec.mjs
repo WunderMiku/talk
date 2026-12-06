@@ -190,21 +190,25 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     t.expect(page.errors).toEqual([]);
   });
 
-  s.test("Ask AI returns to the exact originating word page or wordbook deck instead of jumping to Home", async (state, t) => {
+  s.test("Ask AI opens as an in-place overlay without leaving the originating word page or wordbook deck", async (state, t) => {
     const page = await state.env.newPage();
 
-    // 1) Main word page -> Ask AI -> Back -> returns to that word page.
+    // 1) Main word page -> Ask AI -> opens overlay while keeping word page mounted underneath -> Back pops overlay immediately.
     await page.open("/");
     await page.fill("#search-input", "serendipity");
     await page.click(".search-submit");
     await page.waitForPage("word");
     await page.click('[data-action="ask-ai-about"]');
-    await page.waitForPage("reverse");
-    await page.click('[data-action="back"]');
-    await page.waitForPage("word");
+    await page.waitForSelector('.word-layer.is-reverse-layer.is-open [data-action="back"]');
+    // Originating word page stays mounted in #screen without navigating away!
+    t.expect(await page.evaluate(() => document.getElementById("screen")?.dataset?.page)).toBe("word");
+    t.expect(await page.textContent("#screen .word-title")).toBe("serendipity");
+    await page.click('.word-layer.is-reverse-layer.is-open [data-action="back"]');
+    await page.waitForSelector(".word-layer.is-reverse-layer", { state: "detached" });
+    t.expect(await page.evaluate(() => document.getElementById("screen")?.dataset?.page)).toBe("word");
     t.expect(await page.textContent(".word-title")).toBe("serendipity");
 
-    // 2) Wordbook deck word layer -> Ask AI -> Back -> restores the exact wordbook deck item.
+    // 2) Wordbook deck word layer -> Ask AI -> overlays on top of deck without closing it -> Back reveals exact deck item.
     await page.click('[data-action="save"]');
     await page.click('[data-action="back"]');
     await page.waitForPage("home");
@@ -217,9 +221,11 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     await page.locator('[data-action="saved-item"]').first().click();
     await page.waitForSelector(".word-layer.has-deck.is-open .word-title");
     await page.click('.word-layer.has-deck.is-open [data-action="ask-ai-about"]');
-    await page.waitForPage("reverse");
+    await page.waitForSelector('.word-layer.is-reverse-layer.is-open [data-action="back"]');
+    // Wordbook deck layer stays alive underneath (marked is-behind, not torn down).
+    t.expect(await page.locator(".word-layer.has-deck.is-behind").count()).toBe(1);
 
-    await page.click('[data-action="back"]');
+    await page.click('.word-layer.is-reverse-layer.is-open [data-action="back"]');
     await page.waitForSelector(".word-layer.has-deck.is-open .word-title");
     t.expect(await page.textContent(".word-layer.has-deck.is-open .word-title")).toBe("serendipity");
     t.expect(await page.locator(".word-layer.has-deck .wb-deck-bar").count()).toBe(1);

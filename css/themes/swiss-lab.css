@@ -144,11 +144,13 @@
   color: #111110;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="swiss-lab"] .icon-btn:hover,
 [data-theme="swiss-lab"] .speak-btn:hover {
   background: #111110;
   color: #f1eee7;
   transform: none;
+}
 }
 
 [data-theme="swiss-lab"] .home-hero {
@@ -303,8 +305,10 @@
   transform: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="swiss-lab"] .search-submit:hover {
   background: #c46a3b;
+}
 }
 
 [data-theme="swiss-lab"] .search-submit svg {
@@ -348,10 +352,12 @@
   background: transparent;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="swiss-lab"] .chip:hover,
 [data-theme="swiss-lab"] .related-pill:hover {
   background: #111110;
   color: #f1eee7;
+}
 }
 
 [data-theme="swiss-lab"] .section-kicker {
@@ -552,10 +558,12 @@
   color: #f1eee7;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="swiss-lab"] .poster-picker:hover,
 [data-theme="swiss-lab"] .poster-single:hover:not(:disabled) {
   background: #c46a3b;
   color: #111110;
+}
 }
 
 [data-theme="swiss-lab"] .poster-nav button {
@@ -565,9 +573,11 @@
   color: #111110;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="swiss-lab"] .poster-nav button:hover:not(:disabled) {
   background: #111110;
   color: #f1eee7;
+}
 }
 
 [data-theme="swiss-lab"] .poster-batch-status {
@@ -639,9 +649,11 @@
   color: #111110;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="swiss-lab"] .meaning-pager-arrow:hover {
   background: #111110;
   color: #f1eee7;
+}
 }
 
 [data-theme="swiss-lab"] .block-index {

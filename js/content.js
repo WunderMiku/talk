@@ -572,3 +572,71 @@ window.TALK_CONTENT.themeCopy["archive-grid"] = {
     ]
   }
 };
+
+window.TALK_CONTENT.themeCopy["oxford-press"] = {
+  modules: {
+    dictionary: "辞典",
+    translator: "译稿",
+    reader: "精读"
+  },
+  home: {
+    eyebrow: "OXFORD PRESS · IN CONTEXT",
+    titleLead: "把词，",
+    titleAccent: "细读。",
+    lede: "从词源、语域到分寸——像翻开一页精装英伦辞书，把每个词放回它的句子里。",
+    searchKicker: "检字",
+    searchPlaceholder: "查一个词、一句英伦短语，或想表达的语境…",
+    recentLabel: "案头近阅",
+    modes: {
+      auto: "自动",
+      word: "词",
+      sentence: "句"
+    },
+    dailySectionKicker: "今日一页",
+    dailySectionTitle: "每日选词",
+    moodSectionKicker: "按语境翻阅",
+    moodSectionTitle: "随卷漫游",
+    footerLeft: "字句有分寸，语境见真意",
+    footerRight: "牛津印本 · 精装排印"
+  },
+  translator: {
+    kicker: "多语域改写 · 中 / EN",
+    titleLead: "一意，",
+    titleAccent: "五种格调。",
+    lede: "不改原意，只调措辞、分寸与修辞——从书信口吻到专栏笔调。",
+    inputPlaceholder: "写下一句想推敲的中文或英文…",
+    empty: "它会排印出五种不同语域的版本。",
+    workspaceKicker: "译稿工作台",
+    workspaceTitle: "译稿"
+  },
+  themeSalon: {
+    kicker: "印本 · 主题沙龙",
+    brand: "OXFORD PRESS",
+    masthead: "COMMONPLACE BOOK",
+    editionLabel: "选刊特辑",
+    leadLabel: "FOLIO",
+    cta: "换一页",
+    singleCta: "另印一版",
+    pickerCta: "书架",
+    pickerKicker: "选刊书架",
+    pickerTitle: "从书架抽出一页",
+    printing: "正在排印",
+    cacheUnit: "页在册",
+    libraryLabel: "藏页",
+    libraryUnit: "页",
+    noCache: "本地书页",
+    loading: "正在排印…",
+    local: "案头常备",
+    sceneLabel: "语境"
+  },
+  settings: {
+    kicker: "OXFORD PRESS / EDITION",
+    title: "装帧与偏好",
+    tabs: [
+      ["model", "模型"],
+      ["reading", "阅读"],
+      ["appearance", "装帧"],
+      ["data", "典藏"]
+    ]
+  }
+};

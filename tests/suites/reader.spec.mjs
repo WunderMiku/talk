@@ -119,7 +119,7 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="settings-tab"][data-tab="appearance"]');
     await page.click('[data-action="lang"][data-lang="pure-en"]');
     await page.click('[data-action="save-settings"]');
-    await page.waitForSelector(".sheet-backdrop", { state: "detached" });
+    await page.waitForSelector(".sheet-backdrop", { state: "hidden" });
 
     await page.click('[data-action="module"][data-module="reader"]');
     await page.waitForSelector(".reader-page");

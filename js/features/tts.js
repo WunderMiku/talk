@@ -41,6 +41,8 @@ export function createTtsController({ state, usableApiKey, toast }) {
   let currentAudio = null;
   let ttsAudio = null;
   let lastTtsError = "";
+  let speakSeq = 0;
+  let activeFetchController = null;
 
   function primeAudio() {
     if (!ttsAudio) {
@@ -56,6 +58,11 @@ export function createTtsController({ state, usableApiKey, toast }) {
   }
 
   function stopSpeech() {
+    speakSeq += 1;
+    if (activeFetchController) {
+      try { activeFetchController.abort(); } catch (_) { /* no-op */ }
+      activeFetchController = null;
+    }
     if (currentAudio) {
       const audio = currentAudio;
       currentAudio = null;
@@ -271,7 +278,7 @@ export function createTtsController({ state, usableApiKey, toast }) {
     }
   }
 
-  async function speakQwen(text, button, cfg, { bypassCache = false } = {}) {
+  async function speakQwen(text, button, cfg, { bypassCache = false, token = speakSeq } = {}) {
     const profile = qwenTtsProfile(cfg);
     if (!profile) throw new Error("还没有可用的 Qwen API 密钥，请先在模型设置里填写。");
     const model = String(cfg.qwenTtsModel || "qwen-audio-3.1-tts-plus").trim();
@@ -284,6 +291,7 @@ export function createTtsController({ state, usableApiKey, toast }) {
     const cacheKey = `qwen|${model}|${voice}|${text}|${AUDIO_CACHE_VERSION}`;
     if (!bypassCache) {
       const cached = await getCachedAudio(cacheKey);
+      if (token !== speakSeq) return "aborted";
       if (cached) {
         await playAudioBlob(cached, button);
         return "qwen-cache";
@@ -291,7 +299,9 @@ export function createTtsController({ state, usableApiKey, toast }) {
     }
     const ttsTimeoutMs = 30_000;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), ttsTimeoutMs);
+    activeFetchController = controller;
+    let timedOut = false;
+    const timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, ttsTimeoutMs);
     let response;
     let raw;
     try {
@@ -320,11 +330,16 @@ export function createTtsController({ state, usableApiKey, toast }) {
       });
       raw = await response.text();
     } catch (error) {
-      if (error?.name === "AbortError") throw new Error(`Qwen 语音请求超过 ${ttsTimeoutMs / 1000} 秒，已中断。`);
+      if (error?.name === "AbortError") {
+        if (!timedOut || token !== speakSeq) return "aborted";
+        throw new Error(`Qwen 语音请求超过 ${ttsTimeoutMs / 1000} 秒，已中断。`);
+      }
       throw error;
     } finally {
       window.clearTimeout(timer);
+      if (activeFetchController === controller) activeFetchController = null;
     }
+    if (token !== speakSeq) return "aborted";
     let payload = null;
     try { payload = raw ? JSON.parse(raw) : null; } catch (_) { /* handled below */ }
     if (!response.ok || !payload) {
@@ -335,6 +350,7 @@ export function createTtsController({ state, usableApiKey, toast }) {
     if (audio.data) {
       const blob = base64ToBlob(audio.data, "audio/mpeg");
       await putCachedAudio(cacheKey, blob);
+      if (token !== speakSeq) return "aborted";
       await playAudioBlob(blob, button);
       return "qwen";
     }
@@ -342,8 +358,10 @@ export function createTtsController({ state, usableApiKey, toast }) {
       const audioUrl = secureRemoteUrl(audio.url);
       try {
         const file = await fetch(audioUrl);
+        if (token !== speakSeq) return "aborted";
         if (file.ok) {
           const blob = await file.blob();
+          if (token !== speakSeq) return "aborted";
           if (blob.size) {
             await putCachedAudio(cacheKey, blob);
             await playAudioBlob(blob, button);
@@ -353,6 +371,7 @@ export function createTtsController({ state, usableApiKey, toast }) {
       } catch (_) {
         // The signed OSS URL can still be played directly even when fetch is blocked.
       }
+      if (token !== speakSeq) return "aborted";
       return playAudioUrl(audioUrl, button);
     }
     throw new Error("Qwen 语音返回里没有 audio.url 或 audio.data。");
@@ -375,19 +394,22 @@ export function createTtsController({ state, usableApiKey, toast }) {
     }
     primeAudio();
     stopSpeech();
+    const token = speakSeq;
     setTtsLoading(button, true);
     try {
-      const result = await speakQwen(clean, button, cfg, options);
+      const result = await speakQwen(clean, button, cfg, { ...options, token });
+      if (result === "aborted" || token !== speakSeq) return "aborted";
       lastTtsError = "";
       return result;
     } catch (error) {
+      if (token !== speakSeq) return "aborted";
       lastTtsError = String(error?.message || error || "未知错误");
       refreshTtsError();
-      toast(lastTtsError);
+      if (!options.silent) toast(lastTtsError);
       console.warn("Qwen TTS failed; falling back to system speech.", error);
       return speakSystem(clean, button);
     } finally {
-      setTtsLoading(button, false);
+      if (token === speakSeq) setTtsLoading(button, false);
     }
   }
 

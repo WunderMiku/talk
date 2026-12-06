@@ -77,8 +77,10 @@
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reader-upload-btn:hover {
   background: var(--accent-wash);
+}
 }
 
 .reader-word-stat {
@@ -143,9 +145,11 @@
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reader-ghost-btn:hover {
   border-color: var(--border-strong, var(--line-strong));
   color: var(--text-primary);
+}
 }
 
 .reader-recent {
@@ -180,8 +184,10 @@
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reader-recent-item:hover {
   border-color: var(--border-strong, var(--line-strong));
+}
 }
 
 .reader-recent-del {
@@ -199,10 +205,12 @@
   transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reader-recent-del:hover {
   border-color: var(--accent-ink, var(--border-strong));
   color: var(--accent-ink, var(--text-primary));
   background: var(--accent-wash, rgba(0, 0, 0, 0.04));
+}
 }
 
 .reader-recent-clear {
@@ -217,9 +225,11 @@
   margin-left: 6px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reader-recent-clear:hover {
   color: var(--text-primary);
   border-color: var(--border-strong, var(--line-strong));
+}
 }
 
 .reader-recent-title {
@@ -312,14 +322,16 @@
 }
 
 /* Match wide/landscape .screen gutter so topbar & reader-chrome span 100% edge-to-edge on ALL pages */
-@media (orientation: landscape) and (min-width: 720px) {
+@media (min-width: 960px) {
   .screen > .topbar,
+  .screen > .l0-pane > .topbar,
   .reader-chrome {
     margin-left: calc(var(--word-page-gutter, 22px) * -1) !important;
     margin-right: calc(var(--word-page-gutter, 22px) * -1) !important;
     border-radius: 0 !important;
   }
   .screen > .topbar,
+  .screen > .l0-pane > .topbar,
   .reader-chrome .topbar,
   .reader-topbar {
     padding-left: var(--word-page-gutter, 22px) !important;
@@ -367,9 +379,11 @@
   box-shadow: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reader-back-btn:hover,
 .reader-mini-btn:hover {
   background: var(--accent-wash, rgba(0, 0, 0, 0.05));
+}
 }
 
 .reader-mini-btn.active {
@@ -387,8 +401,10 @@
   box-shadow: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reader-export-btn:hover {
   opacity: 0.9;
+}
 }
 
 /* Retro Stub: match the exact square ticket-button grammar of .topbar clock/settings icons */
@@ -406,10 +422,12 @@
   color: var(--ink) !important;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="retro-stub"] .reader-back-btn:hover,
 [data-theme="retro-stub"] .reader-mini-btn:hover {
   background: var(--ink) !important;
   color: var(--paper-2) !important;
+}
 }
 
 [data-theme="retro-stub"] .reader-mini-btn.active {
@@ -817,10 +835,16 @@
   transition: filter 0.18s ease, opacity 0.18s ease;
 }
 
-.reader-focus-en .pdf-zh-card:hover .pdf-zh-body,
+
 .reader-focus-en .pdf-zh-card.revealed .pdf-zh-body {
   filter: none;
   opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+.reader-focus-en .pdf-zh-card:hover .pdf-zh-body {
+  filter: none;
+  opacity: 1;
+}
 }
 
 .pdf-focus-card {
@@ -1180,11 +1204,18 @@
   transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
 }
 
-.pdf-note-save:hover,
+
 .pdf-note-save.saved {
   border-color: var(--accent-ink, var(--border-strong));
   color: var(--accent-ink, var(--text-primary));
   background: var(--accent-wash, rgba(0, 0, 0, 0.04));
+}
+@media (hover: hover) and (pointer: fine) {
+.pdf-note-save:hover {
+  border-color: var(--accent-ink, var(--border-strong));
+  color: var(--accent-ink, var(--text-primary));
+  background: var(--accent-wash, rgba(0, 0, 0, 0.04));
+}
 }
 
 /* Focus English mode: also softly mask sidenote Chinese gloss & nuance (guess-before-reveal) */
@@ -1225,9 +1256,11 @@
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .pdf-jump-btn:hover {
   border-color: var(--border-strong, var(--line-strong));
   background: var(--accent-wash, rgba(0, 0, 0, 0.04));
+}
 }
 
 /* ILH+ Micro-Output Prompt above Cornell Summary lines */
@@ -1252,8 +1285,10 @@
   transition: background-color 0.12s ease;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .pdf-w:hover {
   background: var(--accent-wash, rgba(0, 0, 0, 0.05));
+}
 }
 
 .pdf-w.is-picked {
@@ -1269,9 +1304,11 @@
   text-align: left;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .pdf-note-term-btn:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
 }
 
 .pdf-note-chunk-btn {
@@ -1283,10 +1320,12 @@
   border-bottom: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .pdf-note-chunk-btn:hover {
   color: var(--text-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
 }
 
 .pdf-focus-actions {
@@ -1308,8 +1347,10 @@
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .pdf-link-chip:hover {
   background: var(--accent-wash, rgba(0, 0, 0, 0.05));
+}
 }
 
 [data-theme="retro-stub"] .pdf-link-chip,
@@ -1405,8 +1446,10 @@
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reader-dock-deep:hover {
   background: var(--accent-wash, rgba(0, 0, 0, 0.06));
+}
 }
 
 [data-theme="retro-stub"] .reader-dock-deep,
@@ -1492,9 +1535,11 @@
   padding: 0 9px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reader-dock-btn:hover,
 .reader-dock-step:hover {
   background: var(--accent-wash, rgba(0, 0, 0, 0.06));
+}
 }
 
 .reader-dock-close {
@@ -1578,10 +1623,12 @@
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .saved-remove-btn:hover {
   border-color: var(--accent-ink, var(--border-strong));
   color: var(--accent-ink, var(--text-primary));
   background: var(--accent-wash, rgba(0, 0, 0, 0.05));
+}
 }
 
 .pdf-print-running-foot {
@@ -1634,12 +1681,19 @@
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
-.pdf-speak-btn:hover,
+
 .pdf-speak-btn.is-speaking,
 .pdf-speak-btn.speaking {
   border-color: var(--accent-ink, var(--border-strong));
   color: var(--accent-ink, var(--text-primary));
   background: var(--accent-wash, rgba(0, 0, 0, 0.05));
+}
+@media (hover: hover) and (pointer: fine) {
+.pdf-speak-btn:hover {
+  border-color: var(--accent-ink, var(--border-strong));
+  color: var(--accent-ink, var(--text-primary));
+  background: var(--accent-wash, rgba(0, 0, 0, 0.05));
+}
 }
 
 [data-theme="retro-stub"] .pdf-speak-btn,
@@ -2819,8 +2873,10 @@
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reader-wb-text-btn:hover {
   color: var(--ink, #161614);
+}
 }
 
 .reader-wb-words {
@@ -2923,8 +2979,10 @@
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reader-wb-cycle:hover {
   opacity: 0.85;
+}
 }
 
 .wb-import-hint {

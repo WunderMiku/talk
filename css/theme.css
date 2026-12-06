@@ -365,9 +365,11 @@ html.is-native-app .toast {
   transition: color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .reverse-chip:hover {
   color: var(--ink);
   border-color: var(--border-strong, var(--ink));
+}
 }
 
 .reverse-chip:active {
@@ -637,8 +639,8 @@ html.is-native-app .toast {
 }
 
 @keyframes talk-splash-tok-in {
-  from { opacity: 0; filter: blur(3px); transform: translate3d(-2px, 1px, 0); }
-  to { opacity: 1; filter: blur(0); transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: translate3d(-2px, 1px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 .talk-splash .ts-caret {
@@ -836,8 +838,10 @@ html.is-native-app .toast {
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .wb-text-btn:hover {
   color: var(--ink, #161614);
+}
 }
 
 .wb-text-btn.is-accent {
@@ -888,8 +892,10 @@ html.is-native-app .toast {
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .wb-pop-item:hover {
   background: var(--surface-2, rgba(22, 22, 20, 0.06));
+}
 }
 
 .wb-pop-item.is-danger {
@@ -980,8 +986,10 @@ html.is-native-app .toast {
   border-bottom: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .wb-list-row:hover {
   background: rgba(22, 22, 20, 0.025);
+}
 }
 
 .wb-word-item {
@@ -1234,9 +1242,11 @@ html.is-native-app .toast {
   transition: background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .wb-deck-btn:hover:not(:disabled) {
   border-color: var(--line-strong, rgba(22, 22, 20, 0.3));
   background: var(--paper-deep, #ece8dd);
+}
 }
 
 .wb-deck-btn:disabled {

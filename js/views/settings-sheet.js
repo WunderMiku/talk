@@ -558,6 +558,17 @@ export function createSettingsSheet({
             <span class="pref-slider" aria-hidden="true"></span>
           </span>
         </label>
+        <div class="settings-card-divider"></div>
+        <label class="pref-toggle inline-toggle">
+          <span class="pref-copy">
+            <strong>刷词自动发音</strong>
+            <span>在词汇书速刷中滑动或切入新词时自动朗读当前词条</span>
+          </span>
+          <span class="pref-switch">
+            <input type="checkbox" data-setting="deckAutoSpeak" ${draft.deckAutoSpeak ? "checked" : ""} />
+            <span class="pref-slider" aria-hidden="true"></span>
+          </span>
+        </label>
       </section>
 
       <section class="settings-card" id="tts-settings-card">

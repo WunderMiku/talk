@@ -142,8 +142,10 @@
   border: 1px solid var(--line);
   color: var(--ink);
 }
+@media (hover: hover) and (pointer: fine) {
 [data-theme="still"] .chip:hover,
 [data-theme="still"] .level-chip:hover { background: var(--accent-wash); }
+}
 
 /* ---------- Fields ---------- */
 [data-theme="still"] .search-input,
@@ -321,13 +323,17 @@
   background: var(--card);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="still"] .rel-chip:hover {
   background: var(--paper-deep);
   border-color: var(--line-strong);
 }
+}
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="still"] .relation-card.ant .rel-chip:hover {
   background: var(--paper);
+}
 }
 
 /* Example highlight, quote watermark, memory hook, etymology card & timeline */

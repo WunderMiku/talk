@@ -924,8 +924,8 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(page.errors).toEqual([]);
   });
 
-  s.test("all 7 themes keep wide-screen salon below search/daily and keep 3-mode indicator behind text with zero drift", async (state, t) => {
-    const themes = ["paper", "still", "constructivist", "swiss-lab", "topo-acid", "archive-grid", "retro-stub"];
+  s.test("all 8 themes keep wide-screen salon below search/daily and keep 3-mode indicator behind text with zero drift", async (state, t) => {
+    const themes = ["paper", "still", "constructivist", "swiss-lab", "topo-acid", "archive-grid", "retro-stub", "oxford-press"];
 
     // 1. Desktop (1280x800): salon stays strictly between search/daily and footer; indicator aligns & stays behind active text.
     const desktop = await state.env.newPage({ viewport: { width: 1280, height: 800 } });
@@ -1484,7 +1484,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
       handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 2, clientX: x, clientY: y + 220 }));
     });
     await page.waitForTimeout(360);
-    t.expect(await page.locator("#overlay-root .sheet").count()).toBe(0);
+    t.expect(await page.locator("#overlay-root .sheet:not([hidden])").count()).toBe(0);
 
     // 3. Navigate to a word page under prefers-reduced-motion: reduce -> every .word-title .letter must be opacity: 1.
     await page.fill("#search-input", "serendipity");
@@ -2085,7 +2085,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     const cacheItems = await page.locator("#cache-dashboard .cache-word-item strong").allInnerTexts();
     t.expect(cacheItems.filter((w) => w.toLowerCase() === "resilient").length).toBe(1);
     await page.click('.sheet [data-action="close-sheet"]');
-    await page.waitForSelector(".sheet-backdrop", { state: "detached" });
+    await page.waitForSelector(".sheet-backdrop", { state: "hidden" });
 
     // Now test supplementing a legacy Chinese-only entry ("halcyon") when switched to Pure English.
     await page.click('[data-action="settings"]');
@@ -2142,7 +2142,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="settings-tab"][data-tab="appearance"]');
     await page.click('[data-action="lang"][data-lang="pure-en"]');
     await page.click('[data-action="save-settings"]');
-    await page.waitForSelector(".sheet-backdrop", { state: "detached" });
+    await page.waitForSelector(".sheet-backdrop", { state: "hidden" });
     await page.waitForFunction(() => document.documentElement.dataset.pureEnFonts === "ready");
     await page.evaluate(() => document.fonts.ready);
 
@@ -2340,7 +2340,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="settings-tab"][data-tab="appearance"]');
     await page.click('[data-action="theme"][data-theme="swiss-lab"]');
     await page.click('[data-action="save-settings"]');
-    await page.waitForSelector(".sheet-backdrop", { state: "detached" });
+    await page.waitForSelector(".sheet-backdrop", { state: "hidden" });
     const swissPure = await page.evaluate(() => ({
       theme: document.documentElement.dataset.theme,
       titleFamily: getComputedStyle(document.querySelector(".home-title")).fontFamily,
@@ -2355,7 +2355,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="settings-tab"][data-tab="appearance"]');
     await page.click('[data-action="lang"][data-lang="zh"]');
     await page.click('[data-action="save-settings"]');
-    await page.waitForSelector(".sheet-backdrop", { state: "detached" });
+    await page.waitForSelector(".sheet-backdrop", { state: "hidden" });
     const swissZh = await page.evaluate(() => ({
       mode: document.documentElement.dataset.langMode,
       readyAttr: document.documentElement.dataset.pureEnFonts || "",
@@ -2368,6 +2368,66 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(swissZh.cjkAttr).toBe("");
     t.expect(swissZh.titleFamily.includes("TalkFraunces")).toBe(false);
     t.expect(swissZh.bodyFamily.includes("TalkNewsreader")).toBe(false);
+    t.expect(page.errors).toEqual([]);
+  });
+
+  s.test("Oxford Press theme in pure-en has zero Paper neon leakage, L0 tabs preserve drafts, and deckAutoSpeak persists", async (state, t) => {
+    const page = await state.env.newPage();
+    await page.open("/");
+
+    // 1. L0 three-tab keep-alive preserves search draft across module switches.
+    await page.fill("#search-input", "halcyon");
+    await page.click('[data-action="module"][data-module="translator"]');
+    await page.waitForSelector('[data-page="translator"] #translator-input');
+    await page.fill("#translator-input", "Keep this draft intact.");
+    await page.click('[data-action="module"][data-module="dictionary"]');
+    await page.waitForSelector('[data-page="home"] #search-input');
+    t.expect(await page.inputValue("#search-input")).toBe("halcyon");
+    await page.click('[data-action="module"][data-module="translator"]');
+    await page.waitForSelector('[data-page="translator"] #translator-input');
+    t.expect(await page.inputValue("#translator-input")).toBe("Keep this draft intact.");
+
+    // 2. Toggle deckAutoSpeak in Settings -> Reading and verify persistence.
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="reading"]');
+    await page.waitForSelector('[data-setting="deckAutoSpeak"]');
+    await page.click('[data-setting="deckAutoSpeak"]');
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="pure-en"]');
+    await page.click('[data-action="theme"][data-theme="oxford-press"]');
+    await page.click('[data-action="save-settings"]');
+    await page.waitForSelector(".sheet-backdrop", { state: "hidden" });
+
+    // 3. Open word page in Oxford Press + pure-en: verify British editorial palette & zero Paper lime/lavender leakage.
+    await page.click('[data-action="module"][data-module="dictionary"]');
+    await page.fill("#search-input", "serendipity");
+    await page.click(".search-submit");
+    await page.waitForPage("word");
+    const ox = await page.evaluate(() => {
+      const link = document.querySelector('link[href*="oxford-press.css"]');
+      const syn = document.querySelector(".relation-card.syn");
+      const ant = document.querySelector(".relation-card.ant");
+      const mem = document.querySelector(".memory-card");
+      const famPos = document.querySelector(".family-pos");
+      const styles = [syn, ant, mem, famPos].filter(Boolean).map((el) => {
+        const cs = getComputedStyle(el);
+        return `${cs.backgroundImage} ${cs.backgroundColor} ${cs.color}`;
+      }).join(" | ");
+      const prefs = JSON.parse(localStorage.getItem("talk.prefs.v1") || "{}");
+      return {
+        theme: document.documentElement.dataset.theme,
+        media: link?.media || "",
+        hasNeonLime: /201,\s*240,\s*82|217,\s*255,\s*107|86,\s*112,\s*13/.test(styles),
+        hasPaperLavender: /199,\s*184,\s*255|239,\s*234,\s*255/.test(styles),
+        deckAutoSpeak: Boolean(prefs.deckAutoSpeak)
+      };
+    });
+    t.expect(ox.theme).toBe("oxford-press");
+    t.expect(ox.media).toBe("all");
+    t.expect(ox.hasNeonLime).toBe(false);
+    t.expect(ox.hasPaperLavender).toBe(false);
+    t.expect(ox.deckAutoSpeak).toBe(true);
     t.expect(page.errors).toEqual([]);
   });
 });

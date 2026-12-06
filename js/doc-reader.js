@@ -2503,8 +2503,8 @@ A more mature generation of tools will learn when to get out of the way—and wh
         hideLookupDock(screen);
       }
     },
-    async onMount(screen) {
-      bindReaderDom(screen);
+    async onMount(screen, { keptAlive = false } = {}) {
+      if (!keptAlive) bindReaderDom(screen);
       if (readerState.view === "doc" && readerState.docScrollTop > 0) {
         screen.scrollTop = readerState.docScrollTop;
       }

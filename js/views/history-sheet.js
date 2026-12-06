@@ -56,6 +56,15 @@ export function createHistorySheet({
   let wordbookAuditNote = "";
   let wordbookSorting = false;
   let wordbookExtracting = false;
+  // Long lists render in batches (first paint stays light); "加载更多" extends the window.
+  const LIST_PAGE = 30;
+  let listLimit = LIST_PAGE;
+  let listViewKey = "";
+
+  function moreRowHtml(total) {
+    if (total <= listLimit) return "";
+    return `<div class="history-more"><button class="wb-text-btn" type="button" data-action="history-more">加载更多（${listLimit}/${total}）</button></div>`;
+  }
 
   function historyForCurrentModule() {
     const translating = state.module === "translator";
@@ -182,7 +191,7 @@ export function createHistorySheet({
         </div>
         ${importBox}
         <div class="wb-editorial-list">
-          ${books.map((book) => {
+          ${books.slice(0, listLimit).map((book) => {
             const cachedCount = book.items.filter((it) => isTermLocallyCached(it.term)).length;
             const job = batchLoader?.getJob?.(book.id) || null;
             const runningLabel = job?.status === "running"
@@ -206,7 +215,7 @@ export function createHistorySheet({
                 </span>
               </button>`;
           }).join("")}
-        </div>`;
+        </div>${moreRowHtml(books.length)}`;
     }
 
     // View B: Clean single-book detail with 后台加载 + AI 分册 + ··· menu
@@ -250,7 +259,7 @@ export function createHistorySheet({
       ${importBox}
       ${book.items.length ? `
         <div class="wb-editorial-list">
-          ${book.items.map((item, idx) => {
+          ${book.items.slice(0, listLimit).map((item, idx) => {
             const entry = parseSavedEntry(item.term);
             const cached = isTermLocallyCached(item.term);
             return `
@@ -265,7 +274,7 @@ export function createHistorySheet({
                 </span>
               </div>`;
           }).join("")}
-        </div>` : `
+        </div>${moreRowHtml(book.items.length)}` : `
         <div class="history-empty">「${esc(book.name)}」暂无词条</div>`}`;
   }
 
@@ -279,6 +288,11 @@ export function createHistorySheet({
     const wbStats = window.TALK_WORDBOOKS ? window.TALK_WORDBOOKS.stats() : { uniqueWords: state.saved.length };
     const topTab = historySheetTab === "wordbooks" ? "wordbooks" : "history";
     const subTab = historySubTab === "reverse" ? "reverse" : "recent";
+    const viewKey = `${topTab}|${subTab}|${activeWordbookId || ""}`;
+    if (viewKey !== listViewKey) {
+      listViewKey = viewKey;
+      listLimit = LIST_PAGE;
+    }
 
     const topTabsHtml = `
       <div class="history-tabs" role="tablist">
@@ -298,7 +312,7 @@ export function createHistorySheet({
 
       const recentBody = items.length ? `
         <div class="history-list">
-          ${items.map((item) => `
+          ${items.slice(0, listLimit).map((item) => `
             <button class="history-item" type="button" data-action="history-item" data-query="${attr(item.query)}" data-type="${attr(item.type)}">
               <span class="history-icon ${item.type === "sentence" ? "sentence" : item.type === "translation" ? "translation" : ""}">${item.type === "sentence" ? icon("sentence") : item.type === "translation" ? icon("sparkle") : icon("book")}</span>
               <span class="history-copy">
@@ -307,6 +321,7 @@ export function createHistorySheet({
               </span>
             </button>`).join("")}
         </div>
+        ${moreRowHtml(items.length)}
         <div class="settings-actions">
           <button class="btn btn-secondary" type="button" data-action="clear-history" data-scope="${translating ? "translation" : "dictionary"}">${icon("trash")} ${translating ? "清空翻译记录" : "清空词典记录"}</button>
         </div>` : `
@@ -314,7 +329,7 @@ export function createHistorySheet({
 
       const reverseBody = revThreads.length ? `
         <div class="history-list">
-          ${revThreads.map((entry) => {
+          ${revThreads.slice(0, listLimit).map((entry) => {
             const turns = Math.max(1, Math.ceil((entry.messages?.length || 0) / 2));
             const isCurrent = state.route?.name === "reverse" && state.reverseThreadId === entry.id;
             return `
@@ -330,6 +345,7 @@ export function createHistorySheet({
               </div>`;
           }).join("")}
         </div>
+        ${moreRowHtml(revThreads.length)}
         <div class="settings-actions">
           <button class="btn btn-secondary" type="button" data-action="clear-reverse-threads">${icon("trash")} 清空寻词记录</button>
         </div>` : `
@@ -414,6 +430,11 @@ export function createHistorySheet({
         return;
       }
       runSearch(target.dataset.query || "", target.dataset.type || "auto");
+    },
+    "history-more"({ event }) {
+      event.preventDefault();
+      listLimit += LIST_PAGE;
+      renderHistoryContent();
     },
     "history-tab"({ event, target }) {
       event.preventDefault();
@@ -739,7 +760,7 @@ export function createHistorySheet({
         closeSheet({ immediate: true });
         void openWordbookDeck({
           bookId: book.id,
-          bookName: book.name,
+          bookName: window.TALK_WORDBOOKS?.displayBookName ? window.TALK_WORDBOOKS.displayBookName(book) : book.name,
           items: book.items.map((it) => it.term),
           index
         });

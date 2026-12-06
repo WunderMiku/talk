@@ -11,14 +11,16 @@ in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); this file only covers themes.
 | `css/theme.css` | Base token contract (Paper) — the palette every theme inherits |
 | `css/themes/<id>.css` | One file per non-default theme; overrides tokens and, when necessary, geometry |
 | `css/pure-en-serif.css` | Pure English literary serif pairing (`Fraunces` + `Newsreader`, SIL OFL-1.1 in `fonts/`) & 5-layer CJK/IPA anti-tofu fallback |
-| `js/theme.js` | Theme registry (label, chrome colour, stylesheet, copy key), persistence, `data-theme` |
+| `css/native-app.css` | Capacitor APK / Android WebView native shell layer (`html.is-native-app`): thumb-zone bottom tab bar, 12px floor, shadow diet |
+| `js/theme.js` | Theme registry (label, chrome colour, stylesheet, copy key), persistence, `data-theme`, lazy `media="all"` activation |
 | `js/content.js` | Base UI copy plus `themeCopy[<id>]` voices |
 | `js/prompts.js` | Static model system prompts |
 | `js/app.js` | Product logic and rendering |
 
-Load order in `index.html`: `css/styles.css` → `css/print-reader.css` → `css/theme.css` →
+Load order in `index.html`: `css/styles.css` → `css/theme.css` →
 `css/themes/still.css` → `css/themes/constructivist.css` → `css/themes/swiss-lab.css` →
-`css/themes/topo-acid.css` → `css/themes/archive-grid.css` → `css/themes/retro-stub.css` → `css/pure-en-serif.css`,
+`css/themes/topo-acid.css` → `css/themes/archive-grid.css` → `css/themes/retro-stub.css` →
+`css/themes/oxford-press.css` (all theme sheets ship with `media="not all"` and only the active theme unlocks to `media="all"`) → `css/print-reader.css` → `css/pure-en-serif.css` → `css/native-app.css`,
 then `js/data.js`, `js/theme.js`, `js/content.js`, `js/prompts.js`, `js/llm-client.js`,
 `js/i18n.js`, `vendor/idb.js`, `js/wordbooks.js`, `js/doc-parser.js`, `js/doc-reader.js`,
 `js/native-bridge.js`, and `<script type="module" src="js/app.js">`. Theme files therefore
@@ -58,7 +60,7 @@ The one-tap theme grid in **设置 → 外观** is generated from the registry, 
 change is needed. Selection is stored in `talk.theme.v1`; `js/theme.js` applies it
 before the app renders and updates the browser `theme-color` meta tag.
 
-## The seven themes
+## The eight themes
 
 Constructivist carries one piece of art beyond type and colour: a red silhouette of a
 monumental figure, traced from the 80th anniversary emblem and set into the
@@ -73,6 +75,7 @@ bottom corner as a multiply-blended watermark.
 | `topo-acid` | Topo Acid | industrial field terminal | square, cut corners, one signal yellow |
 | `archive-grid` | Archive Grid | analysis OS windows, paper + one acid green | square windows, mono labels, scan line |
 | `retro-stub` | Retro Stub | ticket stubs and collage, cream + teal + one red stamp | cut corners, double rules, perforations |
+| `oxford-press` | Oxford Press | British dictionary press: warm rag paper, racing green, claret & gilt | crisp bookplate radii, double rules, self-hosted literary serifs |
 
 Topo Acid is the most opinionated one, so it is the best example of what a theme
 may own: it flattens every radius with a single `[data-theme="topo-acid"] *`

@@ -74,8 +74,195 @@ export function createLayerController({
   updateCacheCorner,
   hideCacheCorner,
   updateScrollLock,
+  speakText,
+  stopSpeech,
   toast
 }) {
+  let deckSpeakTimer = 0;
+
+  function cancelDeckAutoSpeak() {
+    if (deckSpeakTimer) {
+      window.clearTimeout(deckSpeakTimer);
+      deckSpeakTimer = 0;
+    }
+    stopSpeech?.();
+  }
+
+  function scheduleDeckAutoSpeak(record, text) {
+    cancelDeckAutoSpeak();
+    const clean = String(text || "").trim();
+    if (!clean || !state.settings?.deckAutoSpeak || typeof speakText !== "function") return;
+    const expectedToken = record.deck?.token;
+    deckSpeakTimer = window.setTimeout(() => {
+      deckSpeakTimer = 0;
+      if (!record?.el?.isConnected) return;
+      if (state.wordLayers[state.wordLayers.length - 1] !== record) return;
+      if (record.deck && record.deck.token !== expectedToken) return;
+      if (!state.settings?.deckAutoSpeak) return;
+      void speakText(clean, null, state.settings, { silent: true });
+    }, 180);
+  }
+
+  function syncLayerStickyTitle(record) {
+    if (!record?.el?.isConnected) return;
+    const ctx = $(".topbar-context", record.el);
+    if (!ctx) return;
+    let sticky = $(".topbar-sticky-word", ctx);
+    const label = String(record.word || record.query || "").trim();
+    if (!sticky && label) {
+      sticky = document.createElement("strong");
+      sticky.className = "topbar-sticky-word";
+      sticky.setAttribute("aria-hidden", "true");
+      ctx.appendChild(sticky);
+    }
+    if (sticky) sticky.textContent = label;
+  }
+
+  function attachLayerScrollTitle(scroll, layer, record) {
+    let scrollRaf = 0;
+    const update = () => {
+      scrollRaf = 0;
+      if (!layer.isConnected) return;
+      const pastHero = scroll.scrollTop > 88;
+      if (pastHero) syncLayerStickyTitle(record);
+      layer.classList.toggle("is-scrolled", pastHero);
+    };
+    const onScroll = () => {
+      if (!scrollRaf) scrollRaf = window.requestAnimationFrame(update);
+    };
+    scroll.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      if (scrollRaf) window.cancelAnimationFrame(scrollRaf);
+      scroll.removeEventListener("scroll", onScroll);
+    };
+  }
+
+  function attachLayerEdgeBack(layer, record) {
+    const EDGE_BAND = 28;
+    let tracking = false;
+    let lockedX = false;
+    let startX = 0;
+    let startY = 0;
+    let lastDx = 0;
+    let startAt = 0;
+    let width = 390;
+    let rafId = 0;
+
+    const resetVisual = (spring = true) => {
+      if (rafId) { window.cancelAnimationFrame(rafId); rafId = 0; }
+      layer.classList.remove("is-edge-dragging");
+      if (spring && !reduceMotion) {
+        layer.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+      } else {
+        layer.style.transition = "none";
+      }
+      layer.style.transform = "";
+      const scrim = $(".layer-scrim", layerRoot);
+      if (scrim) scrim.style.opacity = "";
+      if (spring && !reduceMotion) {
+        window.setTimeout(() => {
+          if (layer.isConnected && !tracking) layer.style.transition = "";
+        }, 260);
+      }
+    };
+
+    const onTouchStart = (event) => {
+      if (record.deck || layer.classList.contains("is-closing")) return;
+      if (state.wordLayers[state.wordLayers.length - 1] !== record) return;
+      if (event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      if (touch.clientX > EDGE_BAND) return;
+      tracking = true;
+      lockedX = false;
+      startX = touch.clientX;
+      startY = touch.clientY;
+      lastDx = 0;
+      startAt = performance.now();
+      width = layer.clientWidth || window.innerWidth || 390;
+    };
+
+    const onTouchMove = (event) => {
+      if (!tracking) return;
+      if (event.touches.length !== 1) {
+        tracking = false;
+        resetVisual(true);
+        return;
+      }
+      const touch = event.touches[0];
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+      if (!lockedX) {
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (absX < 7 && absY < 7) return;
+        if (dx > 0 && absX > absY * 1.15) {
+          lockedX = true;
+          layer.classList.add("is-edge-dragging");
+          layer.style.transition = "none";
+        } else {
+          tracking = false;
+          return;
+        }
+      }
+      if (event.cancelable) event.preventDefault();
+      lastDx = Math.max(0, dx);
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
+          if (!tracking || !lockedX) return;
+          layer.style.transform = `translate3d(${lastDx.toFixed(1)}px, 0, 0)`;
+          const scrim = $(".layer-scrim", layerRoot);
+          if (scrim) {
+            const ratio = Math.max(0, 1 - lastDx / Math.max(240, width));
+            scrim.style.opacity = ratio.toFixed(3);
+          }
+        });
+      }
+    };
+
+    const finish = (cancelled) => {
+      if (!tracking) return;
+      tracking = false;
+      if (rafId) { window.cancelAnimationFrame(rafId); rafId = 0; }
+      if (!lockedX) return;
+      lockedX = false;
+      const dt = Math.max(16, performance.now() - startAt);
+      const velocity = lastDx / dt;
+      const shouldPop = !cancelled && (lastDx >= Math.min(110, width * 0.28) || (lastDx >= 42 && velocity >= 0.45));
+      if (!shouldPop) {
+        resetVisual(true);
+        return;
+      }
+      layer.classList.remove("is-edge-dragging");
+      const scrim = $(".layer-scrim", layerRoot);
+      if (scrim) scrim.style.opacity = "";
+      try { window.TalkHaptics?.tick?.(8); } catch (_) { /* no-op */ }
+      if (reduceMotion) {
+        layer.style.transition = "none";
+        layer.style.transform = "";
+        popWordLayer({ fromSwipe: true });
+        return;
+      }
+      layer.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+      layer.style.transform = `translate3d(${Math.round(width)}px, 0, 0)`;
+      popWordLayer({ fromSwipe: true });
+    };
+
+    const onTouchEnd = () => finish(false);
+    const onTouchCancel = () => finish(true);
+
+    layer.addEventListener("touchstart", onTouchStart, { passive: true });
+    layer.addEventListener("touchmove", onTouchMove, { passive: false });
+    layer.addEventListener("touchend", onTouchEnd, { passive: true });
+    layer.addEventListener("touchcancel", onTouchCancel, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      layer.removeEventListener("touchstart", onTouchStart);
+      layer.removeEventListener("touchmove", onTouchMove);
+      layer.removeEventListener("touchend", onTouchEnd);
+      layer.removeEventListener("touchcancel", onTouchCancel);
+    };
+  }
   function currentLayerData() {
     if (state.wordLayers.length) return state.wordLayers[state.wordLayers.length - 1].data;
     if (state.route.name === "word") return getWord(state.route);
@@ -258,11 +445,11 @@ export function createLayerController({
     });
   }
 
-  function mountWordLayer({ word, query, data, origin, relation, depth, content, options = {}, kind = "word", immediate = false }) {
+  function mountWordLayer({ word, query, data, origin, relation, depth, content, options = {}, kind = "word", immediate = false, push = false }) {
     cancelLayerCleanupTimers();
     const layerKind = kind || "word";
     const layer = document.createElement("section");
-    layer.className = "word-layer";
+    layer.className = push ? "word-layer is-push-layer" : "word-layer";
     layer.dataset.page = layerKind;
     layer.dataset.layerKind = layerKind;
     layer.style.setProperty("--depth", String(depth));
@@ -294,9 +481,13 @@ export function createLayerController({
       relation,
       depth,
       options,
+      push: Boolean(push),
       loading: !data,
       error: null
     };
+    record.destroyScrollTitle = attachLayerScrollTitle(scroll, layer, record);
+    record.destroyEdgeBack = attachLayerEdgeBack(layer, record);
+    syncLayerStickyTitle(record);
     state.wordLayers.push(record);
     shelveLayersBelow();
     updateScrollLock();
@@ -712,11 +903,21 @@ export function createLayerController({
     };
   }
 
+  // Resolve the wordbook title for the *current* UI language at render time (by bookId),
+  // so language switches and restored snapshots never keep a stale Chinese name.
+  function deckDisplayName(deck, fallback = "词汇书库") {
+    const tr = (text) => (window.TALK_I18N?.t ? window.TALK_I18N.t(text) : text);
+    const wb = window.TALK_WORDBOOKS;
+    const book = deck?.bookId && wb?.getBook ? wb.getBook(deck.bookId) : null;
+    if (book && typeof wb.displayBookName === "function") return wb.displayBookName(book) || tr(fallback);
+    return deck?.bookName ? tr(deck.bookName) : tr(fallback);
+  }
+
   function updateDeckBar(record) {
     if (!record?.deck || !record.el?.isConnected) return;
     const bar = $(".wb-deck-bar", record.el);
     if (!bar) return;
-    const { bookName, items, index } = record.deck;
+    const { items, index } = record.deck;
     const total = items.length;
     const pct = total > 0 ? Math.round(((index + 1) / total) * 100) : 0;
     const nameEl = $(".wb-deck-name", bar);
@@ -724,7 +925,7 @@ export function createLayerController({
     const fillEl = $(".wb-deck-progress-fill", bar);
     const prevBtn = $('[data-action="deck-prev"]', bar);
     const nextBtn = $('[data-action="deck-next"]', bar);
-    if (nameEl) nameEl.textContent = bookName || "词汇书库";
+    if (nameEl) nameEl.textContent = deckDisplayName(record.deck);
     if (countEl) countEl.textContent = `${index + 1} / ${total}`;
     if (fillEl) fillEl.style.width = `${pct}%`;
     if (prevBtn) {
@@ -742,7 +943,7 @@ export function createLayerController({
     const entry = resolveDeckEntry(rawTerm);
     if (!entry.text) return;
     const depth = record.depth;
-    const origin = record.deck?.bookName || "词册速刷";
+    const origin = deckDisplayName(record.deck, "词册速刷");
     const relation = `${(record.deck?.index ?? 0) + 1} / ${record.deck?.items?.length || 1}`;
     const expectedToken = record.deck?.token;
 
@@ -755,8 +956,9 @@ export function createLayerController({
     record.error = null;
     record.el.dataset.page = entry.kind;
     record.el.dataset.layerKind = entry.kind;
-    record.el.setAttribute("aria-label", `${entry.label} 词册速刷，第 ${depth} 层`);
+    record.el.setAttribute("aria-label", `${entry.label} ${window.TALK_I18N?.t ? window.TALK_I18N.t("词册速刷") : "词册速刷"}, ${depth}`);
     updateDeckBar(record);
+    scheduleDeckAutoSpeak(record, entry.text);
 
     if (entry.kind === "chunk") {
       const slug = chunkSlug(entry.text);
@@ -897,7 +1099,7 @@ export function createLayerController({
     bar.innerHTML = `
       <div class="wb-deck-bar-inner">
         <span class="wb-deck-meta">
-          <span class="wb-deck-name">${esc(record.deck.bookName)}</span>
+          <span class="wb-deck-name">${esc(deckDisplayName(record.deck))}</span>
           <span class="wb-deck-dot" aria-hidden="true">·</span>
           <span class="wb-deck-count">${record.deck.index + 1} / ${record.deck.items.length}</span>
         </span>
@@ -941,7 +1143,7 @@ export function createLayerController({
       query: firstEntry.text,
       kind: firstEntry.kind,
       data: null,
-      origin: bookName,
+      origin: deckDisplayName({ bookId, bookName }),
       relation: `${startIndex + 1} / ${cleanItems.length}`,
       depth,
       options: { fromWordbook: bookId },
@@ -957,6 +1159,27 @@ export function createLayerController({
     });
 
     await renderDeckItemIntoRecord(record, cleanItems[startIndex], { animate: false });
+  }
+
+  function openReverseLayer({ title = "向 AI 提问", subject = "", content = "", id = "" } = {}) {
+    const depth = state.wordLayers.length + 1;
+    const isNative = typeof document !== "undefined" && document.documentElement.classList.contains("is-native-app");
+    const record = mountWordLayer({
+      word: title,
+      query: subject,
+      data: { id, subject },
+      origin: subject,
+      relation: "向 AI 提问",
+      depth,
+      content,
+      kind: "reverse",
+      push: isNative,
+      options: { isReverseOverlay: true }
+    });
+    record.el.classList.add("is-reverse-layer");
+    record.reverseId = id;
+    window.TALK_I18N?.apply?.(record.el);
+    return record;
   }
 
   function snapshotWordLayers() {
@@ -1019,14 +1242,20 @@ export function createLayerController({
     top?.el?.focus?.({ preventScroll: true });
   }
 
-  function popWordLayer() {
+  function popWordLayer({ fromSwipe = false } = {}) {
     const item = state.wordLayers.pop();
     if (!item) return;
+    if (item.deck) cancelDeckAutoSpeak();
     item.deckGesture?.destroy?.();
+    item.destroyEdgeBack?.();
+    item.destroyScrollTitle?.();
     item.el.classList.remove("is-open");
     item.el.classList.add("is-closing");
     item.el.setAttribute("aria-hidden", "true");
-    window.setTimeout(() => item.el.remove(), 540);
+    window.setTimeout(() => item.el.remove(), fromSwipe ? 260 : 540);
+    if (typeof item.options?.onPop === "function") {
+      try { item.options.onPop({ fromSwipe, record: item }); } catch (_) { /* no-op */ }
+    }
 
     const previous = state.wordLayers[state.wordLayers.length - 1];
     if (previous) {
@@ -1060,7 +1289,12 @@ export function createLayerController({
   function closeAllWordLayers({ immediate = false } = {}) {
     cancelLayerCleanupTimers();
     if (!state.wordLayers.length && !layerRoot.firstElementChild) return;
-    state.wordLayers.forEach((item) => item.deckGesture?.destroy?.());
+    cancelDeckAutoSpeak();
+    state.wordLayers.forEach((item) => {
+      item.deckGesture?.destroy?.();
+      item.destroyEdgeBack?.();
+      item.destroyScrollTitle?.();
+    });
     state.wordLayers = [];
     if (immediate) {
       layerRoot.replaceChildren();
@@ -1139,7 +1373,9 @@ export function createLayerController({
   };
 
   return {
+    mountWordLayer,
     mountResultSurface,
+    replaceLayerContent,
     hydrateLayer,
     hydrateLayerWithModel,
     openWordLayer,
@@ -1147,6 +1383,7 @@ export function createLayerController({
     openChunkLayer,
     hydrateSentenceLayer,
     openSentenceLayer,
+    openReverseLayer,
     openWordbookDeck,
     snapshotWordLayers,
     restoreWordLayers,

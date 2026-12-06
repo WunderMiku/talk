@@ -136,6 +136,7 @@ export function createSentenceView({
   }
 
   function openSegmentSheet(seg) {
+    const pureEn = isPureEnglish();
     const role = segmentRole(seg.dataset.role);
     const clone = seg.cloneNode(true);
     clone.querySelectorAll(".seg-no, .seg-arrow").forEach((node) => node.remove());
@@ -154,7 +155,7 @@ export function createSentenceView({
           </div>
           ${gloss ? `<div class="insight-row">
             <span class="insight-label">大意</span>
-            <p class="insight-value" data-l2-mask>${esc(gloss)}</p>
+            <p class="insight-value"${pureEn ? "" : " data-l2-mask"}>${esc(gloss)}</p>
           </div>` : ""}
         </div>
         ${chunk ? `<button class="segment-open-chunk" type="button" data-action="chunk-jump" data-chunk="${attr(chunk)}">

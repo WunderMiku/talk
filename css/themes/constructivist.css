@@ -519,13 +519,17 @@
   box-shadow: 2px 2px 0 rgba(23, 21, 18, 0.12);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="constructivist"] .rel-chip:hover {
   background: #d23b2f;
   color: #fff6e7;
 }
+}
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="constructivist"] .rel-chip:hover .rel-gloss {
   color: rgba(255, 246, 231, 0.72);
+}
 }
 
 [data-theme="constructivist"] .rel-gloss {
@@ -545,14 +549,18 @@
   color: rgba(23, 21, 18, 0.56);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="constructivist"] .relation-card.ant .rel-chip:hover {
   color: #fff6e7;
   background: #d23b2f;
 }
+}
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="constructivist"] .relation-card.ant .rel-chip:hover .rel-word,
 [data-theme="constructivist"] .relation-card.ant .rel-chip:hover .rel-gloss {
   color: #fff6e7;
+}
 }
 
 [data-theme="constructivist"] .translator-styles {
@@ -639,10 +647,12 @@
   transform: rotate(1.4deg);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="constructivist"] .collocation:hover {
   background: #d23b2f;
   color: #fff6e7;
   transform: rotate(-1.4deg) translate(2px, -2px);
+}
 }
 
 [data-theme="constructivist"] .memory-card {
@@ -875,9 +885,11 @@
   letter-spacing: 0.04em;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="constructivist"] .mood-refresh:hover {
   background: #d23b2f;
   color: #fff6e7;
+}
 }
 
 [data-theme="constructivist"] .mood-scroll {
@@ -907,9 +919,11 @@
   transform: rotate(-0.6deg);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="constructivist"] .mood-card:hover {
   transform: translateY(-3px) rotate(-1.2deg);
   box-shadow: 7px 7px 0 #d23b2f;
+}
 }
 
 [data-theme="constructivist"] .mood-card.lime {
@@ -1016,8 +1030,10 @@
   transform: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="constructivist"] .family-card:hover {
   transform: translateY(-3px);
+}
 }
 
 [data-theme="constructivist"] .cache-display-borders .family-card,
@@ -1120,7 +1136,7 @@
   margin: 34px -22px 0;
 }
 
-@media (orientation: landscape) and (min-width: 720px) {
+@media (min-width: 960px) {
   [data-theme="constructivist"] .theme-salon {
     margin: 28px 0 0;
   }
@@ -1313,9 +1329,11 @@
   font-weight: 700;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="constructivist"] .poster-nav button:hover:not(:disabled) {
   background: #d23b2f;
   color: #fff6e7;
+}
 }
 
 [data-theme="constructivist"] .poster-bottom {
@@ -1335,9 +1353,11 @@
   box-shadow: 3px 3px 0 #171512;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="constructivist"] .poster-batch:hover:not(:disabled) {
   background: #171512;
   color: #efe4d0;
+}
 }
 
 [data-theme="constructivist"] .poster-batch-status {
@@ -1361,10 +1381,12 @@
   box-shadow: 3px 3px 0 #171512;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="constructivist"] .poster-picker:hover,
 [data-theme="constructivist"] .poster-single:hover:not(:disabled) {
   background: #171512;
   color: #efe4d0;
+}
 }
 
 [data-theme="constructivist"] .theme-picker-item {
@@ -1410,9 +1432,11 @@
   color: #171512;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="constructivist"] .meaning-pager-arrow:hover {
   background: #171512;
   color: #efe4d0;
+}
 }
 
 [data-theme="constructivist"] .word-gloss-tag {

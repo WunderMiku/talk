@@ -41,6 +41,9 @@ export function createReverseView({
   reverseStyleName,
   modelLookup,
   closeAllWordLayers,
+  openReverseLayer,
+  openWordLayer,
+  openChunkLayer,
   captureReturnOrigin,
   closeSheet,
   navigate,
@@ -294,13 +297,24 @@ export function createReverseView({
       </main>`;
   }
 
+  function activeReverseHost() {
+    const overlays = document.querySelectorAll("#layer-root .word-layer.is-reverse-layer:not(.is-closing)");
+    if (overlays.length) {
+      const top = overlays[overlays.length - 1];
+      return top.querySelector(".layer-scroll") || top;
+    }
+    return document.querySelector('.word-layer.is-push-layer[data-page="reverse"]:not(.is-closing) .layer-scroll')
+      || document.querySelector('.screen[data-page="reverse"]');
+  }
+
   function reverseScrollToEnd() {
-    const scroller = document.querySelector(".reverse-page");
+    const host = activeReverseHost() || document;
+    const scroller = $(".reverse-page", host) || document.querySelector(".reverse-page");
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
   }
 
   function redrawReverse({ scrollToEnd = false } = {}) {
-    const screenEl = document.querySelector('.screen[data-page="reverse"]');
+    const screenEl = activeReverseHost();
     if (!screenEl) return;
     const scroller = $(".reverse-page", screenEl);
     const prevScroll = scroller ? scroller.scrollTop : 0;
@@ -348,9 +362,10 @@ export function createReverseView({
   }
 
   function updateReverseStream(text) {
-    const body = document.querySelector(".reverse-turn.is-pending .reverse-stream-body");
+    const host = activeReverseHost() || document;
+    const body = $(".reverse-turn.is-pending .reverse-stream-body", host);
     if (!body) return;
-    const scroller = document.querySelector(".reverse-page");
+    const scroller = $(".reverse-page", host);
     const prevScroll = scroller ? scroller.scrollTop : 0;
     body.innerHTML = markdownLite(String(text || ""), false);
     body.classList.add("has-text");
@@ -400,8 +415,30 @@ export function createReverseView({
       }
     }
     persistReverseThread();
+    // Stay on the current word/chunk/sentence page or wordbook deck without unmounting it:
+    // open Ask AI as an overlay layer right on top, so closing returns with 0ms redraw and zero flash.
+    if (typeof openReverseLayer === "function") {
+      const rec = openReverseLayer({
+        title: state.reverseTitle,
+        subject,
+        content: reverseThreadHtml(),
+        id
+      });
+      const inp = rec?.el ? $("#reverse-input", rec.el) : document.querySelector("#reverse-input");
+      if (inp) {
+        const rawPh = kind === "sentence"
+          ? "追问这句的语法、语气或更地道改写…"
+          : `追问「${shorten(subject, 18)}」的用法、近义词或造句…`;
+        inp.placeholder = window.TALK_I18N?.t ? window.TALK_I18N.t(rawPh) : rawPh;
+        // Avoid popping mobile IME mid-transition; only auto-focus on fine-pointer desktops.
+        if (window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) {
+          window.setTimeout(() => { if (inp.isConnected) inp.focus({ preventScroll: true }); }, 280);
+        }
+      }
+      return;
+    }
     closeAllWordLayers({ immediate: true });
-    navigate({ name: "reverse", id });
+    navigate({ name: "reverse", id }, { instant: true });
     window.requestAnimationFrame(() => {
       const inp = document.querySelector("#reverse-input");
       if (inp) {
@@ -409,7 +446,6 @@ export function createReverseView({
           ? "追问这句的语法、语气或更地道改写…"
           : `追问「${shorten(subject, 18)}」的用法、近义词或造句…`;
         inp.placeholder = window.TALK_I18N?.t ? window.TALK_I18N.t(rawPh) : rawPh;
-        inp.focus();
       }
     });
   }
@@ -621,7 +657,8 @@ export function createReverseView({
       toast("上一条还在生成中，点右侧方块可停止");
       return;
     }
-    const field = $("#reverse-input");
+    const host = activeReverseHost() || document;
+    const field = $("#reverse-input", host);
     const text = String(field?.value || "").trim();
     if (!text) return;
     field.value = "";
@@ -632,10 +669,17 @@ export function createReverseView({
     const text = String(expression || "").trim();
     if (!text) return;
     persistReverseThread();
+    const inReverseOverlay = Boolean(document.querySelector("#layer-root .word-layer.is-reverse-layer:not(.is-closing)"));
+    const words = reverseAnchorWords(text);
+    if (inReverseOverlay && typeof openWordLayer === "function" && typeof openChunkLayer === "function") {
+      if (words <= 1) void openWordLayer(text, { relation: "AI 提及", origin: state.reverseTitle || "向 AI 提问" });
+      else void openChunkLayer(text, { relation: "AI 提及", origin: state.reverseTitle || "向 AI 提问" });
+      return;
+    }
     state.restoreScroll = document.querySelector(".reverse-page")?.scrollTop
       || document.querySelector(".screen")?.scrollTop
       || 0;
-    const type = reverseAnchorWords(text) <= 2 ? "word" : "chunk";
+    const type = words <= 2 ? "word" : "chunk";
     runSearch(text, type);
   }
 

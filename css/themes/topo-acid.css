@@ -160,7 +160,7 @@
   );
 }
 
-@media (orientation: landscape) and (min-width: 720px) {
+@media (min-width: 960px) {
   [data-theme="topo-acid"] .module-bar::before {
     inset: 0 auto 0 0;
     width: 3px;
@@ -205,9 +205,11 @@
   letter-spacing: 0.08em;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .module-btn:hover {
   color: var(--ink);
   background: var(--paper-deep);
+}
 }
 
 [data-theme="topo-acid"] .module-btn.active {
@@ -248,11 +250,13 @@
   box-shadow: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .icon-btn:hover,
 [data-theme="topo-acid"] .speak-btn:hover {
   background: var(--lime);
   border-color: var(--ink);
   color: var(--ink);
+}
 }
 
 /* ---------- type ------------------------------------------------ */
@@ -376,8 +380,10 @@
   );
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .search-submit:hover {
   background: var(--lime-deep);
+}
 }
 
 [data-theme="topo-acid"] .mode-switch,
@@ -434,10 +440,12 @@
   );
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .chip:hover,
 [data-theme="topo-acid"] .related-pill:hover {
   border-color: var(--ink);
   background: var(--card);
+}
 }
 
 [data-theme="topo-acid"] .chip .dot,
@@ -523,8 +531,10 @@
   font-weight: 700;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .mood-refresh:hover {
   background: var(--lime);
+}
 }
 
 /* ---------- word page --------------------------------------------- */
@@ -625,8 +635,10 @@
   color: var(--ink);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .meaning-pager-arrow:hover {
   background: var(--lime);
+}
 }
 
 [data-theme="topo-acid"] .family-card,
@@ -647,9 +659,11 @@
   );
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .family-card:hover,
 [data-theme="topo-acid"] .example-card:hover {
   border-color: var(--ink);
+}
 }
 
 [data-theme="topo-acid"] .family-card .family-pos,
@@ -671,9 +685,11 @@
   font-weight: 600;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .rel-chip:hover {
   border-color: var(--ink);
   background: var(--lime);
+}
 }
 
 [data-theme="topo-acid"] .relation-card.syn {
@@ -756,9 +772,11 @@
   color: var(--lime);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .translator-style-chip:hover {
   border-color: var(--ink);
   color: var(--ink);
+}
 }
 
 [data-theme="topo-acid"] .translator-style-chip.selected {
@@ -899,20 +917,24 @@
   color: var(--card);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .poster-nav button:hover:not(:disabled) {
   border-color: var(--lime);
   background: var(--lime);
   color: var(--ink);
+}
 }
 
 [data-theme="topo-acid"] .poster-nav button:disabled {
   opacity: 0.35;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .poster-single:hover:not(:disabled),
 [data-theme="topo-acid"] .poster-picker:hover,
 [data-theme="topo-acid"] .poster-nav button:hover:not(:disabled) {
   background: var(--lime);
+}
 }
 
 /* ---------- sheets, settings, buttons ----------------------------- */
@@ -1018,8 +1040,10 @@
   );
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .btn:hover {
   background: var(--side-hover, var(--paper-deep));
+}
 }
 
 [data-theme="topo-acid"] .btn-primary {
@@ -1028,8 +1052,10 @@
   color: var(--ink);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="topo-acid"] .btn-primary:hover {
   background: var(--lime-deep);
+}
 }
 
 [data-theme="topo-acid"] .btn-secondary {

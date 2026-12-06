@@ -1,0 +1,1477 @@
+/* ============================================================
+   talk. — native app layer (Capacitor APK / Android WebView)
+   ------------------------------------------------------------
+   Loaded last (index.html). EVERY rule lives under `html.is-native-app`
+   (set by js/native-bridge.js), so the desktop web build and the PWA are
+   byte-for-byte unaffected. Themes stay in css/themes/*.css; this file only
+   re-composes the shell for one-thumb, hand-held use:
+
+   - one-thumb reach: the 3 workspaces become a persistent bottom tab bar
+     (Hoober: thumbs reach the bottom third; NN/g: visible beats hidden nav);
+   - finger-pad floor: tap targets >= 44dp (Apple HIG / Material);
+   - 100 ms direct feedback: crisp :active press states, no sticky :hover;
+   - reading floor: UI text >= 12px (generated region at the bottom);
+   - true edge-to-edge: --safe-top / --ime-height / .is-ime-open are pushed by
+     MainActivity (scripts/setup-android-native.mjs);
+   - no full-screen backdrop-filter, light shadows (cheap on mid-range GPUs).
+   ============================================================ */
+
+/* ---------- Generated first: font-size floor + light shadows ----------
+   Hand-written rules below come later on purpose, so they can refine it. */
+/* >>> generated:floor (scripts/gen-native-floor.mjs) */
+html.is-native-app .stage-caption {
+  font-size: 12px;
+}
+html.is-native-app .stage-hint {
+  font-size: 12px;
+}
+html.is-native-app .device {
+  box-shadow: 0 2px 3px rgba(255, 255, 255, 0.25) inset, 0 -1px 2px rgba(0, 0, 0, 0.6) inset, 0px 24px 16px -10px rgba(23, 24, 19, 0.65), 0px 10px 16px -10px rgba(23, 24, 19, 0.5);
+}
+html.is-native-app .statusbar {
+  font-size: 12px;
+}
+html.is-native-app .topbar-context .mono {
+  font-size: 12px;
+}
+html.is-native-app .mono {
+  font-size: 12px;
+}
+html.is-native-app .eyebrow {
+  font-size: 12px;
+}
+html.is-native-app .section-kicker {
+  font-size: 12px;
+}
+html.is-native-app .section-head .side-note {
+  font-size: 12px;
+}
+html.is-native-app .search-card:focus-within {
+  box-shadow: 0px 12px 16px -10px rgba(23, 24, 19, 0.45), 0 0 0 4px rgba(217, 255, 107, 0.2);
+}
+html.is-native-app .mode-btn {
+  font-size: 12px;
+}
+html.is-native-app .detected {
+  font-size: 12px;
+}
+html.is-native-app .search-kbd {
+  font-size: 12px;
+}
+html.is-native-app .recent-label {
+  font-size: 12px;
+}
+html.is-native-app .chip {
+  font-size: 12px;
+}
+html.is-native-app .daily-top .mono {
+  font-size: 12px;
+}
+html.is-native-app .daily-badge {
+  font-size: 12px;
+}
+html.is-native-app .daily-phonetic {
+  font-size: 12px;
+}
+html.is-native-app .mood-kicker {
+  font-size: 12px;
+}
+html.is-native-app .mood-words {
+  font-size: 12px;
+}
+html.is-native-app .home-footer {
+  font-size: 12px;
+}
+html.is-native-app .kicker-pill {
+  font-size: 12px;
+}
+html.is-native-app .word-short {
+  font-size: 12px;
+}
+html.is-native-app .ipa {
+  font-size: 12px;
+}
+html.is-native-app .pos-pill {
+  font-size: 12px;
+}
+html.is-native-app .speak-btn {
+  font-size: 12px;
+}
+html.is-native-app .hero-note {
+  font-size: 12px;
+}
+html.is-native-app .block-index {
+  font-size: 12px;
+}
+html.is-native-app .block-head .block-note {
+  font-size: 12px;
+}
+html.is-native-app .sense-num {
+  font-size: 12px;
+}
+html.is-native-app .sense-en {
+  font-size: 12px;
+}
+html.is-native-app .micro-tag {
+  font-size: 12px;
+}
+html.is-native-app .family-pos {
+  font-size: 12px;
+}
+html.is-native-app .family-gloss {
+  font-size: 12px;
+}
+html.is-native-app .relation-icon {
+  font-size: 12px;
+}
+html.is-native-app .rel-word {
+  font-size: 12px;
+}
+html.is-native-app .rel-gloss {
+  font-size: 12px;
+}
+html.is-native-app .example-zh {
+  font-size: 12px;
+}
+html.is-native-app .example-source {
+  font-size: 12px;
+}
+html.is-native-app .collocation {
+  font-size: 12px;
+}
+html.is-native-app .memory-label {
+  font-size: 12px;
+}
+html.is-native-app .related-pill span {
+  font-size: 12px;
+}
+html.is-native-app .btn {
+  font-size: 12px;
+}
+html.is-native-app .sentence-source {
+  font-size: 12px;
+}
+html.is-native-app .translation-label {
+  font-size: 12px;
+}
+html.is-native-app .translation-tone {
+  font-size: 12px;
+}
+html.is-native-app .insight .mono {
+  font-size: 12px;
+}
+html.is-native-app .insight p {
+  font-size: 12px;
+}
+html.is-native-app .key-card.open {
+  box-shadow: 0px 9px 16px -10px rgba(23, 24, 19, 0.5);
+}
+html.is-native-app .key-number {
+  font-size: 12px;
+}
+html.is-native-app .key-ipa {
+  font-size: 12px;
+}
+html.is-native-app .key-pos {
+  font-size: 12px;
+}
+html.is-native-app .key-context {
+  font-size: 12px;
+}
+html.is-native-app .key-meaning {
+  font-size: 12px;
+}
+html.is-native-app .key-meaning-en {
+  font-size: 12px;
+}
+html.is-native-app .key-why {
+  font-size: 12px;
+}
+html.is-native-app .mini-rel {
+  font-size: 12px;
+}
+html.is-native-app .key-example span {
+  font-size: 12px;
+}
+html.is-native-app .key-open {
+  font-size: 12px;
+}
+html.is-native-app .loading-status {
+  font-size: 12px;
+}
+html.is-native-app .state-orb {
+  box-shadow: 0px 8px 16px -10px rgba(133, 164, 35, 0.9);
+}
+html.is-native-app .state-query {
+  font-size: 12px;
+}
+html.is-native-app .error-detail {
+  font-size: 12px;
+}
+html.is-native-app .sheet {
+  box-shadow: 0px -12px 16px -10px rgba(23, 24, 19, 0.55);
+}
+html.is-native-app .sheet-head-back {
+  font-size: 12px;
+}
+html.is-native-app .sheet-head .mono {
+  font-size: 12px;
+}
+html.is-native-app .sheet-back {
+  font-size: 12px;
+}
+html.is-native-app .sheet-translation {
+  font-size: 12px;
+}
+html.is-native-app .sheet-context .mono {
+  font-size: 12px;
+}
+html.is-native-app .sheet-context-en {
+  font-size: 12px;
+}
+html.is-native-app .sheet-context-why {
+  font-size: 12px;
+}
+html.is-native-app .sheet-section-label {
+  font-size: 12px;
+}
+html.is-native-app .sheet-rel {
+  font-size: 12px;
+}
+html.is-native-app .sheet-rel small {
+  font-size: 12px;
+}
+html.is-native-app .sheet-example span {
+  font-size: 12px;
+}
+html.is-native-app .sheet-note {
+  font-size: 12px;
+}
+html.is-native-app .settings-intro {
+  font-size: 12px;
+}
+html.is-native-app .provider-btn {
+  font-size: 12px;
+}
+html.is-native-app .field label {
+  font-size: 12px;
+}
+html.is-native-app .field input,
+html.is-native-app .field select {
+  font-size: 12px;
+}
+html.is-native-app .field-hint {
+  font-size: 12px;
+}
+html.is-native-app .key-status {
+  font-size: 12px;
+}
+html.is-native-app .key-status .mono {
+  font-size: 12px;
+}
+html.is-native-app .check-row {
+  font-size: 12px;
+}
+html.is-native-app .api-note {
+  font-size: 12px;
+}
+html.is-native-app .history-copy span {
+  font-size: 12px;
+}
+html.is-native-app .history-empty {
+  font-size: 12px;
+}
+html.is-native-app .toast {
+  box-shadow: 0px 5px 16px -10px rgba(23, 24, 19, 0.7);
+}
+html.is-native-app .origin-root {
+  font-size: 12px;
+}
+html.is-native-app .origin-original {
+  font-size: 12px;
+}
+html.is-native-app .origin-when {
+  font-size: 12px;
+}
+html.is-native-app .origin-label {
+  font-size: 12px;
+}
+html.is-native-app .origin-text {
+  font-size: 12px;
+}
+html.is-native-app .word-layer {
+  box-shadow: 0px -10px 16px -10px rgba(23, 24, 19, 0.55);
+}
+html.is-native-app .context-note .mono {
+  font-size: 12px;
+}
+html.is-native-app .context-note-en {
+  font-size: 12px;
+}
+html.is-native-app .context-note-why {
+  font-size: 12px;
+}
+html.is-native-app .spelling-banner {
+  font-size: 12px;
+}
+html.is-native-app .spelling-label {
+  font-size: 12px;
+}
+html.is-native-app .spelling-wrong {
+  font-size: 12px;
+}
+html.is-native-app .spelling-arrow {
+  font-size: 12px;
+}
+html.is-native-app .spelling-right {
+  font-size: 12px;
+}
+html.is-native-app .spelling-note {
+  font-size: 12px;
+}
+html.is-native-app .pref-copy strong {
+  font-size: 12px;
+}
+html.is-native-app .pref-copy > span {
+  font-size: 12px;
+}
+html.is-native-app .tts-test-row .btn {
+  font-size: 12px;
+}
+html.is-native-app .tts-status {
+  font-size: 12px;
+}
+html.is-native-app .cache-display-btn {
+  font-size: 12px;
+}
+html.is-native-app .tts-error {
+  font-size: 12px;
+}
+html.is-native-app .notice-card {
+  box-shadow: 0px 12px 16px -10px rgba(23, 24, 19, 0.6);
+}
+html.is-native-app .notice-card .mono {
+  font-size: 12px;
+}
+html.is-native-app .notice-card p {
+  font-size: 12px;
+}
+html.is-native-app .notice-card code {
+  font-size: 12px;
+}
+html.is-native-app .tts-engine-btn {
+  font-size: 12px;
+}
+html.is-native-app .tts-row select {
+  font-size: 12px;
+}
+html.is-native-app .tts-test-btn {
+  font-size: 12px;
+}
+html.is-native-app .tts-line {
+  font-size: 12px;
+}
+html.is-native-app .notice-card {
+  box-shadow: 0px 10px 16px -10px rgba(23, 24, 19, 0.55);
+}
+html.is-native-app .notice-card p {
+  font-size: 12px;
+}
+html.is-native-app .notice-close {
+  font-size: 12px;
+}
+html.is-native-app .detail-btn {
+  font-size: 12px;
+}
+html.is-native-app .mood-refresh {
+  font-size: 12px;
+}
+html.is-native-app .cache-state-pill {
+  font-size: 12px;
+}
+html.is-native-app .cache-action-btn {
+  font-size: 12px;
+}
+html.is-native-app #word-cache-stats {
+  font-size: 12px;
+}
+html.is-native-app .cache-summary-label {
+  font-size: 12px;
+}
+html.is-native-app .cache-summary-card strong small {
+  font-size: 12px;
+}
+html.is-native-app .cache-summary-card > span:last-child {
+  font-size: 12px;
+}
+html.is-native-app .cache-limit-grid label {
+  font-size: 12px;
+}
+html.is-native-app .cache-limit-grid input {
+  font-size: 12px;
+}
+html.is-native-app .cache-estimate {
+  font-size: 12px;
+}
+html.is-native-app .cache-word-item strong {
+  font-size: 12px;
+}
+html.is-native-app .cache-word-item small {
+  font-size: 12px;
+}
+html.is-native-app .cache-word-date {
+  font-size: 12px;
+}
+html.is-native-app .model-profile-chip strong {
+  font-size: 12px;
+}
+html.is-native-app .model-profile-chip small {
+  font-size: 12px;
+}
+html.is-native-app .thinking-budget-row {
+  font-size: 12px;
+}
+html.is-native-app .thinking-budget-row input {
+  font-size: 12px;
+}
+html.is-native-app .live-preview-kicker {
+  font-size: 12px;
+}
+html.is-native-app .live-preview-meta {
+  font-size: 12px;
+}
+html.is-native-app .live-preview-pending {
+  font-size: 12px;
+}
+html.is-native-app .live-preview-note {
+  font-size: 12px;
+}
+html.is-native-app .settings-tab {
+  font-size: 12px;
+}
+html.is-native-app .settings-card-head .mono {
+  font-size: 12px;
+}
+html.is-native-app .settings-row-label span {
+  font-size: 12px;
+}
+html.is-native-app .settings-compact-btn {
+  font-size: 12px;
+}
+html.is-native-app .settings-test-btn {
+  font-size: 12px;
+}
+html.is-native-app .provider-proto-pill {
+  font-size: 12px;
+}
+html.is-native-app .settings-hint-disclosure > summary {
+  font-size: 12px;
+}
+html.is-native-app .settings-hint-disclosure > summary::after {
+  font-size: 12px;
+}
+html.is-native-app .settings-disclosure-hint {
+  font-size: 12px;
+}
+html.is-native-app .settings-disclosure-head::after {
+  font-size: 12px;
+}
+html.is-native-app .theme-card-state {
+  font-size: 12px;
+}
+html.is-native-app .theme-card small {
+  font-size: 12px;
+}
+html.is-native-app .data-metric-label {
+  font-size: 12px;
+}
+html.is-native-app .data-metric .mono {
+  font-size: 12px;
+}
+html.is-native-app .settings-footer #settings-save-status {
+  font-size: 12px;
+}
+html.is-native-app .cache-settings-summary {
+  font-size: 12px;
+}
+html.is-native-app .module-bar-label {
+  font-size: 12px;
+}
+html.is-native-app .module-btn {
+  font-size: 12px;
+}
+html.is-native-app .translator-lede {
+  font-size: 12px;
+}
+html.is-native-app .translator-input-head {
+  font-size: 12px;
+}
+html.is-native-app .translator-input-foot {
+  font-size: 12px;
+}
+html.is-native-app .translator-style-chip > span {
+  font-size: 12px;
+}
+html.is-native-app .translator-style-chip strong {
+  font-size: 12px;
+}
+html.is-native-app .translator-style-chip small {
+  font-size: 12px;
+}
+html.is-native-app .translator-empty p {
+  font-size: 12px;
+}
+html.is-native-app .translator-example {
+  font-size: 12px;
+}
+html.is-native-app .translation-loading-head {
+  font-size: 12px;
+}
+html.is-native-app .translation-loading-card > span {
+  font-size: 12px;
+}
+html.is-native-app .translation-result-head {
+  font-size: 12px;
+}
+html.is-native-app .translation-cache-label {
+  font-size: 12px;
+}
+html.is-native-app .translation-number {
+  font-size: 12px;
+}
+html.is-native-app .translation-card-head h2 {
+  font-size: 12px;
+}
+html.is-native-app .translation-card-head p {
+  font-size: 12px;
+}
+html.is-native-app .translation-nuance {
+  font-size: 12px;
+}
+html.is-native-app .translator-style-chip strong {
+  font-size: 12px;
+}
+html.is-native-app .translator-mode-btn {
+  font-size: 12px;
+}
+html.is-native-app .translation-card .translation-card-head h2 {
+  font-size: 12px;
+}
+html.is-native-app .translation-open {
+  font-size: 12px;
+}
+html.is-native-app .translation-open span {
+  font-size: 12px;
+}
+html.is-native-app .translation-detail-head .mono {
+  font-size: 12px;
+}
+html.is-native-app .translation-detail-nuance {
+  font-size: 12px;
+}
+html.is-native-app .translation-detail-section h3 {
+  font-size: 12px;
+}
+html.is-native-app .translation-phrase span {
+  font-size: 12px;
+}
+html.is-native-app .translation-points {
+  font-size: 12px;
+}
+html.is-native-app .translation-detail-empty {
+  font-size: 12px;
+}
+html.is-native-app .translator-style-check {
+  font-size: 12px;
+}
+html.is-native-app .translator-char-count {
+  font-size: 12px;
+}
+html.is-native-app .translation-detail {
+  box-shadow: 0px 7px 16px -10px var(--tone);
+}
+html.is-native-app .translation-workspace-head .mono {
+  font-size: 12px;
+}
+html.is-native-app .workspace-input-foot .translator-language {
+  font-size: 12px;
+}
+html.is-native-app .workspace-style-row .translator-style-chip strong {
+  font-size: 12px;
+}
+html.is-native-app .workspace-style-row .translator-style-count {
+  font-size: 12px;
+}
+html.is-native-app .theme-option {
+  font-size: 12px;
+}
+html.is-native-app .theme-row-copy small {
+  font-size: 12px;
+}
+html.is-native-app .theme-row-state {
+  font-size: 12px;
+}
+html.is-native-app .theme-row-chevron {
+  font-size: 12px;
+}
+html.is-native-app .theme-apply {
+  font-size: 12px;
+}
+html.is-native-app .theme-row-current {
+  font-size: 12px;
+}
+html.is-native-app .qwen-tts-panel input[type="text"] {
+  font-size: 12px;
+}
+html.is-native-app .module-version {
+  font-size: 12px;
+}
+html.is-native-app .settings-footer [data-app-version] {
+  font-size: 12px;
+}
+html.is-native-app .theme-salon-subtitle {
+  font-size: 12px;
+}
+html.is-native-app .theme-generate {
+  font-size: 12px;
+}
+html.is-native-app .theme-word-index {
+  font-size: 12px;
+}
+html.is-native-app .theme-word-pos {
+  font-size: 12px;
+}
+html.is-native-app .theme-word-gloss {
+  font-size: 12px;
+}
+html.is-native-app .theme-word-why {
+  font-size: 12px;
+}
+html.is-native-app .theme-scene {
+  font-size: 12px;
+}
+html.is-native-app .theme-scene span {
+  font-size: 12px;
+}
+html.is-native-app .poster-brand-section {
+  font-size: 12px;
+}
+html.is-native-app .poster-edition {
+  font-size: 12px;
+}
+html.is-native-app .poster-subtitle {
+  font-size: 12px;
+}
+html.is-native-app .poster-lead-label {
+  font-size: 12px;
+}
+html.is-native-app .poster-lead-pos {
+  font-size: 12px;
+}
+html.is-native-app .poster-lead-gloss {
+  font-size: 12px;
+}
+html.is-native-app .poster-lead-why {
+  font-size: 12px;
+}
+html.is-native-app .poster-col-index {
+  font-size: 12px;
+}
+html.is-native-app .poster-col-pos {
+  font-size: 12px;
+}
+html.is-native-app .poster-col-gloss {
+  font-size: 12px;
+}
+html.is-native-app .poster-col-why {
+  font-size: 12px;
+}
+html.is-native-app .poster-scene span {
+  font-size: 12px;
+}
+html.is-native-app .poster-scene p {
+  font-size: 12px;
+}
+html.is-native-app .poster-footer {
+  font-size: 12px;
+}
+html.is-native-app .poster-cache-count {
+  font-size: 12px;
+}
+html.is-native-app .poster-batch {
+  font-size: 12px;
+}
+html.is-native-app .poster-batch-status {
+  font-size: 12px;
+}
+html.is-native-app .poster-picker,
+html.is-native-app .poster-single {
+  font-size: 12px;
+}
+html.is-native-app .theme-picker-index {
+  font-size: 12px;
+}
+html.is-native-app .theme-picker-copy small {
+  font-size: 12px;
+}
+html.is-native-app .theme-picker-count {
+  font-size: 12px;
+}
+html.is-native-app .theme-cache-setting .link-btn {
+  font-size: 12px;
+}
+html.is-native-app .meaning-slide-pos {
+  font-size: 12px;
+}
+html.is-native-app .meaning-slide-count {
+  font-size: 12px;
+}
+html.is-native-app .meaning-pager-label {
+  font-size: 12px;
+}
+html.is-native-app .meaning-pager-hint {
+  font-size: 12px;
+}
+html.is-native-app .meaning-pager-count {
+  font-size: 12px;
+}
+html.is-native-app .word-gloss-tag {
+  font-size: 12px;
+}
+html.is-native-app .tree-kind {
+  font-size: 12px;
+}
+html.is-native-app .insight-label {
+  font-size: 12px;
+}
+html.is-native-app .diag-preview {
+  font-size: 12px;
+}
+html.is-native-app .template-badge {
+  font-size: 12px;
+}
+html.is-native-app .template-url {
+  font-size: 12px;
+}
+html.is-native-app .template-note {
+  font-size: 12px;
+}
+html.is-native-app .sense-when {
+  font-size: 12px;
+}
+html.is-native-app .keyeye-pos {
+  font-size: 12px;
+}
+html.is-native-app .keyeye-gloss {
+  font-size: 12px;
+}
+html.is-native-app .slot-code {
+  font-size: 12px;
+}
+html.is-native-app .slot-role {
+  font-size: 12px;
+}
+html.is-native-app .slot-example em,
+html.is-native-app .variant-example em {
+  font-size: 12px;
+}
+html.is-native-app .origin-era {
+  font-size: 12px;
+}
+html.is-native-app .chunk-example-index {
+  font-size: 12px;
+}
+html.is-native-app .reverse-desk,
+html.is-native-app .reverse-count {
+  font-size: 12px;
+}
+html.is-native-app .reverse-index {
+  font-size: 12px;
+}
+html.is-native-app .paradigm-tag {
+  font-size: 12px;
+}
+html.is-native-app .reverse-phonetic {
+  font-size: 12px;
+}
+html.is-native-app .reclassify-label {
+  font-size: 12px;
+}
+html.is-native-app .reverse-query-label {
+  font-size: 12px;
+}
+html.is-native-app .seg-legend {
+  font-size: 12px;
+}
+html.is-native-app .seg-switch-btn {
+  font-size: 12px;
+}
+html.is-native-app .flow-no {
+  font-size: 12px;
+}
+html.is-native-app .flow-role {
+  font-size: 12px;
+}
+html.is-native-app .contrast-label {
+  font-size: 12px;
+}
+html.is-native-app .segment-hint {
+  font-size: 12px;
+}
+html.is-native-app .share-card-img {
+  box-shadow: 0px 7px 16px 0px rgba(20, 20, 16, 0.12);
+}
+html.is-native-app .share-hint {
+  font-size: 12px;
+}
+html.is-native-app .share-compose-foot .mono {
+  font-size: 12px;
+}
+html.is-native-app .gen-meta {
+  font-size: 12px;
+}
+html.is-native-app .page-gen-note {
+  font-size: 12px;
+}
+html.is-native-app .provider-row-copy small {
+  font-size: 12px;
+}
+html.is-native-app .provider-add {
+  font-size: 12px;
+}
+html.is-native-app .provider-field > span {
+  font-size: 12px;
+}
+html.is-native-app .provider-hint {
+  font-size: 12px;
+}
+html.is-native-app .provider-status {
+  font-size: 12px;
+}
+html.is-native-app .provider-pick {
+  font-size: 12px;
+}
+html.is-native-app .provider-model-option {
+  font-size: 12px;
+}
+html.is-native-app .provider-edit {
+  font-size: 12px;
+}
+html.is-native-app .reverse-hint {
+  font-size: 12px;
+}
+html.is-native-app .anchor-index {
+  font-size: 12px;
+}
+html.is-native-app .popover-vibe {
+  font-size: 12px;
+}
+html.is-native-app .dock-vibe {
+  font-size: 12px;
+}
+html.is-native-app .reverse-kicker {
+  font-size: 12px;
+}
+html.is-native-app .reverse-markdown .rev-compare-k {
+  font-size: 12px;
+}
+html.is-native-app .reverse-hint {
+  font-size: 12px;
+}
+html.is-native-app .translation-example span {
+  font-size: 12px;
+}
+html.is-native-app .token-zone {
+  font-size: 12px;
+}
+html.is-native-app .token-ticks {
+  font-size: 12px;
+}
+html.is-native-app .l2-toggle-pill {
+  font-size: 12px;
+}
+html.is-native-app .practice-hint {
+  font-size: 12px;
+}
+html.is-native-app .practice-verdict-pill {
+  font-size: 12px;
+}
+html.is-native-app .practice-demo-tag {
+  font-size: 12px;
+}
+html.is-native-app .practice-refine-btn {
+  font-size: 12px;
+}
+html.is-native-app .practice-row-tag {
+  font-size: 12px;
+}
+html.is-native-app .rss-feed-error {
+  font-size: 12px;
+}
+html.is-native-app .sync-diff-label {
+  font-size: 12px;
+}
+html.is-native-app .sync-diff-item small {
+  font-size: 12px;
+}
+html.is-native-app .apk-oauth-bridge-card {
+  box-shadow: 0px 7px 16px 0px rgba(0, 0, 0, 0.12);
+}
+html.is-native-app .reverse-kicker {
+  font-size: 12px;
+}
+html.is-native-app .reverse-hist-badge {
+  font-size: 12px;
+}
+html.is-native-app .reverse-turn-head {
+  font-size: 12px;
+}
+html.is-native-app .talk-splash .ts-think-head {
+  font-size: 12px;
+}
+html.is-native-app .talk-splash .ts-think-stream {
+  font-size: 12px;
+}
+html.is-native-app .wb-pop-menu {
+  box-shadow: 0px 5px 16px 0px rgba(0, 0, 0, 0.14);
+}
+html.is-native-app .wb-pin-tag {
+  font-size: 12px;
+}
+html.is-native-app .wb-cache-label {
+  font-size: 12px;
+}
+html.is-native-app .wb-batch-fail-pill {
+  font-size: 12px;
+}
+html.is-native-app .wb-batch-sub,
+html.is-native-app .wb-batch-fail-note {
+  font-size: 12px;
+}
+html.is-native-app .wb-deck-meta {
+  font-size: 12px;
+}
+html.is-native-app[data-lang-mode="pure-en"][data-theme] .module-bar-label,
+html.is-native-app[data-lang-mode="pure-en"][data-theme] .module-version {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="archive-grid"] .module-btn {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="archive-grid"] .search-card::before,
+html.is-native-app [data-theme="archive-grid"] .meaning-card::before,
+html.is-native-app [data-theme="archive-grid"] .example-card::before {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="archive-grid"] .meaning-card::after {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="archive-grid"] .module-btn {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="archive-grid"] .meaning-card::before {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="archive-grid"] .theme-manifesto strong {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="archive-grid"] .theme-manifesto span {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="archive-grid"] .relation-head h3 {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="archive-grid"] .relation-icon {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="archive-grid"] .rel-word {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="archive-grid"] .rel-gloss {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="archive-grid"] .relation-card.syn {
+  box-shadow: 4px 4px 0 rgba(19, 19, 19, 0.9), 0 0 26px rgba(200, 240, 0, 0.22), inset 0px 0px 16px 0px rgba(200, 240, 0, 0.06);
+}
+html.is-native-app [data-theme="archive-grid"] .relation-card.ant {
+  box-shadow: 4px 4px 0 rgba(19, 19, 19, 0.9), 0 0 26px rgba(200, 62, 40, 0.18), inset 0px 0px 16px 0px rgba(200, 62, 40, 0.05);
+}
+html.is-native-app [data-theme="archive-grid"] .poster-masthead .poster-brand-section,
+html.is-native-app [data-theme="archive-grid"] .poster-masthead .poster-edition {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="constructivist"] .manifesto-zh {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="constructivist"] .block-index {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="retro-stub"] .eyebrow,
+html.is-native-app [data-theme="retro-stub"] .recent-label,
+html.is-native-app [data-theme="retro-stub"] .translator-eyebrow,
+html.is-native-app [data-theme="retro-stub"] .workspace-kicker,
+html.is-native-app [data-theme="retro-stub"] .section-kicker,
+html.is-native-app [data-theme="retro-stub"] .daily-section-kicker {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="retro-stub"] .manifesto-zh {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="retro-stub"] .search-top-label,
+html.is-native-app [data-theme="retro-stub"] .search-field-label {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="retro-stub"] .mode-btn,
+html.is-native-app [data-theme="retro-stub"] .translator-mode-btn,
+html.is-native-app [data-theme="retro-stub"] .cache-display-btn {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="retro-stub"] .search-foot,
+html.is-native-app [data-theme="retro-stub"] .search-meta,
+html.is-native-app [data-theme="retro-stub"] .search-hint {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="retro-stub"] .section-head .count,
+html.is-native-app [data-theme="retro-stub"] .section-note {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="retro-stub"] .kicker-pill {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="retro-stub"] .family-card .family-pos,
+html.is-native-app [data-theme="retro-stub"] .example-tag,
+html.is-native-app [data-theme="retro-stub"] .relation-tag {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="retro-stub"] .translation-result-head {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="retro-stub"] .sheet,
+html.is-native-app [data-theme="retro-stub"] .translation-workspace,
+html.is-native-app [data-theme="retro-stub"] .word-layer {
+  box-shadow: 0 -3px 0 var(--gold), 0px -12px 16px -10px rgba(23, 24, 19, 0.55);
+}
+html.is-native-app [data-theme="retro-stub"] .app::after {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="retro-stub"] .result-hero::after {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="swiss-lab"] .home-hero::before {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="swiss-lab"] .eyebrow {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="swiss-lab"] .manifesto-zh {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="swiss-lab"] .poster-brand-mark {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .module-bar-label,
+html.is-native-app [data-theme="topo-acid"] .module-version {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .module-btn {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .topbar-copy span {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .eyebrow,
+html.is-native-app [data-theme="topo-acid"] .recent-label,
+html.is-native-app [data-theme="topo-acid"] .translator-eyebrow,
+html.is-native-app [data-theme="topo-acid"] .workspace-kicker {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .search-top-label,
+html.is-native-app [data-theme="topo-acid"] .search-field-label {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .mode-btn,
+html.is-native-app [data-theme="topo-acid"] .translator-mode-btn,
+html.is-native-app [data-theme="topo-acid"] .cache-display-btn {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .search-foot,
+html.is-native-app [data-theme="topo-acid"] .search-meta,
+html.is-native-app [data-theme="topo-acid"] .search-hint {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .section-head .count,
+html.is-native-app [data-theme="topo-acid"] .section-note {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .daily-badge {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .word-phonetic,
+html.is-native-app [data-theme="topo-acid"] .word-meta,
+html.is-native-app [data-theme="topo-acid"] .result-kicker {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .kicker-pill {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .pos-tab {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .word-gloss-tag {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .block-index {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .family-card .family-pos,
+html.is-native-app [data-theme="topo-acid"] .example-tag,
+html.is-native-app [data-theme="topo-acid"] .relation-tag {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .memory-label {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .translator-style-chip::before {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .translator-example-chip {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .poster-kicker,
+html.is-native-app [data-theme="topo-acid"] .poster-lead-label,
+html.is-native-app [data-theme="topo-acid"] .poster-col-index {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .settings-tab {
+  font-size: 12px;
+}
+html.is-native-app [data-theme="topo-acid"] .toast {
+  font-size: 12px;
+}
+@media (hover: hover) and (pointer: fine) {
+html.is-native-app .mood-card:hover {
+  box-shadow: 0px 8px 16px -10px rgba(23, 24, 19, 0.35);
+}
+html.is-native-app .family-card:hover {
+  box-shadow: 0px 8px 16px -10px rgba(23, 24, 19, 0.4);
+}
+html.is-native-app [data-theme="still"] .family-card:hover,
+html.is-native-app [data-theme="still"] .theme-row:hover,
+html.is-native-app [data-theme="still"] .provider-row:hover {
+  box-shadow: 0 2px 4px rgba(20, 20, 20, 0.04), 0px 8px 16px -10px rgba(20, 20, 20, 0.26);
+}
+}
+/* <<< generated:floor */
+
+html.is-native-app {
+  /* Android-first CJK stack: MiSans / HarmonyOS Sans / Noto Sans SC stay crisp. */
+  --font: "MiSans", "HarmonyOS Sans SC", Roboto, "Noto Sans SC", "Source Han Sans SC", system-ui, sans-serif;
+  --native-nav-h: 60px;
+  --native-tap: 44px;
+  --native-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+html.is-native-app body,
+html.is-native-app button,
+html.is-native-app input,
+html.is-native-app textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- Web / prototype residue ---------------------------------- */
+
+html.is-native-app .module-bar-label,
+html.is-native-app .module-version,
+html.is-native-app .search-kbd,
+html.is-native-app .stage-meta,
+html.is-native-app .stage-hint,
+html.is-native-app .statusbar {
+  display: none !important;
+}
+
+/* ---------- Edge-to-edge top: bars absorb the status-bar inset -------- */
+
+html.is-native-app .screen .topbar,
+html.is-native-app .screen .reverse-topbar,
+html.is-native-app .screen .reader-topbar {
+  padding-top: calc(10px + var(--safe-top, 0px));
+}
+
+html.is-native-app .screen .topbar {
+  min-height: calc(58px + var(--safe-top, 0px));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html.is-native-app .screen[data-page="translator"] .translator-page,
+html.is-native-app .screen[data-page="translator"] .translator-hero {
+  padding-top: calc(12px + var(--safe-top, 0px));
+}
+
+html.is-native-app .word-layer .topbar {
+  padding-top: calc(12px + var(--safe-top, 0px));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html.is-native-app .cloud-corner:not(.top-actions .cloud-corner) {
+  top: calc(12px + var(--safe-top, 0px));
+}
+
+/* ---------- Bottom tab bar (词典 / 翻译 / 精读) -------------------------- */
+
+html.is-native-app .app {
+  /* tabs sit below #screen in the flex column; layers/sheets still cover the whole app */
+  --native-nav-visible: 1;
+}
+
+html.is-native-app .module-bar {
+  order: 5;
+  flex: 0 0 auto;
+  justify-content: center;
+  gap: 0;
+  padding: 6px 14px calc(6px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  background: var(--paper);
+  max-height: 140px;
+  overflow: hidden;
+  transition:
+    max-height 220ms var(--native-ease),
+    padding 220ms var(--native-ease),
+    opacity 160ms ease,
+    border-color 160ms ease;
+}
+
+html.is-native-app .module-switch {
+  width: 100%;
+  max-width: 520px;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+}
+
+html.is-native-app .module-switch .module-indicator {
+  border-radius: 12px;
+}
+
+html.is-native-app .module-btn,
+html.is-native-app .app .module-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--native-tap);
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  touch-action: manipulation;
+}
+
+/* Secondary pages (word / chunk / sentence / reverse / loading) and the soft
+   keyboard push the tab bar out of the way. */
+html.is-native-app .app.is-detail-page .module-bar,
+html.is-native-app.is-ime-open .module-bar {
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-top-color: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The tab bar owns the bottom inset while it is visible. */
+html.is-native-app .app:not(.is-detail-page) .screen {
+  padding-bottom: 28px;
+}
+
+html.is-native-app.is-ime-open .app .screen {
+  padding-bottom: 12px;
+}
+
+/* ---------- Detail layers: right-edge push instead of a bottom drawer -- */
+
+html.is-native-app .word-layer {
+  top: 0;
+  border-radius: 0;
+  box-shadow: -10px 0 22px -16px rgba(23, 24, 19, 0.38);
+  transform: translate3d(100%, 0, 0);
+  transition:
+    transform 300ms var(--native-ease),
+    filter 300ms var(--native-ease);
+}
+
+html.is-native-app .word-layer.is-open {
+  transform: translate3d(0, 0, 0);
+}
+
+html.is-native-app .word-layer.is-behind {
+  transform: translate3d(-22%, 0, 0);
+  filter: brightness(0.9);
+}
+
+html.is-native-app .word-layer.is-closing {
+  transform: translate3d(100%, 0, 0);
+}
+
+/* live finger-follow while the edge-swipe back gesture is active (layers.js) */
+html.is-native-app .word-layer.is-edge-dragging {
+  transition: none !important;
+}
+
+html.is-native-app .word-layer-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  width: 22px;
+  touch-action: pan-y;
+}
+
+/* sticky context title: the top bar names the entry only after the headword scrolled
+   away (layers.js toggles .has-sticky-title with an IntersectionObserver) */
+html.is-native-app .word-layer .topbar-context strong {
+  transition: opacity 180ms ease;
+}
+
+html.is-native-app .word-layer:has(.word-title, .chunk-title):not(.has-sticky-title) .topbar-context strong {
+  opacity: 0;
+}
+
+/* ---------- Sheets ---------------------------------------------------- */
+
+html.is-native-app .sheet-handle {
+  width: 44px;
+  height: 5px;
+  margin-top: 8px;
+}
+
+html.is-native-app .sheet-close,
+html.is-native-app .sheet-head-back {
+  min-width: var(--native-tap);
+  min-height: var(--native-tap);
+}
+
+/* ---------- Tap targets & touch feel ----------------------------------- */
+
+html.is-native-app .icon-btn,
+html.is-native-app .wb-deck-btn,
+html.is-native-app .reverse-send,
+html.is-native-app .search-submit {
+  min-width: var(--native-tap);
+  min-height: var(--native-tap);
+}
+
+/* Compact pills keep their editorial size; an invisible halo extends the hit area to >= 44dp
+   (padding them would wrap the headword toolbar onto a second row). */
+html.is-native-app .speak-btn,
+html.is-native-app .example-speak,
+html.is-native-app .wb-mini-act,
+html.is-native-app .wb-mini-del {
+  position: relative;
+}
+
+html.is-native-app .speak-btn::after,
+html.is-native-app .example-speak::after,
+html.is-native-app .wb-mini-act::after,
+html.is-native-app .wb-mini-del::after {
+  content: "";
+  position: absolute;
+  inset: -7px -4px;
+}
+
+html.is-native-app .chip,
+html.is-native-app .recent-chip,
+html.is-native-app .collocation,
+html.is-native-app .rel-chip,
+html.is-native-app .history-tab,
+html.is-native-app .wb-sub-pill,
+html.is-native-app .settings-tab,
+html.is-native-app .wb-text-btn,
+html.is-native-app .reverse-chip {
+  min-height: 40px;
+}
+
+html.is-native-app .wb-list-row,
+html.is-native-app .history-item {
+  min-height: 52px;
+}
+
+html.is-native-app a,
+html.is-native-app button,
+html.is-native-app [role="button"],
+html.is-native-app [data-action] {
+  touch-action: manipulation;
+}
+
+html.is-native-app .btn,
+html.is-native-app .chip,
+html.is-native-app .recent-chip,
+html.is-native-app .collocation,
+html.is-native-app .rel-chip,
+html.is-native-app .family-card,
+html.is-native-app .mood-card,
+html.is-native-app .icon-btn,
+html.is-native-app .speak-btn,
+html.is-native-app .wb-list-row,
+html.is-native-app .history-item,
+html.is-native-app .theme-card,
+html.is-native-app .wb-deck-btn {
+  transition:
+    transform 100ms var(--native-ease),
+    background-color 100ms ease,
+    opacity 100ms ease;
+}
+
+html.is-native-app .btn:active,
+html.is-native-app .chip:active,
+html.is-native-app .recent-chip:active,
+html.is-native-app .collocation:active,
+html.is-native-app .rel-chip:active,
+html.is-native-app .family-card:active,
+html.is-native-app .mood-card:active,
+html.is-native-app .icon-btn:active,
+html.is-native-app .speak-btn:active,
+html.is-native-app .wb-list-row:active,
+html.is-native-app .history-item:active,
+html.is-native-app .theme-card:active,
+html.is-native-app .wb-deck-btn:active,
+html.is-native-app .module-btn:active {
+  transform: scale(0.96);
+}
+
+html.is-native-app .wb-list-row:active,
+html.is-native-app .history-item:active {
+  transform: scale(0.99);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.is-native-app .module-bar,
+  html.is-native-app .word-layer,
+  html.is-native-app .word-layer.is-open,
+  html.is-native-app .word-layer.is-closing {
+    transition-duration: 1ms !important;
+  }
+
+  html.is-native-app .btn:active,
+  html.is-native-app .chip:active,
+  html.is-native-app .icon-btn:active,
+  html.is-native-app .module-btn:active {
+    transform: none;
+  }
+}
+
+/* ---------- Wordbook deck: thumb zone --------------------------------- */
+
+html.is-native-app .wb-deck-bar {
+  padding-bottom: max(8px, max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+}
+
+html.is-native-app .wb-deck-bar .wb-deck-controls .wb-deck-btn {
+  min-width: 52px;
+  min-height: 48px;
+  font-size: 22px;
+}

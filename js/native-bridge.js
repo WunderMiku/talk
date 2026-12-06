@@ -43,8 +43,16 @@
   // Handle Android hardware / gesture back button gracefully.
   const appPlugin = cap.Plugins?.App;
   if (appPlugin?.addListener) {
+    // Unwind order: popup menu -> bottom sheet -> workspace / pushed detail layers -> non-home route -> exit.
     appPlugin.addListener("backButton", () => {
-      const overlayClose = document.querySelector("#overlay-root [data-action='close-sheet'], #overlay-root .sheet-close");
+      const popupToggle = document.querySelector("#overlay-root .wb-pop-menu")
+        ? document.querySelector("#overlay-root [data-action='wb-toggle-menu']")
+        : null;
+      if (popupToggle) {
+        popupToggle.click();
+        return;
+      }
+      const overlayClose = document.querySelector("#overlay-root .sheet:not([hidden]) [data-action='close-sheet'], #overlay-root .sheet:not([hidden]) .sheet-close, #overlay-root .sheet-backdrop:not([hidden])");
       if (overlayClose) {
         overlayClose.click();
         return;
@@ -56,6 +64,7 @@
       }
       const layerClose = document.querySelector(
         "#layer-root .word-layer:not(.is-closing):last-of-type [data-action='layer-back'], "
+        + "#layer-root .word-layer:not(.is-closing):last-of-type [data-action='back'], "
         + "#layer-root .word-layer:not(.is-closing):last-of-type [data-action='close-layer'], "
         + "#layer-root .word-layer:not(.is-closing):last-of-type .back-btn"
       );
@@ -77,12 +86,17 @@
   // Avoid mutating transform on <html> because transform creates a containing block
   // that shifts position:fixed elements (composer bar, toasts) for one frame.
   let resumeTimer = 0;
+  let hiddenAt = 0;
   function kickRepaint() {
     window.clearTimeout(resumeTimer);
     resumeTimer = window.setTimeout(() => {
       syncStatusBar();
       const target = document.body;
-      if (target) {
+      // Only force the opacity flush after a real stay in the background; short
+      // blips (permission dialogs, notification shade) would otherwise flicker.
+      const longAway = hiddenAt > 0 && Date.now() - hiddenAt > 4000;
+      hiddenAt = 0;
+      if (target && longAway) {
         const prevOpacity = target.style.opacity;
         target.style.opacity = "0.9999";
         window.requestAnimationFrame(() => {
@@ -119,11 +133,16 @@
 
   if (appPlugin?.addListener) {
     appPlugin.addListener("appStateChange", (state) => {
+      if (state && !state.isActive) hiddenAt = hiddenAt || Date.now();
       if (state && state.isActive) kickRepaint();
     });
   }
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) kickRepaint();
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      return;
+    }
+    kickRepaint();
   });
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) kickRepaint();

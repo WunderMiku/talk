@@ -209,9 +209,28 @@
     "工业终端：纸白底、切角与唯一一种信号黄": "Industrial terminal: paper, cut corners, one signal yellow",
     "实验记录终端：纸白、细线窗口与唯一一种酸性绿": "Lab terminal: paper, hairline windows, one acid green",
     "票根拼贴：米纸、墨线、检票章与一条虚线路线": "Ticket collage: cream, ink rules, stamps, one dashed route",
+    "英伦辞书：温润书纸、英国赛车绿与经典衬线排印": "British dictionary press: warm rag paper, racing green & literary serifs",
+    "辞典": "Lexicon",
+    "译稿": "Folio",
+    "细读。": "read closely.",
+    "从词源、语域到分寸——像翻开一页精装英伦辞书，把每个词放回它的句子里。": "Etymology, register, and nuance — like opening a bound British dictionary and placing every word back into its sentence.",
+    "检字": "Index",
+    "查一个词、一句英伦短语，或想表达的语境…": "Look up a word, phrase, or nuance you wish to express…",
+    "案头近阅": "Recent leaves",
+    "今日一页": "Today's leaf",
+    "每日选词": "Word of the Day",
+    "按语境翻阅": "Browse by register",
+    "随卷漫游": "Wander the shelf",
+    "字句有分寸，语境见真意": "Precision in phrasing, clarity in context",
+    "牛津印本 · 精装排印": "Oxford Press · Bound edition",
+    "装帧与偏好": "Binding & preferences",
+    "装帧": "Binding",
+    "典藏": "Archive",
     "先英后中": "L2 first",
     "先英后中 · 概念直连": "L2 first · Direct concept",
     "词条、意群与句子页优先呈现英文，全部中文释义与解析默认遮盖，轻点即可掀开": "Lead with English across words, chunks & sentences; veil all L1 glosses until tapped",
+    "刷词自动发音": "Auto-speak in deck",
+    "在词汇书速刷中滑动或切入新词时自动朗读当前词条": "Automatically pronounce each word when swiping or stepping in wordbook deck",
     "试写一句": "Try a line",
     "输出诊脉": "Output coach",
     "诊脉": "Review",
@@ -882,6 +901,8 @@
     "正在生成完整词条": "Generating full entry",
     "正在生成本层词条": "Generating entry layer",
     "本层词条未缓存": "Layer not cached",
+    "词册速刷": "Wordbook deck",
+    "词汇书库": "Wordbook library",
     "正在排版分享图…": "Composing share card…",
     "还没生成过这个词。": "This word hasn't been generated yet.",
     "Talk 的词义由模型实时生成。连接模型后，": "Talk generates entries live with a model. Once connected, ",
@@ -1681,20 +1702,41 @@
     walk(root);
   }
 
+  /* Incremental observer (perf): only childList insertions are watched, and only
+     the *added* subtrees are translated. Sheet drags (style attribute churn),
+     characterData and attribute writes no longer wake a full-document walk. */
+  const pendingRoots = new Set();
+
+  function flushPending() {
+    timer = 0;
+    const roots = Array.from(pendingRoots);
+    pendingRoots.clear();
+    for (const root of roots) {
+      if (root.isConnected) walk(root);
+    }
+  }
+
+  function applyTo(root) {
+    if (!root) return;
+    walk(root);
+  }
+
   function observe() {
     if (observer) observer.disconnect();
+    pendingRoots.clear();
+    window.clearTimeout(timer);
+    timer = 0;
     if (!isEnglishLang(lang)) return;
-    observer = new MutationObserver(() => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => apply(document.body), 60);
+    observer = new MutationObserver((records) => {
+      for (const record of records) {
+        record.addedNodes.forEach((node) => {
+          if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE) pendingRoots.add(node);
+        });
+      }
+      if (!pendingRoots.size || timer) return;
+      timer = window.setTimeout(flushPending, 60);
     });
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-      attributes: true,
-      attributeFilter: ["placeholder", "title", "aria-label"]
-    });
+    observer.observe(document.body, { childList: true, subtree: true });
   }
 
   function syncHtmlLang() {
@@ -1748,6 +1790,7 @@
     get isPureEnglish() { return lang === "pure-en"; },
     set,
     apply,
+    applyTo,
     t,
     ensurePureEnFonts,
     markCjkFallback,

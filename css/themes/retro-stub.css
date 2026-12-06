@@ -118,12 +118,14 @@
   color: var(--ink);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="retro-stub"] .icon-btn:hover,
 [data-theme="retro-stub"] .topbar .round-btn:hover,
 [data-theme="retro-stub"] .speak-btn:hover {
   background: var(--ink);
   color: var(--paper-2);
   box-shadow: 1px 1px 0 rgba(25, 20, 16, 0.5);
+}
 }
 
 [data-theme="retro-stub"] .module-bar {
@@ -316,10 +318,12 @@
   clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="retro-stub"] .search-submit:hover {
   background: var(--red-deep);
   transform: translate(2px, 2px);
   box-shadow: 2px 2px 0 var(--ink);
+}
 }
 
 [data-theme="retro-stub"] .mode-switch,
@@ -364,9 +368,11 @@
   box-shadow: var(--shadow-sm);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="retro-stub"] .chip:hover,
 [data-theme="retro-stub"] .related-pill:hover {
   background: var(--gold);
+}
 }
 
 [data-theme="retro-stub"] .chip .dot,
@@ -533,9 +539,11 @@
   color: var(--ink);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="retro-stub"] .meaning-pager-arrow:hover {
   background: var(--ink);
   color: var(--paper-2);
+}
 }
 
 [data-theme="retro-stub"] .family-card .family-pos,
@@ -550,12 +558,14 @@
   text-transform: uppercase;
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="retro-stub"] .family-card:hover,
 [data-theme="retro-stub"] .example-card:hover,
 [data-theme="retro-stub"] .translation-card:hover {
   background: #fff9e9;
   transform: translate(-1px, -1px);
   box-shadow: 6px 6px 0 rgba(25, 20, 16, 0.2);
+}
 }
 
 [data-theme="retro-stub"] .rel-chip {
@@ -564,9 +574,11 @@
   color: var(--ink-soft);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="retro-stub"] .rel-chip:hover {
   border-color: var(--red);
   color: var(--red-deep);
+}
 }
 
 [data-theme="retro-stub"] .relation-card.syn {
@@ -645,8 +657,10 @@
   transform: rotate(45deg);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="retro-stub"] .translator-style-chip:hover {
   background: #fff9e9;
+}
 }
 
 [data-theme="retro-stub"] .translator-style-chip.selected {
@@ -876,10 +890,12 @@
   box-shadow: var(--shadow-sm);
 }
 
+@media (hover: hover) and (pointer: fine) {
 [data-theme="retro-stub"] .poster-single:hover:not(:disabled),
 [data-theme="retro-stub"] .poster-picker:hover,
 [data-theme="retro-stub"] .poster-nav button:hover:not(:disabled) {
   background: var(--gold);
+}
 }
 
 [data-theme="retro-stub"] .poster-nav button:disabled {
@@ -913,7 +929,7 @@
 
 /* ---- wide layout -------------------------------------------------------- */
 
-@media (orientation: landscape) and (min-width: 720px) {
+@media (min-width: 960px) {
   [data-theme="retro-stub"] .module-bar {
     border-right: 2px solid var(--ink);
     border-bottom: 0;
@@ -1145,7 +1161,7 @@
 }
 
 /* The airship keeps its own layer and its own size so it never stretches */
-@media (orientation: landscape) and (min-width: 720px) {
+@media (min-width: 960px) {
   [data-theme="retro-stub"] .screen {
     background-size: 100% 470px, auto 150px, 13px 13px, 100% 100%;
     background-position: center top, right 7% top 175px, 0 0, 0 0;
