@@ -149,6 +149,7 @@ export function createLayerController({
     let width = 390;
     let rafId = 0;
     let underEl = null;
+    let underBar = null;
 
     const resolveUnderSurface = () => {
       const idx = state.wordLayers.indexOf(record);
@@ -156,6 +157,8 @@ export function createLayerController({
       if (record.push) return document.getElementById("screen");
       return null;
     };
+
+    const resolveUnderBar = () => (record.push ? document.querySelector(".app > .module-bar") : null);
 
     const clearUnderStyle = (el, spring = false) => {
       if (!el) return;
@@ -183,7 +186,9 @@ export function createLayerController({
       }
       layer.style.transform = "";
       clearUnderStyle(underEl, spring);
+      clearUnderStyle(underBar, spring);
       underEl = null;
+      underBar = null;
       const scrim = $(".layer-scrim", layerRoot);
       if (scrim) scrim.style.opacity = "";
       if (spring && !reduceMotion) {
@@ -207,6 +212,7 @@ export function createLayerController({
       startAt = performance.now();
       width = layer.clientWidth || window.innerWidth || 390;
       underEl = resolveUnderSurface();
+      underBar = resolveUnderBar();
     };
 
     const onTouchMove = (event) => {
@@ -228,9 +234,11 @@ export function createLayerController({
           layer.classList.add("is-edge-dragging");
           layer.style.transition = "none";
           if (underEl) underEl.style.transition = "none";
+          if (underBar) underBar.style.transition = "none";
         } else {
           tracking = false;
           underEl = null;
+          underBar = null;
           return;
         }
       }
@@ -247,6 +255,10 @@ export function createLayerController({
             const bright = (0.92 + 0.08 * progress).toFixed(3);
             underEl.style.transform = `translate3d(${parallax}%, 0, 0)`;
             underEl.style.filter = `brightness(${bright})`;
+            if (underBar) {
+              underBar.style.transform = `translate3d(${parallax}%, 0, 0)`;
+              underBar.style.filter = `brightness(${bright})`;
+            }
           }
           const scrim = $(".layer-scrim", layerRoot);
           if (scrim) scrim.style.opacity = Math.max(0, 1 - progress).toFixed(3);
@@ -260,6 +272,7 @@ export function createLayerController({
       if (rafId) { window.cancelAnimationFrame(rafId); rafId = 0; }
       if (!lockedX) {
         underEl = null;
+        underBar = null;
         return;
       }
       lockedX = false;
@@ -271,7 +284,9 @@ export function createLayerController({
         return;
       }
       const prevUnder = underEl;
+      const prevBar = underBar;
       underEl = null;
+      underBar = null;
       layer.classList.remove("is-edge-dragging");
       const scrim = $(".layer-scrim", layerRoot);
       if (scrim) scrim.style.opacity = "";
@@ -280,12 +295,14 @@ export function createLayerController({
         layer.style.transition = "none";
         layer.style.transform = "";
         clearUnderStyle(prevUnder, false);
+        clearUnderStyle(prevBar, false);
         popWordLayer({ fromSwipe: true });
         return;
       }
       layer.style.transition = `transform 280ms ${FLUID_CURVE}`;
       layer.style.transform = `translate3d(${Math.round(width)}px, 0, 0)`;
       clearUnderStyle(prevUnder, true);
+      clearUnderStyle(prevBar, true);
       popWordLayer({ fromSwipe: true });
     };
 
@@ -537,12 +554,20 @@ export function createLayerController({
 
     if (immediate) {
       layer.classList.add("is-open");
+      if (typeof options.onOpenStart === "function") {
+        try { options.onOpenStart(record); } catch (_) { /* no-op */ }
+      }
     } else {
+      // Commit the initial off-screen transform before triggering the transition so
+      // the layer and underlying screen parallax start in the exact same frame.
+      void layer.offsetWidth;
       requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          layer.classList.add("is-open");
-          layer.focus({ preventScroll: true });
-        });
+        if (!layer.isConnected || layer.classList.contains("is-closing")) return;
+        layer.classList.add("is-open");
+        if (typeof options.onOpenStart === "function") {
+          try { options.onOpenStart(record); } catch (_) { /* no-op */ }
+        }
+        layer.focus({ preventScroll: true });
       });
     }
     return record;

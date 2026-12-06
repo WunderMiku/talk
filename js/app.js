@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "341"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "344"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -1098,6 +1098,27 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }
   }
 
+  let nativePushPopTimer = 0;
+
+  function syncHomeRecentRow() {
+    if (!screen || state.route?.name !== "home") return;
+    const row = $(".home-recent", screen);
+    if (!row) {
+      l0HomeHistorySig = currentHistorySig();
+      return;
+    }
+    const copy = copyFor("home");
+    const recent = sanitizeHistory(state.history).slice(0, 8);
+    row.innerHTML = `<span class="recent-label">${esc(copy.recentLabel || "最近")}</span>` + recent.map((item) => `
+      <button class="chip" type="button" data-action="lookup" data-query="${attr(item.query)}" data-type="${attr(item.type)}">
+        ${item.type === "sentence" ? `<span class="quote-dot"></span>` : ""}
+        ${esc(shorten(item.query, 34))}
+      </button>`).join("");
+    refreshCacheBorders(row);
+    window.TALK_I18N?.apply(row);
+    l0HomeHistorySig = currentHistorySig();
+  }
+
   function handleNativePushPop() {
     if (suppressNativePushPop) return;
     nativePushRecord = null;
@@ -1113,15 +1134,15 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         try { history.replaceState({ route: state.route, depth: 0 }, "", targetUrl); } catch (_) { /* no-op */ }
       }
       if (l0Mounted.home && currentHistorySig() !== l0HomeHistorySig && screen) {
-        const prevVal = $("#search-input", screen)?.value || "";
-        screen.innerHTML = pageHtml(state.route);
-        l0HomeHistorySig = currentHistorySig();
-        screen.querySelectorAll(".reveal, .reveal-item").forEach((el) => el.classList.add("is-in"));
-        const inp = $("#search-input", screen);
-        if (inp && prevVal) inp.value = prevVal;
-        applyCacheDisplay();
-        refreshCacheBorders(screen);
-        window.TALK_I18N?.apply(screen);
+        // Defer recent-chip sync until after the 300ms exit transition finishes
+        // so WebView never stalls frame 0 rebuilding the background Home DOM.
+        if (nativePushPopTimer) window.clearTimeout(nativePushPopTimer);
+        nativePushPopTimer = window.setTimeout(() => {
+          nativePushPopTimer = 0;
+          if (!nativePushRecord && state.route?.name === "home" && currentHistorySig() !== l0HomeHistorySig) {
+            syncHomeRecentRow();
+          }
+        }, 320);
       }
       scrollScreenTo(l0ScrollTop.home || 0, true);
     }
@@ -1417,45 +1438,68 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     const nextModule = route.name === "translator" ? "translator" : route.name === "reader" ? "reader" : "dictionary";
     const isCrossModule = Boolean(moduleSwitch || (prevRoute && prevModule && prevModule !== nextModule));
     const isReaderRoute = route.name === "reader" || prevRoute?.name === "reader";
-    const useViewTransition = Boolean(!instant && !isCrossModule && !isReaderRoute && !reduceMotion && document.startViewTransition);
+    const canNativePush = isNativeAppShell()
+      && L1_PUSH_ROUTES.has(route.name)
+      && (prevRoute?.name === "home" || Boolean(nativePushRecord?.el?.isConnected))
+      && l0Mounted.home;
+    const isNativePushBack = isNativeAppShell()
+      && route.name === "home"
+      && direction === "back"
+      && Boolean(nativePushRecord?.el?.isConnected)
+      && state.wordLayers.length === 1
+      && state.wordLayers[0] === nativePushRecord;
+    // Never run document.startViewTransition when the L1 native push layer owns
+    // the slide-in/slide-out, or ViewTransition will animate a cloned #screen over #layer-root.
+    const useViewTransition = Boolean(!instant && !canNativePush && !isNativePushBack && !isCrossModule && !isReaderRoute && !reduceMotion && document.startViewTransition);
 
     if (!useViewTransition && activeViewTransition) {
+      try { activeViewTransition.__cancelUpdate?.(); } catch (_) { /* ignore */ }
       try { activeViewTransition.skipTransition?.(); } catch (_) { /* ignore */ }
       activeViewTransition = null;
       queuedRender = null;
     }
 
+    if (isNativePushBack && !instant) {
+      popWordLayer();
+      return;
+    }
+
     const apply = (withViewTransition = false) => {
       if (!screen) return;
-      const canNativePush = isNativeAppShell()
-        && L1_PUSH_ROUTES.has(route.name)
-        && (prevRoute?.name === "home" || Boolean(nativePushRecord?.el?.isConnected))
-        && l0Mounted.home;
 
       if (canNativePush) {
+        if (nativePushPopTimer) {
+          window.clearTimeout(nativePushPopTimer);
+          nativePushPopTimer = 0;
+        }
         if (prevRoute?.name === "home") l0ScrollTop.home = screen.scrollTop || 0;
         if (route.name !== "reader") {
-        app?.classList.remove("is-reader-doc");
-      }
-      state.route = route;
+          app?.classList.remove("is-reader-doc");
+        }
+        state.route = route;
         state.module = "dictionary";
+        suppressClickUntil = 0;
         closeTranslationWorkspace({ immediate: true });
         closeSheet({ immediate: true });
         const html = pageHtml(route);
         const label = route.word || route.chunk || route.query || route.name;
+        const entryData = route.name === "word" ? getWord(route) : route.name === "chunk" ? getChunk(route) : null;
         if (nativePushRecord?.el?.isConnected) {
           nativePushRecord.kind = route.name;
           nativePushRecord.word = label;
           nativePushRecord.query = label;
+          nativePushRecord.data = entryData;
+          nativePushRecord.loading = route.name === "loading";
           nativePushRecord.el.dataset.page = route.name;
           nativePushRecord.el.dataset.layerKind = route.name;
           layers.replaceLayerContent(nativePushRecord, html);
+          app?.classList.add("has-push-layer", "is-detail-page");
         } else {
           closeAllWordLayers({ immediate: true });
           nativePushRecord = layers.mountWordLayer({
             word: label,
             query: label,
-            data: route.name === "word" ? getWord(route) : route.name === "chunk" ? getChunk(route) : null,
+            data: entryData,
             origin: "talk.",
             relation: "",
             depth: 1,
@@ -1463,10 +1507,12 @@ import { applyInputMode, createHomeView } from "./views/home.js";
             kind: route.name,
             push: true,
             immediate: Boolean(instant),
-            options: { onPop: () => handleNativePushPop() }
+            options: {
+              onOpenStart: () => app?.classList.add("has-push-layer", "is-detail-page"),
+              onPop: () => handleNativePushPop()
+            }
           });
         }
-        app?.classList.add("has-push-layer", "is-detail-page");
         if (route.name === "word") {
           const word = getWord(route);
           if (word) {
@@ -1659,18 +1705,26 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       try {
         const navType = direction === "back" ? "backward" : "forward";
         document.documentElement.dataset.navDir = navType;
+        let cancelled = false;
+        const runUpdate = () => {
+          if (cancelled) return;
+          apply(true);
+        };
         let transition;
         try {
           transition = document.startViewTransition({
-            update: () => apply(true),
+            update: runUpdate,
             types: [navType]
           });
         } catch (_) {
-          transition = document.startViewTransition(() => apply(true));
+          transition = document.startViewTransition(runUpdate);
         }
+        transition.__cancelUpdate = () => { cancelled = true; };
+        transition.ready?.catch?.(() => {});
+        transition.updateCallbackDone?.catch?.(() => {});
         activeViewTransition = transition;
-        transition.finished.catch(() => {}).finally(() => {
-          activeViewTransition = null;
+        transition.finished?.catch?.(() => {}).finally(() => {
+          if (activeViewTransition === transition) activeViewTransition = null;
           delete document.documentElement.dataset.navDir;
         });
         return;
@@ -2075,6 +2129,12 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     state.lastAttempt = { query, type };
     const token = ++state.searchSeq;
     let loadingTimerId = null;
+    // Dismiss the search input's soft keyboard right on submit so the IME does not
+    // linger semi-transparently over the incoming skeleton or detail page.
+    if (document.activeElement && typeof document.activeElement.blur === "function"
+      && document.activeElement.closest?.(".search-card, .topbar")) {
+      document.activeElement.blur();
+    }
     if (type === "reverse" && hasModelConfig()) {
       clearLoadingTimer();
       void startReverse(query);
@@ -2114,7 +2174,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       }
     }
 
-    navigate({ name: "loading", query, type }, { instant: true });
+    navigate({ name: "loading", query, type }, { instant: !isNativeAppShell(), direction: "forward" });
     startLoadingStatus(type);
     loadingTimerId = state.loadingTimer;
 
@@ -2164,7 +2224,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         } catch (_) {}
         renderRoute(route, "forward", { instant: true });
       } else {
-        navigate(route, { replace: true, direction: "forward" });
+        navigate(route, { replace: true, instant: true, direction: "forward" });
       }
       if (result.type !== "reverse") {
         maybeSupplementRoute(result.type, query, result.data, route);
@@ -2176,13 +2236,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       }
       clearLoadingTimer();
       if (error instanceof DemoMiss) {
-        navigate({ name: "miss", type: error.type, query: error.query, suggestions: error.suggestions }, { replace: true });
+        navigate({ name: "miss", type: error.type, query: error.query, suggestions: error.suggestions }, { replace: true, instant: true });
         return;
       }
       const message = error?.name === "AbortError"
         ? `${MODEL_TIMEOUT_TEXT}，已中断。`
         : String(error?.message || "模型返回了未知错误。");
-      navigate({ name: "error", query, type, message }, { replace: true });
+      navigate({ name: "error", query, type, message }, { replace: true, instant: true });
     }
   }
 

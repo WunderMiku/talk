@@ -2429,8 +2429,22 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="save-settings"]');
     await page.waitForSelector(".sheet-backdrop", { state: "hidden" });
 
-    // 3. Open word page in Oxford Press + pure-en: verify British editorial palette & zero Paper lime/lavender leakage.
+    // 3. Check Oxford Press Home hero italic & daily card contrast, then open word page in pure-en.
     await page.click('[data-action="module"][data-module="dictionary"]');
+    const oxHome = await page.evaluate(() => {
+      const em = document.querySelector(".home-title em");
+      const dw = document.querySelector(".daily-word");
+      const daily = document.querySelector(".daily");
+      return {
+        emBg: em ? getComputedStyle(em).backgroundImage : "",
+        dwColor: dw ? getComputedStyle(dw).color : "",
+        dailyBg: daily ? getComputedStyle(daily).backgroundImage : ""
+      };
+    });
+    t.expect(oxHome.emBg).toBe("none");
+    t.expect(oxHome.dwColor).toBe("rgb(251, 248, 241)");
+    t.expect(oxHome.dailyBg).toContain("gradient");
+
     await page.fill("#search-input", "serendipity");
     await page.click(".search-submit");
     await page.waitForPage("word");
@@ -2459,5 +2473,165 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(ox.hasPaperLavender).toBe(false);
     t.expect(ox.deckAutoSpeak).toBe(true);
     t.expect(page.errors).toEqual([]);
+  });
+
+  s.test("tablet word and deck views add ergonomic top breathing room between progress bar, tag row, and headword", async (state, t) => {
+    const seededBooks = {
+      version: 1,
+      books: [{
+        id: "book-ergo",
+        name: "人体工学",
+        system: false,
+        createdAt: 1700000000000,
+        items: [{ term: "serendipity", addedAt: 1700000000001 }]
+      }]
+    };
+
+    const tablet = await state.env.newPage({ viewport: { width: 800, height: 1280 } });
+    await tablet.addInitScript((wb) => {
+      localStorage.setItem("talk.wordbooks.v1", JSON.stringify(wb));
+    }, seededBooks);
+    await tablet.open("/");
+
+    // 1. Wordbook deck view on portrait tablet
+    await tablet.click('[data-action="history"]');
+    await tablet.click('[data-action="history-tab"][data-tab="wordbooks"]');
+    await tablet.click('[data-action="wb-open-book"][data-book-id="book-ergo"]');
+    await tablet.click('[data-action="saved-item"][data-term="serendipity"]');
+    await tablet.waitForSelector(".word-layer.has-deck.is-open .word-title");
+    await tablet.waitForTimeout(80);
+    const deckGaps = await tablet.evaluate(() => {
+      const bar = document.querySelector(".word-layer.has-deck .wb-deck-bar");
+      const kicker = document.querySelector(".word-layer.has-deck .result-kicker");
+      const title = document.querySelector(".word-layer.has-deck .word-title");
+      return {
+        gapTopToKicker: Math.round(kicker.getBoundingClientRect().top - bar.getBoundingClientRect().bottom),
+        gapKickerToTitle: Math.round(title.getBoundingClientRect().top - kicker.getBoundingClientRect().bottom)
+      };
+    });
+    t.expect(deckGaps.gapTopToKicker >= 50, `deck gapTopToKicker=${deckGaps.gapTopToKicker}`).toBe(true);
+    t.expect(deckGaps.gapKickerToTitle >= 18, `deck gapKickerToTitle=${deckGaps.gapKickerToTitle}`).toBe(true);
+
+    // 2. Direct word lookup page on portrait tablet
+    await tablet.open("/");
+    await tablet.fill("#search-input", "serendipity");
+    await tablet.keyboard.press("Enter");
+    await tablet.waitForPage("word");
+    const wordGaps = await tablet.evaluate(() => {
+      const topbar = document.querySelector(".screen .topbar");
+      const kicker = document.querySelector(".screen .result-kicker");
+      const title = document.querySelector(".screen .word-title");
+      return {
+        gapTopToKicker: Math.round(kicker.getBoundingClientRect().top - topbar.getBoundingClientRect().bottom),
+        gapKickerToTitle: Math.round(title.getBoundingClientRect().top - kicker.getBoundingClientRect().bottom)
+      };
+    });
+    t.expect(wordGaps.gapTopToKicker >= 50, `word gapTopToKicker=${wordGaps.gapTopToKicker}`).toBe(true);
+    t.expect(wordGaps.gapKickerToTitle >= 18, `word gapKickerToTitle=${wordGaps.gapKickerToTitle}`).toBe(true);
+    t.expect(tablet.errors).toEqual([]);
+    await tablet.close();
+
+    // 3. Phone stays compact while avoiding cramped header-to-kicker contact
+    const phone = await state.env.newPage({ viewport: { width: 390, height: 844 } });
+    await phone.open("/");
+    await phone.fill("#search-input", "serendipity");
+    await phone.keyboard.press("Enter");
+    await phone.waitForPage("word");
+    const phoneGaps = await phone.evaluate(() => {
+      const topbar = document.querySelector(".screen .topbar");
+      const kicker = document.querySelector(".screen .result-kicker");
+      const title = document.querySelector(".screen .word-title");
+      return {
+        gapTopToKicker: Math.round(kicker.getBoundingClientRect().top - topbar.getBoundingClientRect().bottom),
+        gapKickerToTitle: Math.round(title.getBoundingClientRect().top - kicker.getBoundingClientRect().bottom)
+      };
+    });
+    t.expect(phoneGaps.gapTopToKicker >= 18, `phone gapTopToKicker=${phoneGaps.gapTopToKicker}`).toBe(true);
+    t.expect(phoneGaps.gapTopToKicker <= 40, `phone gapTopToKicker=${phoneGaps.gapTopToKicker}`).toBe(true);
+    t.expect(phoneGaps.gapKickerToTitle >= 12, `phone gapKickerToTitle=${phoneGaps.gapKickerToTitle}`).toBe(true);
+    t.expect(phone.errors).toEqual([]);
+    await phone.close();
+  });
+
+  s.test("native L1 push layer avoids ViewTransition cloned-home flash, blurs input on submit, and updates in-place from loading", async (state, t) => {
+    state.env.server.mock.on({ task: "word", query: "quixotic" }, {
+      content: JSON.stringify({
+        word: "quixotic",
+        phonetic: "/kwɪkˈsɒt.ɪk/",
+        pos: "adj.",
+        translation: "不切实际的；堂吉诃德式的",
+        short: "exceedingly idealistic and unrealistic",
+        senses: [{ zh: "不切实际的", en: "exceedingly idealistic and unrealistic", tag: "核心义", tagEn: "core" }],
+        examples: [{ en: "It was a quixotic quest.", zh: "这是一场不切实际的追寻。" }]
+      }),
+      delayMs: 220
+    });
+
+    const page = await state.env.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "no-preference" });
+    await page.addInitScript(() => {
+      window.Capacitor = { isNativePlatform: () => true };
+      const orig = document.startViewTransition;
+      window.__vtCalls = 0;
+      if (orig) {
+        document.startViewTransition = function (...args) {
+          window.__vtCalls += 1;
+          return orig.apply(this, args);
+        };
+      }
+    });
+    await page.open("/");
+
+    // 1. Cached entry push from Home must not trigger startViewTransition alongside is-push-layer.
+    await page.click(".daily");
+    await page.waitForSelector(".word-layer.is-push-layer.is-open .word-title");
+    await page.waitForTimeout(380);
+    const cachedPush = await page.evaluate(() => ({
+      vtCalls: window.__vtCalls,
+      screenPage: document.querySelector(".screen")?.dataset.page,
+      pushCount: document.querySelectorAll(".word-layer.is-push-layer.is-open").length
+    }));
+    t.expect(cachedPush).toEqual({ vtCalls: 0, screenPage: "home", pushCount: 1 });
+
+    await page.click('.word-layer [data-action="back"]');
+    await page.waitForTimeout(600);
+    t.expect(await page.locator(".word-layer").count()).toBe(0);
+
+    // 2. Uncached search blurs active input, slides into loading push layer, and resolves in-place.
+    await page.focus("#search-input");
+    await page.fill("#search-input", "quixotic");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector('.word-layer.is-push-layer[data-page="loading"]');
+    const loadingCheck = await page.evaluate(() => ({
+      blurred: document.activeElement?.id !== "search-input",
+      vtCalls: window.__vtCalls
+    }));
+    t.expect(loadingCheck).toEqual({ blurred: true, vtCalls: 0 });
+
+    await page.waitForSelector('.word-layer.is-push-layer[data-page="word"] .word-title');
+    const resolvedCheck = await page.evaluate(() => ({
+      vtCalls: window.__vtCalls,
+      word: document.querySelector(".word-layer.is-push-layer .word-title")?.textContent?.trim(),
+      layerCount: document.querySelectorAll(".word-layer.is-push-layer").length,
+      isOpen: Boolean(document.querySelector(".word-layer.is-push-layer")?.classList.contains("is-open"))
+    }));
+    t.expect(resolvedCheck).toEqual({ vtCalls: 0, word: "quixotic", layerCount: 1, isOpen: true });
+
+    // 3. Back button starts .is-closing smoothly and syncs recent chip after exit completes.
+    await page.click('.word-layer [data-action="back"]');
+    await page.waitForTimeout(40);
+    const closingCheck = await page.evaluate(() => ({
+      closing: Boolean(document.querySelector(".word-layer.is-push-layer")?.classList.contains("is-closing")),
+      vtCalls: window.__vtCalls
+    }));
+    t.expect(closingCheck).toEqual({ closing: true, vtCalls: 0 });
+
+    await page.waitForTimeout(580);
+    const afterExit = await page.evaluate(() => ({
+      remainingLayers: document.querySelectorAll(".word-layer").length,
+      firstRecent: document.querySelector(".home-recent .chip")?.textContent?.trim() || ""
+    }));
+    t.expect(afterExit).toEqual({ remainingLayers: 0, firstRecent: "quixotic" });
+    t.expect(page.errors).toEqual([]);
+    await page.close();
   });
 });

@@ -1179,6 +1179,10 @@ html.is-native-app .toast {
   will-change: transform, opacity;
 }
 
+.word-layer.has-deck .result-page {
+  padding-top: calc(var(--result-top-gap, 10px) + 6px);
+}
+
 .wb-deck-bar {
   position: absolute;
   top: var(--deck-topbar-h, 58px);
