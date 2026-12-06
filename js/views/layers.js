@@ -139,6 +139,7 @@ export function createLayerController({
 
   function attachLayerEdgeBack(layer, record) {
     const EDGE_BAND = 28;
+    const FLUID_CURVE = "cubic-bezier(0.32, 0.72, 0, 1)";
     let tracking = false;
     let lockedX = false;
     let startX = 0;
@@ -147,22 +148,48 @@ export function createLayerController({
     let startAt = 0;
     let width = 390;
     let rafId = 0;
+    let underEl = null;
+
+    const resolveUnderSurface = () => {
+      const idx = state.wordLayers.indexOf(record);
+      if (idx > 0) return state.wordLayers[idx - 1]?.el || null;
+      if (record.push) return document.getElementById("screen");
+      return null;
+    };
+
+    const clearUnderStyle = (el, spring = false) => {
+      if (!el) return;
+      if (spring && !reduceMotion) {
+        el.style.transition = `transform 300ms ${FLUID_CURVE}, filter 260ms ${FLUID_CURVE}`;
+      } else {
+        el.style.transition = "";
+      }
+      el.style.transform = "";
+      el.style.filter = "";
+      if (spring && !reduceMotion) {
+        window.setTimeout(() => {
+          if (el.isConnected && !tracking) el.style.transition = "";
+        }, 320);
+      }
+    };
 
     const resetVisual = (spring = true) => {
       if (rafId) { window.cancelAnimationFrame(rafId); rafId = 0; }
       layer.classList.remove("is-edge-dragging");
       if (spring && !reduceMotion) {
-        layer.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+        layer.style.transition = `transform 300ms ${FLUID_CURVE}`;
       } else {
         layer.style.transition = "none";
       }
       layer.style.transform = "";
+      clearUnderStyle(underEl, spring);
+      underEl = null;
       const scrim = $(".layer-scrim", layerRoot);
       if (scrim) scrim.style.opacity = "";
       if (spring && !reduceMotion) {
         window.setTimeout(() => {
           if (layer.isConnected && !tracking) layer.style.transition = "";
-        }, 260);
+        }, 320);
       }
     };
 
@@ -179,6 +206,7 @@ export function createLayerController({
       lastDx = 0;
       startAt = performance.now();
       width = layer.clientWidth || window.innerWidth || 390;
+      underEl = resolveUnderSurface();
     };
 
     const onTouchMove = (event) => {
@@ -199,8 +227,10 @@ export function createLayerController({
           lockedX = true;
           layer.classList.add("is-edge-dragging");
           layer.style.transition = "none";
+          if (underEl) underEl.style.transition = "none";
         } else {
           tracking = false;
+          underEl = null;
           return;
         }
       }
@@ -210,12 +240,16 @@ export function createLayerController({
         rafId = window.requestAnimationFrame(() => {
           rafId = 0;
           if (!tracking || !lockedX) return;
+          const progress = Math.min(1, lastDx / Math.max(240, width));
           layer.style.transform = `translate3d(${lastDx.toFixed(1)}px, 0, 0)`;
-          const scrim = $(".layer-scrim", layerRoot);
-          if (scrim) {
-            const ratio = Math.max(0, 1 - lastDx / Math.max(240, width));
-            scrim.style.opacity = ratio.toFixed(3);
+          if (underEl) {
+            const parallax = (-26 * (1 - progress)).toFixed(2);
+            const bright = (0.92 + 0.08 * progress).toFixed(3);
+            underEl.style.transform = `translate3d(${parallax}%, 0, 0)`;
+            underEl.style.filter = `brightness(${bright})`;
           }
+          const scrim = $(".layer-scrim", layerRoot);
+          if (scrim) scrim.style.opacity = Math.max(0, 1 - progress).toFixed(3);
         });
       }
     };
@@ -224,7 +258,10 @@ export function createLayerController({
       if (!tracking) return;
       tracking = false;
       if (rafId) { window.cancelAnimationFrame(rafId); rafId = 0; }
-      if (!lockedX) return;
+      if (!lockedX) {
+        underEl = null;
+        return;
+      }
       lockedX = false;
       const dt = Math.max(16, performance.now() - startAt);
       const velocity = lastDx / dt;
@@ -233,6 +270,8 @@ export function createLayerController({
         resetVisual(true);
         return;
       }
+      const prevUnder = underEl;
+      underEl = null;
       layer.classList.remove("is-edge-dragging");
       const scrim = $(".layer-scrim", layerRoot);
       if (scrim) scrim.style.opacity = "";
@@ -240,11 +279,13 @@ export function createLayerController({
       if (reduceMotion) {
         layer.style.transition = "none";
         layer.style.transform = "";
+        clearUnderStyle(prevUnder, false);
         popWordLayer({ fromSwipe: true });
         return;
       }
-      layer.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+      layer.style.transition = `transform 280ms ${FLUID_CURVE}`;
       layer.style.transform = `translate3d(${Math.round(width)}px, 0, 0)`;
+      clearUnderStyle(prevUnder, true);
       popWordLayer({ fromSwipe: true });
     };
 

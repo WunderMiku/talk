@@ -29,18 +29,18 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="css/styles.css?v=339" />
-  <link rel="stylesheet" href="css/theme.css?v=339" />
-  <link rel="stylesheet" href="css/themes/still.css?v=339" media="not all" />
-  <link rel="stylesheet" href="css/themes/constructivist.css?v=339" media="not all" />
-  <link rel="stylesheet" href="css/themes/swiss-lab.css?v=339" media="not all" />
-  <link rel="stylesheet" href="css/themes/topo-acid.css?v=339" media="not all" />
-  <link rel="stylesheet" href="css/themes/archive-grid.css?v=339" media="not all" />
-  <link rel="stylesheet" href="css/themes/retro-stub.css?v=339" media="not all" />
-  <link rel="stylesheet" href="css/themes/oxford-press.css?v=339" media="not all" />
-  <link rel="stylesheet" href="css/print-reader.css?v=339" />
-  <link rel="stylesheet" href="css/pure-en-serif.css?v=339" />
-  <link rel="stylesheet" href="css/native-app.css?v=339" />
+  <link rel="stylesheet" href="css/styles.css?v=340" />
+  <link rel="stylesheet" href="css/theme.css?v=340" />
+  <link rel="stylesheet" href="css/themes/still.css?v=340" media="not all" />
+  <link rel="stylesheet" href="css/themes/constructivist.css?v=340" media="not all" />
+  <link rel="stylesheet" href="css/themes/swiss-lab.css?v=340" media="not all" />
+  <link rel="stylesheet" href="css/themes/topo-acid.css?v=340" media="not all" />
+  <link rel="stylesheet" href="css/themes/archive-grid.css?v=340" media="not all" />
+  <link rel="stylesheet" href="css/themes/retro-stub.css?v=340" media="not all" />
+  <link rel="stylesheet" href="css/themes/oxford-press.css?v=340" media="not all" />
+  <link rel="stylesheet" href="css/print-reader.css?v=340" />
+  <link rel="stylesheet" href="css/pure-en-serif.css?v=340" />
+  <link rel="stylesheet" href="css/native-app.css?v=340" />
   <script>
     /* Lazy theme CSS: unlock only the saved theme's stylesheet before first paint
        (js/theme.js keeps media="all" in sync on every later switch). */
@@ -314,9 +314,18 @@
         <nav class="module-bar" id="module-bar" aria-label="模块切换">
           <span class="module-bar-label">MODE</span>
           <div class="module-switch" role="group" aria-label="模块">
-            <button class="module-btn active" type="button" data-action="module" data-module="dictionary" data-copy="modules.dictionary" aria-pressed="true">词典</button>
-            <button class="module-btn" type="button" data-action="module" data-module="translator" data-copy="modules.translator" aria-pressed="false">翻译</button>
-            <button class="module-btn" type="button" data-action="module" data-module="reader" data-copy="modules.reader" aria-pressed="false">精读</button>
+            <button class="module-btn active" type="button" data-action="module" data-module="dictionary" aria-pressed="true">
+              <span class="module-btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h6"/><path d="M9 11h4"/></svg></span>
+              <span class="module-btn-label" data-copy="modules.dictionary">词典</span>
+            </button>
+            <button class="module-btn" type="button" data-action="module" data-module="translator" aria-pressed="false">
+              <span class="module-btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg></span>
+              <span class="module-btn-label" data-copy="modules.translator">翻译</span>
+            </button>
+            <button class="module-btn" type="button" data-action="module" data-module="reader" aria-pressed="false">
+              <span class="module-btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+              <span class="module-btn-label" data-copy="modules.reader">精读</span>
+            </button>
           </div>
           <span class="module-version" data-app-version></span>
         </nav>
@@ -341,19 +350,19 @@
     </footer>
   </div>
 
-  <script src="js/data.js?v=339"></script>
-  <script src="js/theme.js?v=339"></script>
-  <script src="js/content.js?v=339"></script>
-  <script src="js/prompts.js?v=339"></script>
-  <script src="js/llm-client.js?v=339"></script>
+  <script src="js/data.js?v=340"></script>
+  <script src="js/theme.js?v=340"></script>
+  <script src="js/content.js?v=340"></script>
+  <script src="js/prompts.js?v=340"></script>
+  <script src="js/llm-client.js?v=340"></script>
   <script src="vendor/idb.js"></script>
-  <script src="vendor/lenis.min.js?v=339"></script>
-  <script src="vendor/html-to-image.js?v=339"></script>
-  <script src="js/i18n.js?v=339"></script>
-  <script src="js/wordbooks.js?v=339"></script>
-  <script src="js/doc-parser.js?v=339"></script>
-  <script src="js/doc-reader.js?v=339"></script>
-  <script src="js/native-bridge.js?v=339"></script>
-  <script type="module" src="js/app.js?v=339"></script>
+  <script src="vendor/lenis.min.js?v=340"></script>
+  <script src="vendor/html-to-image.js?v=340"></script>
+  <script src="js/i18n.js?v=340"></script>
+  <script src="js/wordbooks.js?v=340"></script>
+  <script src="js/doc-parser.js?v=340"></script>
+  <script src="js/doc-reader.js?v=340"></script>
+  <script src="js/native-bridge.js?v=340"></script>
+  <script type="module" src="js/app.js?v=340"></script>
 </body>
 </html>

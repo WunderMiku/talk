@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "339"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "340"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -1494,6 +1494,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       }
 
       state.route = route;
+      suppressClickUntil = 0;
       screen.dataset.page = route.name;
       // Native tab bar steps aside on secondary pages (see css/native-app.css).
       app?.classList.toggle("is-detail-page", !L0_ROUTE_NAMES.has(route.name));
@@ -1650,11 +1651,25 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         return;
       }
       try {
-        const transition = document.startViewTransition(() => apply(true));
+        const navType = direction === "back" ? "backward" : "forward";
+        document.documentElement.dataset.navDir = navType;
+        let transition;
+        try {
+          transition = document.startViewTransition({
+            update: () => apply(true),
+            types: [navType]
+          });
+        } catch (_) {
+          transition = document.startViewTransition(() => apply(true));
+        }
         activeViewTransition = transition;
-        transition.finished.catch(() => {}).finally(() => { activeViewTransition = null; });
+        transition.finished.catch(() => {}).finally(() => {
+          activeViewTransition = null;
+          delete document.documentElement.dataset.navDir;
+        });
         return;
       } catch (_) {
+        delete document.documentElement.dataset.navDir;
         /* Fall through to the static render. */
       }
     }

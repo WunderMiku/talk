@@ -1043,13 +1043,20 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(desktop.errors).toEqual([]);
     await desktop.close();
 
-    // 2. Mobile (390x844): switching through all 7 themes keeps indicator aligned within 0.5px.
+    // 2. Mobile (390x844): switching through all 8 themes keeps indicator aligned within 0.5px.
     const mobile = await state.env.newPage({ viewport: { width: 390, height: 844 } });
     await mobile.open("/");
     await mobile.waitForSelector(".module-switch.has-indicator");
     for (const theme of themes) {
       await mobile.evaluate((id) => window.TALK_THEME.apply(id), theme);
-      await mobile.waitForTimeout(120);
+      await mobile.waitForFunction(() => {
+        const ind = document.querySelector(".module-indicator");
+        const btn = document.querySelector(".module-btn.active");
+        if (!ind || !btn) return false;
+        const ir = ind.getBoundingClientRect();
+        const br = btn.getBoundingClientRect();
+        return Math.abs(ir.left - br.left) <= 0.5 && Math.abs(ir.top - br.top) <= 0.5 && Math.abs(ir.width - br.width) <= 0.5 && Math.abs(ir.height - br.height) <= 0.5;
+      }, { timeout: 2000 }).catch(() => {});
       const drift = await mobile.evaluate(() => {
         const indR = document.querySelector(".module-indicator").getBoundingClientRect();
         const btnR = document.querySelector(".module-btn.active").getBoundingClientRect();

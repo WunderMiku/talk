@@ -284,6 +284,15 @@ html.is-native-app .history-empty {
 html.is-native-app .toast {
   box-shadow: 0px 5px 16px -10px rgba(23, 24, 19, 0.7);
 }
+html.is-native-app ::view-transition-new(screen),
+html.is-native-app:active-view-transition-type(forward)::view-transition-new(screen),
+html.is-native-app[data-nav-dir="forward"]::view-transition-new(screen) {
+  box-shadow: -12px 0px 16px -10px rgba(23, 24, 19, 0.28);
+}
+html.is-native-app:active-view-transition-type(backward)::view-transition-old(screen),
+html.is-native-app[data-nav-dir="backward"]::view-transition-old(screen) {
+  box-shadow: -12px 0px 16px -10px rgba(23, 24, 19, 0.28);
+}
 html.is-native-app .origin-root {
   font-size: 12px;
 }
@@ -301,6 +310,9 @@ html.is-native-app .origin-text {
 }
 html.is-native-app .word-layer {
   box-shadow: 0px -10px 16px -10px rgba(23, 24, 19, 0.55);
+}
+html.is-native-app .word-layer.is-push-layer {
+  box-shadow: -12px 0px 16px -10px rgba(23, 24, 19, 0.28);
 }
 html.is-native-app .context-note .mono {
   font-size: 12px;
@@ -1191,27 +1203,34 @@ html.is-native-app .statusbar {
   display: none !important;
 }
 
-/* ---------- Edge-to-edge top: bars absorb the status-bar inset -------- */
+/* ---------- Edge-to-edge top: only the top-most bar absorbs --safe-top -- */
 
 html.is-native-app .screen .topbar,
 html.is-native-app .screen .reverse-topbar,
-html.is-native-app .screen .reader-topbar {
+html.is-native-app .word-layer .reverse-topbar,
+html.is-native-app .translation-workspace-head {
   padding-top: calc(10px + var(--safe-top, 0px));
 }
 
 html.is-native-app .screen .topbar {
-  min-height: calc(58px + var(--safe-top, 0px));
+  min-height: calc(56px + var(--safe-top, 0px));
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
+/* Reader's secondary toolbar (.reader-topbar) & Translator's body sit BELOW .topbar,
+   which already owns --safe-top; never add a second status-bar gap under it. */
+html.is-native-app .screen .reader-topbar {
+  padding-top: 10px;
+}
+
 html.is-native-app .screen[data-page="translator"] .translator-page,
 html.is-native-app .screen[data-page="translator"] .translator-hero {
-  padding-top: calc(12px + var(--safe-top, 0px));
+  padding-top: 8px;
 }
 
 html.is-native-app .word-layer .topbar {
-  padding-top: calc(12px + var(--safe-top, 0px));
+  padding-top: calc(10px + var(--safe-top, 0px));
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -1220,7 +1239,7 @@ html.is-native-app .cloud-corner:not(.top-actions .cloud-corner) {
   top: calc(12px + var(--safe-top, 0px));
 }
 
-/* ---------- Bottom tab bar (词典 / 翻译 / 精读) -------------------------- */
+/* ---------- X-inspired slim bottom dock (词典 / 翻译 / 精读) ----------- */
 
 html.is-native-app .app {
   /* tabs sit below #screen in the flex column; layers/sheets still cover the whole app */
@@ -1232,11 +1251,11 @@ html.is-native-app .module-bar {
   flex: 0 0 auto;
   justify-content: center;
   gap: 0;
-  padding: 6px 14px calc(6px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+  padding: 4px 12px calc(4px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
   border-top: 1px solid var(--line);
   border-bottom: 0;
   background: var(--paper);
-  max-height: 140px;
+  max-height: 96px;
   overflow: hidden;
   transition:
     max-height 220ms var(--native-ease),
@@ -1247,27 +1266,144 @@ html.is-native-app .module-bar {
 
 html.is-native-app .module-switch {
   width: 100%;
-  max-width: 520px;
+  max-width: 440px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
   gap: 4px;
-  padding: 4px;
-  border-radius: 16px;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 html.is-native-app .module-switch .module-indicator {
-  border-radius: 12px;
+  display: none !important;
 }
 
 html.is-native-app .module-btn,
 html.is-native-app .app .module-btn {
   flex: 1 1 0;
   min-width: 0;
-  min-height: var(--native-tap);
-  padding: 8px 10px;
-  border-radius: 12px;
-  font-size: 15px;
-  font-weight: 650;
+  min-height: 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 0 !important;
+  border-radius: 10px;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.15;
   letter-spacing: 0.01em;
   touch-action: manipulation;
+  position: relative;
+}
+
+html.is-native-app .module-btn .module-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  transition: transform 180ms var(--native-ease), color 160ms ease;
+}
+
+html.is-native-app .module-btn .module-btn-icon svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.7;
+  transition: stroke-width 160ms ease;
+}
+
+html.is-native-app .module-btn .module-btn-label {
+  font-size: 10.5px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+html.is-native-app .module-btn.active,
+html.is-native-app .app .module-btn.active {
+  background: transparent !important;
+  color: var(--ink) !important;
+  font-weight: 700;
+}
+
+html.is-native-app .module-btn.active .module-btn-icon svg {
+  stroke-width: 2.35;
+}
+
+html.is-native-app .module-btn.active::after {
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  width: 16px;
+  height: 2px;
+  border-radius: 99px;
+  background: var(--ink);
+  transform: translateX(-50%);
+}
+
+html.is-native-app[data-theme="oxford-press"] .module-btn.active,
+html.is-native-app[data-theme="oxford-press"] .app .module-btn.active {
+  color: var(--ox-green) !important;
+}
+
+html.is-native-app[data-theme="oxford-press"] .module-btn.active::after {
+  background: var(--ox-green);
+}
+
+html.is-native-app[data-theme="constructivist"] .module-btn.active,
+html.is-native-app[data-theme="constructivist"] .app .module-btn.active {
+  color: var(--accent, #d23b2f) !important;
+}
+
+html.is-native-app[data-theme="constructivist"] .module-btn.active::after {
+  background: var(--accent, #d23b2f);
+}
+
+/* Native translator style chips: full labels, never truncated or clipped off-screen */
+html.is-native-app .translator-styles {
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 12px 0 14px;
+}
+
+html.is-native-app .translator-style-chip {
+  flex: 1 1 auto;
+  min-width: max-content;
+  min-height: 36px;
+  padding: 7px 12px;
+}
+
+html.is-native-app .workspace-style-row .translator-styles {
+  flex-wrap: nowrap;
+  margin: 0;
+}
+
+html.is-native-app .workspace-style-row .translator-style-chip {
+  flex: 0 0 auto;
+  min-width: max-content;
+  min-height: 36px;
+  padding: 6px 12px;
+}
+
+html.is-native-app .translation-workspace {
+  top: 0;
+  border-radius: 0;
+  transform: translate3d(100%, 0, 0);
+  transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html.is-native-app .translation-workspace.show {
+  transform: translate3d(0, 0, 0);
 }
 
 /* Secondary pages (word / chunk / sentence / reverse / loading) and the soft
@@ -1287,20 +1423,24 @@ html.is-native-app .app:not(.is-detail-page) .screen {
   padding-bottom: 28px;
 }
 
+html.is-native-app .app:not(.is-detail-page) .toast {
+  bottom: calc(68px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+}
+
 html.is-native-app.is-ime-open .app .screen {
   padding-bottom: 12px;
 }
 
-/* ---------- Detail layers: right-edge push instead of a bottom drawer -- */
+/* ---------- Detail layers: right-edge push with fluid iOS spring curve -- */
 
 html.is-native-app .word-layer {
   top: 0;
   border-radius: 0;
-  box-shadow: -10px 0 22px -16px rgba(23, 24, 19, 0.38);
+  box-shadow: -12px 0 28px -12px rgba(23, 24, 19, 0.34);
   transform: translate3d(100%, 0, 0);
   transition:
-    transform 300ms var(--native-ease),
-    filter 300ms var(--native-ease);
+    transform 340ms cubic-bezier(0.32, 0.72, 0, 1),
+    filter 300ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 html.is-native-app .word-layer.is-open {
@@ -1308,12 +1448,15 @@ html.is-native-app .word-layer.is-open {
 }
 
 html.is-native-app .word-layer.is-behind {
-  transform: translate3d(-22%, 0, 0);
-  filter: brightness(0.9);
+  transform: translate3d(-26%, 0, 0);
+  filter: brightness(0.92);
 }
 
 html.is-native-app .word-layer.is-closing {
   transform: translate3d(100%, 0, 0);
+  transition:
+    transform 300ms cubic-bezier(0.32, 0.72, 0, 1),
+    filter 260ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* live finger-follow while the edge-swipe back gesture is active (layers.js) */

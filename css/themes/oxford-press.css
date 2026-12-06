@@ -608,21 +608,11 @@
   color: #fbf8f1;
 }
 
-/* Native APK shell: bottom tab bar & single-line topbar harmony */
+/* Native APK shell: slim X-style bottom dock & single-line topbar harmony */
 html.is-native-app[data-theme="oxford-press"] .module-bar {
-  background: var(--card);
+  background: var(--paper);
   border-top: 1px solid var(--line-strong);
   border-bottom: 0;
-}
-
-html.is-native-app[data-theme="oxford-press"] .module-switch {
-  background: transparent;
-  border: 0;
-}
-
-html.is-native-app[data-theme="oxford-press"] .module-switch .module-indicator {
-  background: var(--ox-green);
-  border-radius: var(--radius-sm);
 }
 
 html.is-native-app[data-theme="oxford-press"] .module-btn {
@@ -630,7 +620,7 @@ html.is-native-app[data-theme="oxford-press"] .module-btn {
 }
 
 html.is-native-app[data-theme="oxford-press"] .module-btn.active {
-  color: #fbf8f1;
+  color: var(--ox-green);
 }
 
 html.is-native-app[data-theme="oxford-press"] .wb-deck-bar {
