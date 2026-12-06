@@ -1146,22 +1146,43 @@ export function createSettingsSheet({
         : tab === "data"
           ? dataSettingsHtml(draft)
           : modelSettingsHtml(draft);
-    holder.innerHTML = `
-      <div class="sheet-content settings-sheet">
-        <div class="settings-tabs" role="tablist" aria-label="设置分类">
-          ${tabs.map(([id, label]) => `<button class="settings-tab ${tab === id ? "active" : ""}" type="button" role="tab" aria-selected="${tab === id}" data-action="settings-tab" data-tab="${id}">${label}</button>`).join("")}
-        </div>
-        <div class="settings-pane" role="tabpanel" data-tab-pane="${tab}">
-          ${paneHtml}
-        </div>
-        <div class="settings-footer">
-          <span id="settings-save-status"><span data-app-version>v${appVersion}</span> · build <span data-app-build>${appBuild}</span> · ${state.settingsDirty ? "正在保存…" : "更改自动保存"}</span>
-          <button class="btn btn-primary" type="button" data-action="save-settings">完成</button>
-        </div>
-      </div>`;
-    holder.scrollTop = prevScroll;
-    if (window.TALK_I18N?.isEnglish) {
-      window.TALK_I18N.apply(overlayRoot || document.body);
+    const existingSheet = $(".settings-sheet", holder);
+    const existingPane = existingSheet ? $(".settings-pane", existingSheet) : null;
+    if (existingSheet && existingPane) {
+      // Reuse the mounted tabs & footer shell; only swap the active tab pane to avoid
+      // full-sheet DOM teardown, synchronous scrollTop reflow, and redundant i18n walks.
+      const tabButtons = existingSheet.querySelectorAll('[data-action="settings-tab"]');
+      tabButtons.forEach((btn, idx) => {
+        const entry = tabs[idx];
+        const isActive = btn.dataset.tab === tab;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-selected", String(isActive));
+        if (entry && btn.textContent !== entry[1]) btn.textContent = entry[1];
+      });
+      existingPane.dataset.tabPane = tab;
+      existingPane.innerHTML = paneHtml;
+      if (prevScroll > 0) holder.scrollTop = prevScroll;
+      if (window.TALK_I18N?.isEnglish) {
+        window.TALK_I18N.apply(existingPane);
+      }
+    } else {
+      holder.innerHTML = `
+        <div class="sheet-content settings-sheet">
+          <div class="settings-tabs" role="tablist" aria-label="设置分类">
+            ${tabs.map(([id, label]) => `<button class="settings-tab ${tab === id ? "active" : ""}" type="button" role="tab" aria-selected="${tab === id}" data-action="settings-tab" data-tab="${id}">${label}</button>`).join("")}
+          </div>
+          <div class="settings-pane" role="tabpanel" data-tab-pane="${tab}">
+            ${paneHtml}
+          </div>
+          <div class="settings-footer">
+            <span id="settings-save-status"><span data-app-version>v${appVersion}</span> · build <span data-app-build>${appBuild}</span> · ${state.settingsDirty ? "正在保存…" : "更改自动保存"}</span>
+            <button class="btn btn-primary" type="button" data-action="save-settings">完成</button>
+          </div>
+        </div>`;
+      if (prevScroll > 0) holder.scrollTop = prevScroll;
+      if (window.TALK_I18N?.isEnglish) {
+        window.TALK_I18N.apply(overlayRoot || document.body);
+      }
     }
     if (tab === "reading") requestAnimationFrame(refreshTtsError);
   }

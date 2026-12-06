@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "354"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "355"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -1266,6 +1266,27 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   let revealObserver = null;
   let lenis = null;
 
+  let lenisRafId = 0;
+  let lenisIdleFrames = 0;
+
+  function wakeLenis() {
+    if (!lenis || lenisRafId) return;
+    lenisIdleFrames = 0;
+    const step = (time) => {
+      lenisRafId = 0;
+      if (!lenis) return;
+      lenis.raf(time);
+      const moving = Boolean(lenis.isScrolling) || Math.abs(Number(lenis.velocity) || 0) > 0.01;
+      if (moving) {
+        lenisIdleFrames = 0;
+        lenisRafId = window.requestAnimationFrame(step);
+      } else if (++lenisIdleFrames < 18) {
+        lenisRafId = window.requestAnimationFrame(step);
+      }
+    };
+    lenisRafId = window.requestAnimationFrame(step);
+  }
+
   function setupSmoothScroll() {
     if (reduceMotion || !window.Lenis || lenis) return;
     // Native WebView / touch devices scroll natively: no Lenis, no idle rAF loop.
@@ -1284,17 +1305,15 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       lenis = null;
       return;
     }
-    const raf = (time) => {
-      lenis?.raf(time);
-      window.requestAnimationFrame(raf);
-    };
-    window.requestAnimationFrame(raf);
+    screen.addEventListener("wheel", wakeLenis, { passive: true });
+    screen.addEventListener("scroll", wakeLenis, { passive: true });
   }
 
   function scrollScreenTo(top, immediate = false) {
     if (lenis) {
       lenis.scrollTo(top, { immediate, force: true });
       if (immediate) screen.scrollTop = top;
+      else wakeLenis();
       return;
     }
     screen.scrollTop = top;
@@ -2499,6 +2518,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     autoGrowLastLen.set(input, val.length);
     if (!val) {
       if (input.style.height) input.style.height = "";
+      return;
+    }
+    // Fast-path: short single-line input never overflows 1 row, avoiding a forced
+    // synchronous layout read (scrollHeight / clientHeight) on every keystroke.
+    if (!input.style.height && !val.includes("\n") && val.length <= 22) {
       return;
     }
     const maxH = 130;

@@ -1688,3 +1688,17 @@ html.is-native-app .history-item:active {
 html.is-native-app .word-layer.has-deck > .wb-deck-bar {
   top: var(--deck-topbar-h, calc(56px + var(--safe-top, 0px)));
 }
+
+/* ---------- GPU compositing savings on Android WebView ----------------- */
+
+html.is-native-app .layer-scrim,
+html.is-native-app .reader-topbar,
+html.is-native-app .reader-dock,
+html.is-native-app .reader-export-modal {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.is-native-app .ambient {
+  animation: none !important;
+}

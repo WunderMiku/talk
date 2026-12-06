@@ -1344,7 +1344,13 @@ A more mature generation of tools will learn when to get out of the way—and wh
     return root?.querySelector?.(".reader-workspace-scroll") || root || null;
   }
 
+  function ensureReaderStyles() {
+    const link = document.querySelector('link[href^="css/print-reader.css"]');
+    if (link && link.media !== "all") link.media = "all";
+  }
+
   function syncReaderDocChrome() {
+    ensureReaderStyles();
     const appEl = document.getElementById("app");
     const inDoc = Boolean(readerState.view === "doc");
     appEl?.classList.toggle("is-reader-doc", inDoc);

@@ -95,6 +95,26 @@ suite("shell · build versions, SW precache & static integrity (unit)", { timeou
     for (const file of files) {
       execFileSync(process.execPath, ["--check", file], { stdio: "pipe" });
     }
+    // Guard against unescaped backticks inside template literals turning a prompt into a number (e.g. `a `|` b` -> 0).
+    const promptSrc = fs.readFileSync(path.join(ROOT, "js/prompts.js"), "utf8");
+    const sandbox = { window: {} };
+    new Function("window", promptSrc)(sandbox.window);
+    const badPrompts = [];
+    for (const [key, val] of Object.entries(sandbox.window.TALK_PROMPTS || {})) {
+      if (typeof val === "function") continue;
+      if (typeof val === "string") {
+        if (val.trim().length < 80) badPrompts.push(`${key}(len=${val.length})`);
+      } else if (val && typeof val === "object") {
+        for (const [subKey, subVal] of Object.entries(val)) {
+          if (typeof subVal !== "string" || subVal.trim().length < 80) {
+            badPrompts.push(`${key}.${subKey}(${typeof subVal})`);
+          }
+        }
+      } else {
+        badPrompts.push(`${key}(${typeof val})`);
+      }
+    }
+    t.expect(badPrompts).toEqual([]);
   });
 
   s.test("docs stay synchronized with README assets, themes, ESM submodules, and test suites", async (_state, t) => {

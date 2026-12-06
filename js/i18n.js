@@ -1512,35 +1512,54 @@
     return code === "en" || code === "pure-en";
   }
 
+  const CJK_RE = /[\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
+  const swapCache = new Map();
+  let swapCacheLang = "";
+
   function swapToEn(text) {
     const raw = String(text ?? "");
     const trimmed = raw.trim();
     if (!trimmed) return raw;
+    if (swapCacheLang !== lang) {
+      swapCache.clear();
+      swapCacheLang = lang;
+    }
+    const cached = swapCache.get(trimmed);
+    if (cached !== undefined) {
+      return cached === trimmed ? raw : raw.replace(trimmed, cached);
+    }
+    let out = trimmed;
     if (lang === "pure-en") {
-      if (PURE_EN_DICT[trimmed]) return raw.replace(trimmed, PURE_EN_DICT[trimmed]);
-      if (/^用「(.+)」造半句你的话（可中英混写）…$/.test(trimmed)) {
-        return raw.replace(trimmed, trimmed.replace(/^用「(.+)」造半句你的话（可中英混写）…$/, "Write a sentence using “$1” in English…"));
-      }
-      if (/^✦\s*(.+)$/.test(trimmed)) {
+      if (PURE_EN_DICT[trimmed]) out = PURE_EN_DICT[trimmed];
+      else if (/^用「(.+)」造半句你的话（可中英混写）…$/.test(trimmed)) {
+        out = trimmed.replace(/^用「(.+)」造半句你的话（可中英混写）…$/, "Write a sentence using “$1” in English…");
+      } else if (trimmed.charCodeAt(0) === 0x2726) {
         const inner = trimmed.replace(/^✦\s*/, "");
         const mapped = PURE_EN_DICT[inner] || DICT[inner];
-        if (mapped) return raw.replace(trimmed, `✦ ${mapped}`);
+        if (mapped) out = `✦ ${mapped}`;
       }
     }
-    const hit = DICT[trimmed];
-    if (hit) return raw.replace(trimmed, hit);
-    if (/^✦\s*(.+)$/.test(trimmed)) {
-      const inner = trimmed.replace(/^✦\s*/, "");
-      const mapped = DICT[inner];
-      if (mapped) return raw.replace(trimmed, `✦ ${mapped}`);
-    }
-    for (const [pattern, replacement] of PATTERNS) {
-      if (pattern.test(trimmed)) {
-        const replaced = trimmed.replace(pattern, replacement);
-        return raw.replace(trimmed, replaced);
+    if (out === trimmed) {
+      const hit = DICT[trimmed];
+      if (hit) {
+        out = hit;
+      } else if (trimmed.charCodeAt(0) === 0x2726) {
+        const inner = trimmed.replace(/^✦\s*/, "");
+        const mapped = DICT[inner];
+        if (mapped) out = `✦ ${mapped}`;
+      } else if (CJK_RE.test(trimmed)) {
+        // Fast-path: all 162 PATTERNS only transform strings containing CJK,
+        // so pure-ASCII English text skips the regex table completely.
+        for (const [pattern, replacement] of PATTERNS) {
+          if (pattern.test(trimmed)) {
+            out = trimmed.replace(pattern, replacement);
+            break;
+          }
+        }
       }
     }
-    return raw;
+    if (swapCache.size < 2000) swapCache.set(trimmed, out);
+    return out === trimmed ? raw : raw.replace(trimmed, out);
   }
 
   function t(text) {
@@ -1549,7 +1568,6 @@
     return swapToEn(raw);
   }
 
-  const CJK_RE = /[\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
   let pureEnFontPromise = null;
 
   function syncCjkFallback(el, text) {
@@ -1723,22 +1741,44 @@
     }
   }
 
-  function apply(root = document.body) {
-    if (!root) return;
-    walk(root);
+  /* Incremental observer (perf): only childList insertions are watched, and only
+     the *added* subtrees are translated. Explicit apply(root) prunes already-queued
+     descendants so innerHTML + apply() never walks the same subtree twice. */
+  const pendingRoots = new Set();
+
+  function prunePendingWithin(root) {
+    if (!pendingRoots.size || !root) return;
+    for (const node of pendingRoots) {
+      if (node === root || (root.contains && root.contains(node))) {
+        pendingRoots.delete(node);
+      }
+    }
   }
 
-  /* Incremental observer (perf): only childList insertions are watched, and only
-     the *added* subtrees are translated. Sheet drags (style attribute churn),
-     characterData and attribute writes no longer wake a full-document walk. */
-  const pendingRoots = new Set();
+  function apply(root = document.body) {
+    if (!root) return;
+    prunePendingWithin(root);
+    walk(root);
+    // Drain any synchronous records produced by our own walk so MutationObserver
+    // doesn't schedule a redundant pass 60ms later.
+    if (observer && typeof observer.takeRecords === "function") observer.takeRecords();
+  }
 
   function flushPending() {
     timer = 0;
     const roots = Array.from(pendingRoots);
     pendingRoots.clear();
     for (const root of roots) {
-      if (root.isConnected) walk(root);
+      if (!root.isConnected) continue;
+      // Skip if an ancestor is also in this batch
+      let covered = false;
+      for (const other of roots) {
+        if (other !== root && other.contains && other.contains(root)) {
+          covered = true;
+          break;
+        }
+      }
+      if (!covered) walk(root);
     }
   }
 
@@ -1765,9 +1805,18 @@
     observer.observe(document.body, { childList: true, subtree: true });
   }
 
+  function syncPureEnStylesheet() {
+    if (typeof document === "undefined" || !document.querySelector) return;
+    const link = document.querySelector('link[href^="css/pure-en-serif.css"]');
+    if (!link) return;
+    const next = lang === "pure-en" ? "all" : "not all";
+    if (link.media !== next) link.media = next;
+  }
+
   function syncHtmlLang() {
     document.documentElement.lang = isEnglishLang(lang) ? "en" : "zh-Hans";
     document.documentElement.dataset.langMode = lang;
+    syncPureEnStylesheet();
     void ensurePureEnFonts();
   }
 

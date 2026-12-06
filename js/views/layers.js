@@ -116,15 +116,18 @@ export function createLayerController({
       sticky.setAttribute("aria-hidden", "true");
       ctx.appendChild(sticky);
     }
-    if (sticky) sticky.textContent = label;
+    if (sticky && sticky.textContent !== label) sticky.textContent = label;
   }
 
   function attachLayerScrollTitle(scroll, layer, record) {
     let scrollRaf = 0;
+    let wasPastHero = false;
     const update = () => {
       scrollRaf = 0;
       if (!layer.isConnected) return;
       const pastHero = scroll.scrollTop > 88;
+      if (pastHero === wasPastHero) return;
+      wasPastHero = pastHero;
       if (pastHero) syncLayerStickyTitle(record);
       layer.classList.toggle("is-scrolled", pastHero);
     };
