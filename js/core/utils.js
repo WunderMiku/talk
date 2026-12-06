@@ -133,13 +133,16 @@ export function countWords(value) {
   return String(value || "").split(/\s+/).filter(Boolean).length;
 }
 
-// 三范式分流：中文/情境描述 → 语境寻词；单词 → 词；完整句 → 句子；
+// 三范式分流：中文/英文寻词问法 → 语境寻词；单词 → 词；完整句 → 句子；
 // 其余 2-5 个词、无句末标点 → 意群。启发式，不引入 NLP；手动 chip 可覆盖。
 export function detectParadigm(value) {
   const query = sanitizeQuery(value);
   if (!query) return "word";
   if (hasCJK(query)) return "reverse";
-  if (/^(how (?:do|can|could|would) (?:you|i|we) (?:say|express|put)|what(?:'s| is) the (?:word|phrase|english) for|how to say)/i.test(query)) {
+  if (
+    /^(?:how (?:do|can|could|would|should) (?:you|i|we|one|a native(?: speaker)?|native speakers?) (?:say|express|put|phrase|describe)|what(?:'s| is) (?:the|a) (?:word|phrase|expression|idiom|english|better way|natural way) (?:for|to)|how to (?:say|express|phrase)|(?:difference|distinction) between\b|synonyms? for\b|antonyms? for\b|(?:another|better|more natural|more formal|more casual|polite|idiomatic) way to (?:say|put|express)|is ["'“]?[^"'”]{1,60}["'”]? natural\b)/i.test(query)
+    || /\bvs\.?\b/i.test(query)
+  ) {
     return "reverse";
   }
   const words = query.split(/\s+/).filter(Boolean);

@@ -83,13 +83,13 @@ export function createLookupService({
   }
 
   function systemPrompt(type, reverseStyle = "") {
-    const pureEn = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isPureEnglish);
+    const enUi = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isEnglish || window.TALK_I18N?.isPureEnglish);
     if (type === "word") return window.TALK_PROMPTS.word;
     if (type === "sentence") return window.TALK_PROMPTS.sentence;
     if (type === "chunk") return window.TALK_PROMPTS.chunk;
     let base = window.TALK_PROMPTS.word;
     if (type === "reverse") {
-      if (pureEn && window.TALK_PROMPTS.reversePureEnPrompts) {
+      if (enUi && window.TALK_PROMPTS.reversePureEnPrompts) {
         const enPrompts = window.TALK_PROMPTS.reversePureEnPrompts;
         return (reverseStyle && enPrompts[reverseStyle]) || enPrompts.editor;
       }
@@ -128,7 +128,7 @@ export function createLookupService({
     const clean = String(text || "").trim();
     if (!clean || isFollowUp) return clean;
     const enMode = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isEnglish);
-    if (!enMode && hasCJK(clean) && clean.length <= 24 && !/英文|英语|english|怎么|如何|表达|翻译|改写|对比|区别/i.test(clean)) {
+    if (!enMode && hasCJK(clean) && clean.length <= 24 && !/[A-Za-z]{2,}|英文|英语|english|怎么|如何|表达|翻译|改写|对比|区别|意思|用法|对吗|自然吗/i.test(clean)) {
       return `请为下面这个中文词或意思推荐最地道的英文表达（不要解释中文词本身）：「${clean}」`;
     }
     return clean;
@@ -223,12 +223,18 @@ export function createLookupService({
     };
     armDeadline();
     const detailTokens = (DETAIL_LEVELS[detail] || DETAIL_LEVELS.standard).maxTokens;
+    const reverseWanted = (() => {
+      const baseBudget = Number(options.reverseBudget) || reverseBudget();
+      if (!resolvedCfg.enableThinking) return baseBudget;
+      const thinkHeadroom = Math.max(1024, Number(resolvedCfg.thinkingBudget) || 2048);
+      return baseBudget + thinkHeadroom;
+    })();
     const wanted = type === "sentence"
       ? Math.max(detailTokens, SENTENCE_MAX_TOKENS[detail] || SENTENCE_MAX_TOKENS.standard)
       : type === "chunk"
         ? Math.max(detailTokens, 2400)
         : type === "reverse"
-          ? (Number(options.reverseBudget) || reverseBudget())
+          ? reverseWanted
           : detailTokens;
     const maxTokens = Math.min(wanted, LLM.outputCeiling(resolvedCfg));
     const temperature = type === "reverse" ? 0.7 : 0.3;

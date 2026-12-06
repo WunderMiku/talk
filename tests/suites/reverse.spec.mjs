@@ -459,4 +459,69 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     t.expect(webMetrics.compBottom).toBeGreaterThan(720);
     t.expect(pWeb.errors).toEqual([]);
   });
+
+  s.test("routes word, 2-word chunk, and sentence anchors to their true lookup modes and sends clean prompts in en mode", async (state, t) => {
+    const ROUTED_NOTE = [
+      "- [[absurdity]] — 荒诞",
+      "- [[take off]] — 起飞 / 走红",
+      "- [[The currency [[appreciated]] against the dollar.]]（货币对美元升值。）"
+    ].join("\n");
+    state.env.server.mock.setFallback("*", { content: ROUTED_NOTE });
+    state.env.server.mock.setFallback("sentence", { fixture: "sentence-min" });
+
+    const page = await state.env.newPage();
+    await page.open("/");
+    await page.fill("#search-input", "devalue和appreciate");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("reverse");
+    await page.waitForSelector('.rev-anchor[data-kind="sentence"]');
+
+    // Mixed EN/ZH query must NOT be forced into "请为下面这个中文词或意思推荐最地道的英文表达".
+    const mixedUser = state.env.server.mock.requests.at(-1)?.body?.messages?.filter((m) => m.role === "user").at(-1)?.content || "";
+    t.expect(mixedUser).toBe("devalue和appreciate");
+
+    // 1. Clicking 2-word phrase [[take off]] must route to chunk, NOT word.
+    await page.click('.rev-anchor[data-text="take off"]');
+    await page.waitForPage("chunk");
+    await page.goBack();
+    await page.waitForPage("reverse");
+
+    // 2. Clicking sentence anchor must route to sentence, NOT chunk.
+    await page.click('.rev-anchor[data-kind="sentence"]');
+    await page.waitForPage("sentence");
+
+    // 3. Inside Ask AI overlay on sentence/word page, clicking a sentence anchor opens a nested sentence layer.
+    await page.click('[data-action="ask-ai-about"]');
+    await page.waitForSelector(".word-layer.is-reverse-layer #reverse-input");
+    await page.fill(".word-layer.is-reverse-layer #reverse-input", "给个例句");
+    await page.click(".word-layer.is-reverse-layer .reverse-send");
+    await page.waitForSelector('.word-layer.is-reverse-layer .rev-anchor[data-kind="sentence"]');
+    await page.click('.word-layer.is-reverse-layer .rev-anchor[data-kind="sentence"]');
+    await page.waitForSelector('.word-layer.is-open[data-layer-kind="sentence"]');
+    await page.click('.word-layer.is-open[data-layer-kind="sentence"] [data-action="layer-back"]');
+    await page.click('.word-layer.is-reverse-layer [data-action="back"]');
+
+    // 4. In "en" UI mode, reverse system prompt must be pure English without JSON-field instructions.
+    await page.click('[data-action="back"]');
+    await page.waitForPage("reverse");
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="appearance"]');
+    await page.click('[data-action="lang"][data-lang="en"]');
+    await page.click('[data-action="save-settings"]');
+    await page.waitForTimeout(100);
+
+    state.env.server.mock.requests = [];
+    await page.fill("#search-input", "difference between affect and effect");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("reverse");
+    const enReq = state.env.server.mock.requests.at(-1)?.body?.messages?.[0]?.content || "";
+    t.expect(/[\u4e00-\u9fff]/.test(enReq)).toBe(false);
+    t.expect(enReq.includes("JSON keys")).toBe(false);
+
+    state.env.server.mock.setFallback("*", { content: NOTE });
+    t.expect(page.errors).toEqual([]);
+  });
 });

@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "355"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "356"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -565,6 +565,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     openReverseLayer: (...args) => layers.openReverseLayer(...args),
     openWordLayer: (...args) => layers.openWordLayer(...args),
     openChunkLayer: (...args) => layers.openChunkLayer(...args),
+    openSentenceLayer: (...args) => layers.openSentenceLayer(...args),
     captureReturnOrigin: () => ({
       route: state.route ? { ...state.route } : { name: "home" },
       scrollTop: screen?.scrollTop || 0,

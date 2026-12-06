@@ -11782,6 +11782,16 @@ html.motion-ready .reveal.reveal-soft.is-in {
   text-decoration: none;
 }
 
+.rev-anchor.is-phrase.is-sentence {
+  padding: 1px 3px;
+  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1.25px;
+  text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in srgb, var(--ink) 42%, transparent);
+}
+
 
 .rev-anchor:focus-visible {
   color: var(--ink);

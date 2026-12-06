@@ -12,7 +12,7 @@ import {
 import { redact } from "../../js/core/diagnostics.js";
 import { createActionRegistry } from "../../js/core/actions.js";
 import { partialJsonString, streamPreviewFromJson } from "../../js/model/stream-preview.js";
-import { stripReverseAnchors, markdownLite } from "../../js/model/markdown.js";
+import { stripReverseAnchors, markdownLite, classifyAnchorType } from "../../js/model/markdown.js";
 import {
   isHallucinatedWord,
   normalizeSpelling,
@@ -51,6 +51,10 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(detectParadigm("Hope is not a prediction.")).toBe("sentence");
     t.expect(detectParadigm("怎么礼貌地顺便问一句")).toBe("reverse");
     t.expect(detectParadigm("how do you say awkward pause")).toBe("reverse");
+    t.expect(detectParadigm("difference between affect and effect")).toBe("reverse");
+    t.expect(detectParadigm("affect vs effect")).toBe("reverse");
+    t.expect(detectParadigm("polite way to say no")).toBe("reverse");
+    t.expect(detectParadigm("synonyms for happy")).toBe("reverse");
     t.expect(detectSourceLanguage("你好世界 ok")).toBe("zh");
     t.expect(detectSourceLanguage("hello world")).toBe("en");
     t.expect(posAbbr("noun / 动词")).toBe("n. / v.");
@@ -469,6 +473,32 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     for (const expected of ["devalue", "depreciate", "appreciate", "revalue", "The currency devalued against the dollar."]) {
       t.expect(bilingualHtml.includes(`data-text="${expected}"`)).toBe(true);
     }
+
+    // Anchor hygiene & classification: flatten nested [[...]], split slash pairs, strip POS tails,
+    // skip structural labels & pure CJK, and route word / chunk / sentence consistently.
+    t.expect(classifyAnchorType("ephemeral")).toBe("word");
+    t.expect(classifyAnchorType("take off")).toBe("chunk");
+    t.expect(classifyAnchorType("The currency appreciated against the dollar.")).toBe("sentence");
+    t.expect(classifyAnchorType("松弛感")).toBe("");
+
+    const messy = [
+      "1. **revalue** — 官方上调（区别于 [[appreciate]]）",
+      "- [[devalue / depreciate]] · [[ephemeral (adj.)]] · [[a rainy night（雨夜）]] · [[松弛感]]",
+      "- **Formal**: 用 [[commence]]，对比 **A** 和 **B** 的语气。",
+      "- [[The currency [[appreciated]] against the dollar.]]",
+      "> The yen appreciated after the policy shift.（政策转向后日元走强。）"
+    ].join("\n");
+    const messyHtml = markdownLite(messy, true);
+    t.expect(messyHtml.includes("[[")).toBe(false);
+    t.expect(messyHtml.includes("]]")).toBe(false);
+    for (const expected of ["revalue", "appreciate", "devalue", "depreciate", "ephemeral", "a rainy night", "commence", "The currency appreciated against the dollar.", "The yen appreciated after the policy shift."]) {
+      t.expect(messyHtml.includes(`data-text="${expected}"`)).toBe(true);
+    }
+    t.expect(messyHtml.includes('data-text="Formal"')).toBe(false);
+    t.expect(messyHtml.includes('data-text="A"')).toBe(false);
+    t.expect(messyHtml.includes('data-text="松弛感"')).toBe(false);
+    t.expect(messyHtml.includes('data-kind="sentence" data-text="The currency appreciated against the dollar."')).toBe(true);
+    t.expect(markdownLite("[[take off]]", true).includes('class="rev-anchor is-phrase"')).toBe(true);
   });
 
   s.test("bilingual cache merge & missing-language detection unify zh/en/pure-en into one record", async (_state, t) => {

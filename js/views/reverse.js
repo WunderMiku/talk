@@ -6,7 +6,9 @@ import { $, esc, attr, shorten, tapFeedback, copyText, isPureEnglish } from "../
 import { icon } from "../core/icons.js";
 import {
   REVERSE_ANCHOR_RE,
-  reverseAnchorWords,
+  cleanBracketExpr,
+  classifyAnchorType,
+  ensureMarkdownAnchors,
   stripReverseAnchors,
   markdownLite
 } from "../model/markdown.js";
@@ -44,6 +46,7 @@ export function createReverseView({
   openReverseLayer,
   openWordLayer,
   openChunkLayer,
+  openSentenceLayer,
   captureReturnOrigin,
   closeSheet,
   navigate,
@@ -172,17 +175,18 @@ export function createReverseView({
     const thread = currentReverseThread();
     const sent = new Set(thread.filter((turn) => turn.role === "user").map((turn) => String(turn.content || "").trim()));
     const last = thread.findLast((turn) => turn.role === "assistant" && turn.content && !turn.error);
+    const normalized = ensureMarkdownAnchors(last?.content || "");
     const anchors = [...new Set(
-      [...String(last?.content || "").matchAll(REVERSE_ANCHOR_RE)]
-        .map((hit) => hit[1].replace(/\s+/g, " ").trim())
-        .filter(Boolean)
+      [...normalized.matchAll(REVERSE_ANCHOR_RE)]
+        .map((hit) => cleanBracketExpr(hit[1]).replace(/\s+/g, " ").trim())
+        .filter((text) => Boolean(text) && Boolean(classifyAnchorType(text)))
     )];
     // Never chop phrases mid-word: separate clean short terms/idioms from full sentences.
     const cleanTerms = anchors.filter((text) => {
-      const words = reverseAnchorWords(text);
-      return words >= 1 && words <= 5 && text.length <= 30 && !/[.!?]$/.test(text);
+      const kind = classifyAnchorType(text);
+      return (kind === "word" || kind === "chunk") && text.length <= 32;
     });
-    const hasSentence = anchors.some((text) => reverseAnchorWords(text) >= 6 || /[.!?]$/.test(text));
+    const hasSentence = anchors.some((text) => classifyAnchorType(text) === "sentence");
     const first = cleanTerms[0] || "";
     const second = cleanTerms[1] || "";
     const pool = [];
@@ -666,20 +670,31 @@ export function createReverseView({
   }
 
   function gotoReverseAnchor(expression) {
-    const text = String(expression || "").trim();
+    const text = cleanBracketExpr(expression);
     if (!text) return;
+    const type = classifyAnchorType(text);
+    if (!type) return;
     persistReverseThread();
     const inReverseOverlay = Boolean(document.querySelector("#layer-root .word-layer.is-reverse-layer:not(.is-closing)"));
-    const words = reverseAnchorWords(text);
-    if (inReverseOverlay && typeof openWordLayer === "function" && typeof openChunkLayer === "function") {
-      if (words <= 1) void openWordLayer(text, { relation: "AI 提及", origin: state.reverseTitle || "向 AI 提问" });
-      else void openChunkLayer(text, { relation: "AI 提及", origin: state.reverseTitle || "向 AI 提问" });
-      return;
+    if (inReverseOverlay) {
+      const origin = state.reverseTitle || "向 AI 提问";
+      if (type === "word" && typeof openWordLayer === "function") {
+        void openWordLayer(text, { relation: "AI 提及", origin });
+        return;
+      }
+      if (type === "sentence" && typeof openSentenceLayer === "function") {
+        void openSentenceLayer(text, { relation: "AI 提及", origin });
+        return;
+      }
+      if (type === "chunk" && typeof openChunkLayer === "function") {
+        void openChunkLayer(text, { relation: "AI 提及", origin });
+        return;
+      }
     }
-    state.restoreScroll = document.querySelector(".reverse-page")?.scrollTop
+    state.restoreScroll = activeReverseHost()?.querySelector?.(".reverse-page")?.scrollTop
+      || document.querySelector(".reverse-page")?.scrollTop
       || document.querySelector(".screen")?.scrollTop
       || 0;
-    const type = words <= 2 ? "word" : "chunk";
     runSearch(text, type);
   }
 

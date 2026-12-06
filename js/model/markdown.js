@@ -14,22 +14,111 @@ export function reverseAnchorWords(text) {
   return String(text || "").trim().split(/\s+/).filter(Boolean).length;
 }
 
-function cleanBracketExpr(expr) {
-  return String(expr || "").trim().replace(/^\*\*([^\n]+)\*\*$/, "$1").trim();
+const POS_TAIL_RE = /\s*[（(]\s*(?:n|v|vt|vi|adj|adv|prep|conj|pron|det|interj|phr|idiom|formal|informal|spoken|literary)\.?\s*[）)]$/i;
+const SKIP_TERM_RE = /^(?:a|b|c|d|vs\.?|or|and|ok|no|yes|ai|ui|api|pdf|cefr|a1|a2|b1|b2|c1|c2|tip|tips|note|notes|usage|example|examples|formal|casual|informal|literary|spoken|written|summary|option)$/i;
+
+export function cleanBracketExpr(expr) {
+  let clean = String(expr || "")
+    .trim()
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(POS_TAIL_RE, "")
+    .trim();
+  if (clean.length >= 2 && clean.length <= 64 && !/[.!?]$/.test(clean)) {
+    const quoted = clean.match(/^(["“])([^"“”\n]+)\1$/) || (clean.startsWith("“") && clean.endsWith("”") ? [clean, "“", clean.slice(1, -1)] : null);
+    if (quoted) clean = quoted[2].trim();
+  }
+  return clean;
+}
+
+export function classifyAnchorType(raw) {
+  const clean = cleanBracketExpr(raw);
+  if (!clean || /[\u3400-\u9fff]/.test(clean)) return "";
+  const words = reverseAnchorWords(clean);
+  if (words <= 1) return "word";
+  if (words >= 6 || /[.!?…]["'”’)\]]*$/.test(clean)) return "sentence";
+  return "chunk";
+}
+
+function flattenNestedAnchorsInLine(line) {
+  const s = String(line || "");
+  if (!s.includes("[[")) return s;
+  const tokens = [];
+  for (let i = 0; i < s.length; i += 1) {
+    if (s[i] === "[" && s[i + 1] === "[") {
+      tokens.push({ pos: i, type: "open" });
+      i += 1;
+    } else if (s[i] === "]" && s[i + 1] === "]") {
+      tokens.push({ pos: i, type: "close" });
+      i += 1;
+    }
+  }
+  if (tokens.length < 4) return s;
+  const drop = new Set();
+  const stack = [];
+  for (const tok of tokens) {
+    if (tok.type === "open") {
+      stack.push(tok);
+    } else if (stack.length) {
+      const opener = stack.pop();
+      if (stack.length > 0) {
+        drop.add(opener.pos);
+        drop.add(tok.pos);
+      }
+    }
+  }
+  if (!drop.size) return s;
+  let out = "";
+  for (let i = 0; i < s.length; i += 1) {
+    if (drop.has(i)) {
+      i += 1;
+      continue;
+    }
+    out += s[i];
+  }
+  return out;
+}
+
+function normalizeAnchorLine(line) {
+  let out = flattenNestedAnchorsInLine(line);
+  if (!out.includes("[[")) return out;
+  return out.replace(REVERSE_ANCHOR_RE, (full, rawInner) => {
+    const raw = String(rawInner || "").trim();
+    if (!raw) return "";
+    // Split trailing parenthetical Chinese gloss outside the anchor: [[term（中文）]] -> [[term]]（中文）
+    const zhTail = raw.match(/^([A-Za-z][^\n]*?)\s*([（(][^()\n]*[\u3400-\u9fff][^()\n]*[）)])$/);
+    if (zhTail) {
+      const head = cleanBracketExpr(zhTail[1]);
+      if (head && !/[\u3400-\u9fff]/.test(head)) return `[[${head}]]${zhTail[2]}`;
+    }
+    // Split slash-bundled English alternatives: [[devalue / depreciate]] -> [[devalue]] / [[depreciate]]
+    if (raw.includes(" / ") && !/[\u3400-\u9fff]/.test(raw) && !/[.!?]$/.test(raw)) {
+      const parts = raw.split(/\s+\/\s+/).map((p) => cleanBracketExpr(p)).filter(Boolean);
+      if (parts.length >= 2 && parts.length <= 3 && parts.every((p) => /^[A-Za-z]/.test(p) && p.length <= 48 && reverseAnchorWords(p) <= 5)) {
+        return parts.map((p) => `[[${p}]]`).join(" / ");
+      }
+    }
+    const clean = cleanBracketExpr(raw);
+    return clean ? `[[${clean}]]` : full;
+  });
 }
 
 export function stripReverseAnchors(text) {
   return String(text || "")
+    .split("\n")
+    .map(flattenNestedAnchorsInLine)
+    .join("\n")
     .replace(REVERSE_ANCHOR_RE, (_m, expr) => cleanBracketExpr(expr))
     .replace(/\[\[([^\n]+?)\]\]/g, (_m, expr) => cleanBracketExpr(expr));
 }
 
 export function inlineMarkup(text) {
   const slots = [];
-  const working = String(text || "")
+  const working = flattenNestedAnchorsInLine(String(text || ""))
     .replace(REVERSE_ANCHOR_RE, (_match, expression) => {
       const clean = cleanBracketExpr(expression);
       if (!clean) return "";
+      if (/[\u3400-\u9fff]/.test(clean)) return clean;
       const index = slots.push(clean) - 1;
       return `\u0000${index}\u0000`;
     })
@@ -41,15 +130,18 @@ export function inlineMarkup(text) {
   html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
   html = html.replace(/\u0000(\d+)\u0000/g, (_match, index) => {
     const expression = slots[Number(index)] || "";
-    const cls = reverseAnchorWords(expression) <= 2 ? "is-word" : "is-phrase";
-    return `<span class="rev-anchor ${cls}" role="button" tabindex="0" data-action="reverse-anchor" data-text="${attr(expression)}">${esc(expression)}</span>`;
+    const kind = classifyAnchorType(expression) || "chunk";
+    const cls = kind === "word" ? "is-word" : kind === "sentence" ? "is-phrase is-sentence" : "is-phrase";
+    return `<span class="rev-anchor ${cls}" role="button" tabindex="0" data-action="reverse-anchor" data-kind="${kind}" data-text="${attr(expression)}">${esc(expression)}</span>`;
   });
   return html;
 }
 
 export function ensureMarkdownAnchors(source) {
   const englishSentence = (text) => {
-    const value = String(text || "").trim();
+    const value = cleanBracketExpr(String(text || "").trim())
+      .replace(/^["“]([^"\n]+)["”]$/, "$1")
+      .trim();
     if (value.length < 8 || value.length > 140 || /[\u4e00-\u9fff]/.test(value)) return "";
     const words = value.split(/\s+/).filter(Boolean);
     if (words.length < 3 || !/^[A-Za-z"'“(]/.test(value)) return "";
@@ -60,39 +152,73 @@ export function ensureMarkdownAnchors(source) {
     .map((part) => (part.startsWith("[[") && part.endsWith("]]") ? part : replacer(part)))
     .join("");
   const promoteInlineBilingualTerms = (line) => {
-    if (!/[\u4e00-\u9fff]/.test(line) || /^\s*#{1,4}\s/.test(line)) return line;
-    const toAnchor = (_m, raw) => {
-      const clean = String(raw || "").trim();
-      if (!clean || clean.length > 48 || /[\u4e00-\u9fff]/.test(clean) || /[.!?;:]$/.test(clean)) return _m;
-      if (reverseAnchorWords(clean) > 5) return _m;
-      return `[[${clean}]]`;
-    };
-    return replaceOutsideAnchors(line, (chunk) => chunk
-      .replace(/\*\*([A-Za-z][^*\n]{0,46}?)\*\*/g, toAnchor)
-      .replace(/`([A-Za-z][^`\n]{0,46}?)`/g, toAnchor));
-  };
-  return String(source || "").split("\n").map((line) => {
     if (/^\s*#{1,4}\s/.test(line)) return line;
-    const bulletWithZhGloss = line.match(/^(\s*(?:[-*]|\d+[.)、])\s+)([A-Za-z*"“'`][^\n|]{5,140}?[.!?])(\s*[（(][^()\n]*[\u4e00-\u9fff][^()\n]*[）)])\s*$/);
-    if (bulletWithZhGloss && !bulletWithZhGloss[2].includes("[[")) {
-      const cleanEn = bulletWithZhGloss[2]
-        .replace(/\*\*([^*\n]+)\*\*/g, "$1")
-        .replace(/`([^`\n]+)`/g, "$1")
-        .trim();
-      const valid = englishSentence(cleanEn);
-      if (valid) return `${bulletWithZhGloss[1]}[[${valid}]]${bulletWithZhGloss[3]}`;
+    const hasZh = /[\u4e00-\u9fff]/.test(line);
+    const toAnchor = (raw, original, trailing = "") => {
+      const clean = cleanBracketExpr(raw);
+      if (!clean || clean.length < 2 || clean.length > 48 || /[\u4e00-\u9fff]/.test(clean) || /[.!?;:]$/.test(clean)) return original;
+      if (SKIP_TERM_RE.test(clean) || reverseAnchorWords(clean) > 5) return original;
+      if (/^\s*[:：]\s*$/.test(trailing)) return original;
+      return `[[${clean}]]${trailing}`;
+    };
+    return replaceOutsideAnchors(line, (chunk) => {
+      let next = chunk.replace(/\[([A-Za-z][^\[\]\n]{1,140}?)\](?!\()/g, (m, raw) => {
+        const clean = cleanBracketExpr(raw);
+        if (!clean || /[\u4e00-\u9fff]/.test(clean)) return m;
+        if (clean.length <= 48 && reverseAnchorWords(clean) <= 5 && !/[.!?;:]$/.test(clean) && !SKIP_TERM_RE.test(clean)) {
+          return `[[${clean}]]`;
+        }
+        return clean;
+      });
+      if (!hasZh) return next;
+      next = next
+        .replace(/\*\*([A-Za-z][^*\n]{0,46}?)\*\*(\s*[:：]?)/g, (m, raw, trail) => toAnchor(raw, m, trail))
+        .replace(/`([A-Za-z][^`\n]{0,46}?)`(\s*[:：]?)/g, (m, raw, trail) => toAnchor(raw, m, trail));
+      return next;
+    });
+  };
+  const LIST_PREFIX = "^(\\s*(?:[-*•]|\\d+[.)、])\\s+)";
+  return String(source || "").split("\n").map((rawLine) => {
+    const line = normalizeAnchorLine(rawLine);
+    if (/^\s*#{1,4}\s/.test(line)) return line;
+    // Sentence (list item, blockquote, or standalone line) followed by Chinese gloss in parentheses.
+    const sentenceWithZhGloss = line.match(/^(\s*(?:(?:[-*•]|\d+[.)、]|>)\s+)?)(?!\[\[)([A-Za-z*"“'`][^\n|]{5,140}?[.!?]["”']?)(\s*[（(][^()\n]*[\u4e00-\u9fff][^()\n]*[）)])\s*$/);
+    if (sentenceWithZhGloss && !sentenceWithZhGloss[2].includes("[[")) {
+      const valid = englishSentence(sentenceWithZhGloss[2]);
+      if (valid) return `${sentenceWithZhGloss[1]}[[${valid}]]${sentenceWithZhGloss[3]}`;
+    }
+    const bracketPair = line.match(new RegExp(`${LIST_PREFIX}\\[([A-Za-z][^\\n\\]]{0,100}?)\\](\\s+[—–:]\\s+)(.+)$`));
+    if (bracketPair && !/[\u3400-\u9fff]/.test(bracketPair[2])) {
+      const expr = cleanBracketExpr(bracketPair[2]);
+      if (expr && !SKIP_TERM_RE.test(expr)) {
+        return promoteInlineBilingualTerms(`${bracketPair[1]}[[${expr}]]${bracketPair[3]}${bracketPair[4]}`);
+      }
+    }
+    const boldPair = line.match(new RegExp(`${LIST_PREFIX}\\*\\*([A-Za-z][^\\n*]{0,90}?)\\*\\*(\\s+[—–:]\\s+)(.+)$`));
+    if (boldPair && !/[\u3400-\u9fff]/.test(boldPair[2])) {
+      const expr = cleanBracketExpr(boldPair[2]);
+      if (expr && !SKIP_TERM_RE.test(expr)) {
+        return promoteInlineBilingualTerms(`${boldPair[1]}[[${expr}]]${boldPair[3]}${boldPair[4]}`);
+      }
+    }
+    const pair = line.match(new RegExp(`${LIST_PREFIX}([A-Za-z][^\\n—–\\[\\]]{1,90}?)(\\s+[—–]\\s+)(.+)$`));
+    if (pair && !/[\u3400-\u9fff]/.test(pair[2])) {
+      const expr = cleanBracketExpr(pair[2]);
+      if (expr && !SKIP_TERM_RE.test(expr) && reverseAnchorWords(expr) <= 8) {
+        return promoteInlineBilingualTerms(`${pair[1]}[[${expr}]]${pair[3]}${pair[4]}`);
+      }
     }
     if (!line.includes("[[")) {
-      const bracketPair = line.match(/^(\s*[-*]\s+)\[([A-Za-z][^\n\]]{0,100}?)\](\s+[—–:]\s+)(.+)$/);
-      if (bracketPair) return promoteInlineBilingualTerms(`${bracketPair[1]}[[${bracketPair[2].trim()}]]${bracketPair[3]}${bracketPair[4]}`);
-      const boldPair = line.match(/^(\s*[-*]\s+)\*\*([A-Za-z][^\n*]{0,90}?)\*\*(\s+[—–:]\s+)(.+)$/);
-      if (boldPair) return promoteInlineBilingualTerms(`${boldPair[1]}[[${boldPair[2].trim()}]]${boldPair[3]}${boldPair[4]}`);
-      const pair = line.match(/^(\s*[-*]\s+)([A-Za-z][^\n—–]{1,90}?)(\s+[—–]\s+)(.+)$/);
-      if (pair) return promoteInlineBilingualTerms(`${pair[1]}[[${pair[2].trim()}]]${pair[3]}${pair[4]}`);
-      const bracketSolo = line.match(/^(\s*[-*]\s+)\[([A-Za-z][^\n\]]{0,138}?)\]\s*$/);
-      if (bracketSolo) return `${bracketSolo[1]}[[${bracketSolo[2].trim()}]]`;
-      const solo = line.match(/^(\s*[-*]\s+)([A-Za-z][^\n]{1,140}?[.!?])\s*$/);
-      if (solo) return `${solo[1]}[[${solo[2].trim()}]]`;
+      const bracketSolo = line.match(new RegExp(`${LIST_PREFIX}\\[([A-Za-z][^\\n\\]]{0,138}?)\\]\\s*$`));
+      if (bracketSolo && !/[\u3400-\u9fff]/.test(bracketSolo[2])) {
+        const expr = cleanBracketExpr(bracketSolo[2]);
+        if (expr) return `${bracketSolo[1]}[[${expr}]]`;
+      }
+      const solo = line.match(new RegExp(`${LIST_PREFIX}([A-Za-z"“][^\\n]{4,140}?[.!?]["”']?)\\s*$`));
+      if (solo) {
+        const valid = englishSentence(solo[2]);
+        if (valid) return `${solo[1]}[[${valid}]]`;
+      }
       const quote = line.match(/^(\s*>\s*)(.+)$/);
       if (quote) {
         const inner = quote[2].trim().replace(/^\[([^\[\]\n]+)\]$/, "$1");
@@ -140,7 +266,7 @@ function isTableSeparator(line) {
 }
 
 function anchorizeTableCell(raw, final, isHead) {
-  const text = String(raw || "").trim();
+  const text = normalizeAnchorLine(String(raw || "").trim());
   if (!final || !text || text.includes("[[")) return text;
   if (isHead) {
     const numPrefixMatch = text.match(/^(\d+[.)、]\s*)(.+)$/);
@@ -148,24 +274,28 @@ function anchorizeTableCell(raw, final, isHead) {
     const body = (numPrefixMatch ? numPrefixMatch[2] : text).trim();
     const boldMatch = body.match(/^\*\*([A-Za-z][^*\n]{0,60}?)\*\*(.*)$/);
     if (boldMatch && !/[\u4e00-\u9fff]/.test(boldMatch[1])) {
-      return `${prefix}[[${boldMatch[1].trim()}]]${boldMatch[2]}`;
+      const expr = cleanBracketExpr(boldMatch[1]);
+      return expr && !SKIP_TERM_RE.test(expr) ? `${prefix}[[${expr}]]${boldMatch[2]}` : text;
     }
     const splitMatch = body.match(/^([A-Za-z][A-Za-z0-9'’\s-]{0,48}?)(?=\s*(?:[（(/—–]|[\u4e00-\u9fff]))(.*)$/);
     if (splitMatch && splitMatch[1].trim()) {
-      return `${prefix}[[${splitMatch[1].trim()}]]${splitMatch[2]}`;
+      const expr = cleanBracketExpr(splitMatch[1]);
+      return expr && !SKIP_TERM_RE.test(expr) ? `${prefix}[[${expr}]]${splitMatch[2]}` : text;
     }
     if (!/[\u4e00-\u9fff]/.test(body) && /^[A-Za-z"'“(]/.test(body)) {
-      return `${prefix}[[${body.replace(/^\*\*|\*\*$/g, "").trim()}]]`;
+      const expr = cleanBracketExpr(body);
+      return expr && !SKIP_TERM_RE.test(expr) ? `${prefix}[[${expr}]]` : text;
     }
     return text;
   }
-  const plain = text.replace(/^\*\*|\*\*$/g, "").replace(/^`|`$/g, "").trim();
+  const plain = cleanBracketExpr(text);
   const words = plain.split(/\s+/).filter(Boolean);
   if (
     plain
     && !/[\u4e00-\u9fff]/.test(plain)
     && /^[A-Za-z]/.test(plain)
     && !/[.!?]$/.test(plain)
+    && !SKIP_TERM_RE.test(plain)
     && plain.length <= 28
     && words.length >= 1
     && words.length <= 3
