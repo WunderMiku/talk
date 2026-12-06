@@ -57,11 +57,6 @@
         overlayClose.click();
         return;
       }
-      const workspaceClose = document.querySelector("#workspace-root [data-action='close-workspace']");
-      if (workspaceClose) {
-        workspaceClose.click();
-        return;
-      }
       const openLayers = document.querySelectorAll("#layer-root .word-layer:not(.is-closing)");
       const topLayer = openLayers.length ? openLayers[openLayers.length - 1] : null;
       const layerClose = topLayer?.querySelector(
@@ -69,6 +64,11 @@
       );
       if (layerClose) {
         layerClose.click();
+        return;
+      }
+      const workspaceClose = document.querySelector("#workspace-root [data-action='close-workspace'], #workspace-root .reader-workspace:not(.is-closing) [data-reader-action='back-input']");
+      if (workspaceClose) {
+        workspaceClose.click();
         return;
       }
       const hash = location.hash || "#/";

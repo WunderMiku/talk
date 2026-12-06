@@ -1210,7 +1210,8 @@ html.is-native-app .statusbar {
 html.is-native-app .screen .topbar,
 html.is-native-app .screen .reverse-topbar,
 html.is-native-app .word-layer .reverse-topbar,
-html.is-native-app .translation-workspace-head {
+html.is-native-app .translation-workspace-head,
+html.is-native-app .reader-workspace .reader-topbar {
   padding-top: calc(10px + var(--safe-top, 0px));
   background: var(--surface-page, var(--paper));
 }

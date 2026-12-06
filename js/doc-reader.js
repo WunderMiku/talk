@@ -1,5 +1,8 @@
 /* ============================================================
    talk. — Intensive Reader & Vector PDF Booklet Module
+   Renders reading docs in a pushed .reader-workspace sub-page
+   over #workspace-root while keeping the Reader landing L0 live;
+   auto-regenerates missing per-language overviews/blocks on switch.
    Bridges cleanly with app.js via window.__TALK_BRIDGE__
    ============================================================ */
 (function () {
@@ -1280,7 +1283,6 @@ A more mature generation of tools will learn when to get out of the way—and wh
 
     return `
       <div class="reader-chrome">
-        ${bridge()?.homeTopbar?.() || ""}
         <div class="reader-topbar">
           <div class="reader-topbar-left">
             <button type="button" class="reader-back-btn" data-reader-action="back-input">← 换一篇</button>
@@ -1332,20 +1334,209 @@ A more mature generation of tools will learn when to get out of the way—and wh
     `;
   }
 
-  function syncReaderDocChrome(screen) {
-    const appEl = document.getElementById("app");
-    if (!appEl) return;
-    const inDoc = Boolean(screen?.dataset?.page === "reader" && readerState.view === "doc");
-    appEl.classList.toggle("is-reader-doc", inDoc);
+  let readerWorkspaceCloseTimer = 0;
+
+  function getReaderWorkspace() {
+    return document.querySelector("#workspace-root .reader-workspace:not(.is-closing)");
   }
 
-  function renderIntoScreen() {
+  function getReaderScrollHost(root) {
+    return root?.querySelector?.(".reader-workspace-scroll") || root || null;
+  }
+
+  function syncReaderDocChrome() {
+    const appEl = document.getElementById("app");
+    const inDoc = Boolean(readerState.view === "doc");
+    appEl?.classList.toggle("is-reader-doc", inDoc);
+    bridge()?.updateScrollLock?.();
+  }
+
+  function attachReaderEdgeBack(ws) {
+    if (!ws || ws.dataset.edgeSwipeBound === "1") return;
+    ws.dataset.edgeSwipeBound = "1";
+    const EDGE_BAND = 28;
+    let tracking = false;
+    let lockedX = false;
+    let startX = 0;
+    let startY = 0;
+    let lastDx = 0;
+    let startAt = 0;
+    let width = 390;
+
+    const resetVisual = () => {
+      ws.classList.remove("is-dragging");
+      ws.style.transform = "";
+    };
+
+    ws.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const rect = ws.getBoundingClientRect();
+      if (t.clientX - rect.left > EDGE_BAND) return;
+      if (e.target?.closest?.(".reader-lookup-dock, [data-swipe-lock]")) return;
+      tracking = true;
+      lockedX = false;
+      startX = t.clientX;
+      startY = t.clientY;
+      lastDx = 0;
+      startAt = Date.now();
+      width = Math.max(260, rect.width || window.innerWidth || 390);
+    }, { passive: true });
+
+    ws.addEventListener("touchmove", (e) => {
+      if (!tracking || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      if (!lockedX) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+          tracking = false;
+          return;
+        }
+        if (dx > 8) {
+          lockedX = true;
+          ws.classList.add("is-dragging");
+        } else {
+          return;
+        }
+      }
+      if (dx <= 0) {
+        lastDx = 0;
+        ws.style.transform = "translate3d(0, 0, 0)";
+        return;
+      }
+      e.preventDefault();
+      lastDx = Math.min(width, dx);
+      ws.style.transform = `translate3d(${Math.round(lastDx)}px, 0, 0)`;
+    }, { passive: false });
+
+    const finish = (cancelled) => {
+      if (!tracking) return;
+      const elapsed = Math.max(1, Date.now() - startAt);
+      const velocity = lastDx / elapsed;
+      const shouldPop = !cancelled && lockedX && (lastDx > width * 0.32 || velocity > 0.45);
+      tracking = false;
+      lockedX = false;
+      if (!shouldPop) {
+        resetVisual();
+        return;
+      }
+      resetVisual();
+      closeReaderDoc();
+    };
+
+    ws.addEventListener("touchend", () => finish(false), { passive: true });
+    ws.addEventListener("touchcancel", () => finish(true), { passive: true });
+  }
+
+  function renderDocWorkspace({ immediate = false } = {}) {
+    const workspaceRoot = document.getElementById("workspace-root");
+    if (!workspaceRoot) return;
+    bridge()?.closeTranslationWorkspace?.({ immediate: true });
+    if (readerWorkspaceCloseTimer) {
+      window.clearTimeout(readerWorkspaceCloseTimer);
+      readerWorkspaceCloseTimer = 0;
+    }
+    workspaceRoot.querySelectorAll(".reader-workspace.is-closing").forEach((el) => el.remove());
+
+    let ws = workspaceRoot.querySelector(".reader-workspace");
+    const isNew = !ws;
+    if (!ws) {
+      ws = document.createElement("div");
+      ws.className = "reader-workspace";
+      ws.dataset.page = "reader";
+      ws.setAttribute("role", "dialog");
+      ws.setAttribute("aria-label", "精读文章");
+      ws.innerHTML = '<div class="reader-workspace-scroll"></div>';
+      workspaceRoot.appendChild(ws);
+      attachReaderEdgeBack(ws);
+    }
+
+    const scrollHost = getReaderScrollHost(ws);
+    const prevScrollTop = isNew ? 0 : (scrollHost?.scrollTop || 0);
+    if (scrollHost) {
+      scrollHost.innerHTML = renderDocView();
+      scrollHost.scrollTop = readerState.docScrollTop > 0 ? readerState.docScrollTop : prevScrollTop;
+      if (readerState.docScrollTop > 0) readerState.docScrollTop = 0;
+    }
+
+    syncReaderDocChrome();
+    bindReaderDom(ws);
+    if (isEnUi()) window.TALK_I18N.apply(ws);
+
+    if (isNew) {
+      if (immediate) {
+        ws.classList.add("show");
+      } else {
+        ws.getBoundingClientRect();
+        ws.classList.add("show");
+      }
+    }
+  }
+
+  function closeReaderDoc({ immediate = false } = {}) {
+    readerState.abortController?.abort();
+    readerState.runSeq += 1;
+    readerState.view = "input";
+    readerState.modalOpen = false;
+    readerState.docScrollTop = 0;
+    syncReaderDocChrome();
+
+    const ws = document.querySelector("#workspace-root .reader-workspace");
+    if (ws) {
+      hideLookupDock(ws);
+      if (readerWorkspaceCloseTimer) {
+        window.clearTimeout(readerWorkspaceCloseTimer);
+        readerWorkspaceCloseTimer = 0;
+      }
+      if (immediate) {
+        ws.remove();
+      } else {
+        ws.classList.add("is-closing");
+        ws.classList.remove("show", "is-dragging");
+        ws.style.transform = "";
+        readerWorkspaceCloseTimer = window.setTimeout(() => {
+          readerWorkspaceCloseTimer = 0;
+          ws.remove();
+        }, 360);
+      }
+    }
+
+    void dbListDocs().then((docs) => {
+      readerState.recentDocs = docs;
+      const screen = document.getElementById("screen");
+      const slot = screen?.dataset?.page === "reader" ? screen.querySelector("#reader-recent-slot") : null;
+      if (slot) {
+        slot.innerHTML = renderRecentDocsHtml();
+        if (isEnUi()) window.TALK_I18N.apply(slot);
+      }
+    });
+  }
+
+  function renderLandingScreen() {
     const screen = document.getElementById("screen");
     if (!screen || screen.dataset.page !== "reader") return;
-    screen.innerHTML = readerState.view === "doc" ? renderDocView() : renderInputPage();
-    syncReaderDocChrome(screen);
+    const prevDraft = screen.querySelector("#reader-textarea")?.value || "";
+    const prevScroll = screen.scrollTop || 0;
+    screen.innerHTML = renderInputPage();
+    if (prevDraft) {
+      const ta = screen.querySelector("#reader-textarea");
+      const stat = screen.querySelector("#reader-word-stat");
+      if (ta) ta.value = prevDraft;
+      if (stat) stat.textContent = `${window.TALK_DOC_PARSER.countWords(prevDraft)} 词`;
+    }
+    syncReaderDocChrome();
     bindReaderDom(screen);
     if (isEnUi()) window.TALK_I18N.apply(screen);
+    if (prevScroll > 0) screen.scrollTop = prevScroll;
+  }
+
+  function renderIntoScreen({ immediate = false } = {}) {
+    if (readerState.view === "doc") {
+      renderDocWorkspace({ immediate });
+      return;
+    }
+    renderLandingScreen();
   }
 
   async function openRssArticle(article) {
@@ -1399,6 +1590,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     // so users can read the full editorial layout and tap/select any word or phrase to look up.
     readerState.abortController?.abort();
     readerState.runSeq += 1;
+    readerState.isBuiltinSample = false;
     readerState.doc = doc;
     readerState.view = "doc";
     readerState.docScrollTop = 0;
@@ -1435,15 +1627,18 @@ A more mature generation of tools will learn when to get out of the way—and wh
       return;
     }
 
+    const prevDocHash = readerState.doc?.docHash || "";
+    const wasInDoc = readerState.view === "doc";
     readerState.abortController?.abort();
     const ac = new AbortController();
     readerState.abortController = ac;
     const seq = ++readerState.runSeq;
     const level = b.getSentenceLevel?.() || "cet6";
 
+    readerState.isBuiltinSample = false;
     readerState.doc = doc;
     readerState.view = "doc";
-    readerState.docScrollTop = 0;
+    if (!wasInDoc || prevDocHash !== doc.docHash) readerState.docScrollTop = 0;
     readerState.overview = null;
     readerState.overviewState = "loading";
     readerState.overviewError = "";
@@ -1466,6 +1661,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
         readerState.blockResults.set(p.index, { status: "loading" });
       }
     }
+    if (seq !== readerState.runSeq || readerState.view !== "doc") return;
     renderIntoScreen();
 
     if (readerState.overviewState !== "done") {
@@ -1481,14 +1677,14 @@ A more mature generation of tools will learn when to get out of the way—and wh
           { task: "docOverview", title: doc.title, excerpt },
           { signal: ac.signal, maxTokens: 2600 }
         );
-        if (seq !== readerState.runSeq) return;
+        if (seq !== readerState.runSeq || readerState.view !== "doc") return;
         readerState.overview = ov;
         readerState.overviewState = "done";
         await dbPutDoc(withDocOverviewForLang({ ...(cachedDoc || doc), ...doc, level, updatedAt: Date.now() }, ov));
         readerState.recentDocs = await dbListDocs();
         renderIntoScreen();
       } catch (err) {
-        if (err?.name === "AbortError" || seq !== readerState.runSeq) return;
+        if (err?.name === "AbortError" || seq !== readerState.runSeq || readerState.view !== "doc") return;
         readerState.overviewState = "error";
         readerState.overviewError = err?.message || "请求失败";
         renderIntoScreen();
@@ -1504,7 +1700,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
 
     const worker = async () => {
       while (cursor < pending.length) {
-        if (seq !== readerState.runSeq || ac.signal.aborted) return;
+        if (seq !== readerState.runSeq || ac.signal.aborted || readerState.view !== "doc") return;
         const blk = pending[cursor++];
         await processSingleBlock(doc, blk, level, seq, ac.signal);
       }
@@ -1535,13 +1731,13 @@ A more mature generation of tools will learn when to get out of the way—and wh
         payload,
         { signal, maxTokens: 4096 }
       );
-      if (seq !== readerState.runSeq) return;
+      if (seq !== readerState.runSeq || readerState.view !== "doc") return;
       const data = sanitizeBlockData(rawData);
       readerState.blockResults.set(blk.index, { status: "done", data });
       await dbPutBlock(readerBlockCacheHash(doc.docHash), blk.hash, blk.index, data);
       renderIntoScreen();
     } catch (err) {
-      if (err?.name === "AbortError" || seq !== readerState.runSeq) return;
+      if (err?.name === "AbortError" || seq !== readerState.runSeq || readerState.view !== "doc") return;
       readerState.blockResults.set(blk.index, { status: "error", error: err?.message || "请求失败" });
       renderIntoScreen();
     }
@@ -1570,24 +1766,33 @@ A more mature generation of tools will learn when to get out of the way—and wh
     bridge()?.toast?.("已载入外刊精读示例（免 API Key）");
   }
 
-  async function openRecentDoc(docHash) {
-    const stored = await dbGetDoc(docHash);
+  async function openRecentDoc(docHash, { fallbackDoc = null } = {}) {
+    const stored = (docHash ? await dbGetDoc(docHash) : null) || fallbackDoc;
     if (!stored) return;
     readerState.abortController?.abort();
     readerState.runSeq += 1;
+    readerState.isBuiltinSample = false;
     readerState.doc = stored;
     const langOv = getDocOverviewForLang(stored);
     readerState.overview = langOv;
     readerState.overviewState = langOv ? "done" : "idle";
     readerState.blockResults = new Map();
     const passages = (stored.blocks || []).filter((b) => b.type === "passage");
+    let hasMissing = false;
     for (const p of passages) {
       const blk = await dbGetBlock(readerBlockCacheHash(stored.docHash), p.hash);
       if (blk?.data) readerState.blockResults.set(p.index, { status: "done", data: blk.data });
-      else readerState.blockResults.set(p.index, { status: "error", error: "尚未生成，点击重试" });
+      else {
+        hasMissing = true;
+        readerState.blockResults.set(p.index, { status: "error", error: "尚未生成，点击重试" });
+      }
     }
+    if (bridge()?.hasModelConfig?.() && (!langOv || hasMissing)) {
+      await runDocPipeline(stored, { force: false });
+      return;
+    }
+    if (readerState.view !== "doc") readerState.docScrollTop = 0;
     readerState.view = "doc";
-    readerState.docScrollTop = 0;
     renderIntoScreen();
   }
 
@@ -1762,7 +1967,8 @@ A more mature generation of tools will learn when to get out of the way—and wh
     const dock = root?.querySelector("#reader-lookup-dock");
     if (!dock || dock.hidden) return;
     const rect = root.getBoundingClientRect();
-    dock.style.left = `${Math.max(0, Math.round(rect.left))}px`;
+    const hasTransform = typeof getComputedStyle === "function" && getComputedStyle(root).transform !== "none";
+    dock.style.left = hasTransform ? "0px" : `${Math.max(0, Math.round(rect.left))}px`;
     dock.style.width = `${Math.round(rect.width)}px`;
   }
 
@@ -1784,8 +1990,9 @@ A more mature generation of tools will learn when to get out of the way—and wh
       const safeBottom = window.innerHeight - 78;
       if (rect.bottom > safeBottom) {
         const delta = rect.bottom - (window.innerHeight - 104);
-        if (typeof root.scrollBy === "function") {
-          root.scrollBy({ top: delta, behavior: "smooth" });
+        const scrollHost = getReaderScrollHost(root);
+        if (typeof scrollHost?.scrollBy === "function") {
+          scrollHost.scrollBy({ top: delta, behavior: "smooth" });
         }
       }
     }
@@ -2226,6 +2433,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
           const md = `# ${title}\n\n${body}`;
           const doc = window.TALK_DOC_PARSER.parseText(md, { level: readerState.wbLevel || "cet6" });
           readerState.wbGenerating = false;
+          renderLandingScreen();
           await runDocPipeline(doc);
         } catch (err) {
           readerState.wbGenerating = false;
@@ -2303,11 +2511,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
         renderIntoScreen();
         bridge()?.toast?.("已清空本地精读库");
       } else if (act === "back-input") {
-        readerState.abortController?.abort();
-        readerState.view = "input";
-        readerState.modalOpen = false;
-        readerState.recentDocs = await dbListDocs();
-        renderIntoScreen();
+        closeReaderDoc();
       } else if (act === "toggle-simplify-input") {
         readerState.simplifyOnInput = !readerState.simplifyOnInput;
         renderIntoScreen();
@@ -2485,8 +2689,10 @@ A more mature generation of tools will learn when to get out of the way—and wh
 
   /* ---------- Public Hooks for app.js ---------- */
   window.TALK_READER = {
+    isDocOpen: () => readerState.view === "doc",
+    closeDoc: (opts = {}) => closeReaderDoc(opts),
     selectWordbook: (bookId) => {
-      readerState.view = "input";
+      closeReaderDoc({ immediate: true });
       readerState.doc = null;
       readerState.overview = null;
       readerState.wbBookId = bookId || "";
@@ -2494,30 +2700,26 @@ A more mature generation of tools will learn when to get out of the way—and wh
       const b = window.TALK_WORDBOOKS?.getBook(readerState.wbBookId);
       if (b) b.items.slice(0, 8).forEach((it) => readerState.wbSelected.add(it.term));
       readerState.wbSheetOpen = true;
-      renderIntoScreen();
+      renderLandingScreen();
     },
     openArticle: (article) => openRssArticle(article),
     refreshRss: () => {
       if (readerState.view === "input") {
-        renderIntoScreen();
+        renderLandingScreen();
       }
     },
     pageHtml() {
-      return readerState.view === "doc" ? renderDocView() : renderInputPage();
+      return renderInputPage();
     },
-    onBeforeLeave(screen) {
-      document.getElementById("app")?.classList.remove("is-reader-doc");
-      if (readerState.view === "doc" && screen) {
-        readerState.docScrollTop = screen.scrollTop || 0;
-        hideLookupDock(screen);
+    onBeforeLeave() {
+      if (readerState.view === "doc") {
+        closeReaderDoc({ immediate: true });
       }
+      document.getElementById("app")?.classList.remove("is-reader-doc");
     },
     async onMount(screen, { keptAlive = false } = {}) {
-      syncReaderDocChrome(screen);
+      syncReaderDocChrome();
       if (!keptAlive) bindReaderDom(screen);
-      if (readerState.view === "doc" && readerState.docScrollTop > 0) {
-        screen.scrollTop = readerState.docScrollTop;
-      }
       const prevSig = readerState.recentDocs
         .map((d) => `${d.docHash}:${d.updatedAt || 0}:${d.wordCount || 0}:${d.overview?.titleZh || d.title || ""}`)
         .join("|");
@@ -2526,15 +2728,17 @@ A more mature generation of tools will learn when to get out of the way—and wh
       const nextSig = docs
         .map((d) => `${d.docHash}:${d.updatedAt || 0}:${d.wordCount || 0}:${d.overview?.titleZh || d.title || ""}`)
         .join("|");
-      if (nextSig !== prevSig && readerState.view === "input" && screen?.dataset?.page === "reader") {
+      if (nextSig !== prevSig && screen?.dataset?.page === "reader") {
         const slot = screen.querySelector("#reader-recent-slot");
         if (slot) {
           slot.innerHTML = renderRecentDocsHtml();
+          if (isEnUi()) window.TALK_I18N.apply(slot);
         }
       }
     },
     refreshTheme() {
-      renderIntoScreen();
+      renderLandingScreen();
+      if (readerState.view === "doc") renderDocWorkspace({ immediate: true });
     },
     async exportSyncData() {
       const docs = await dbListDocs();
@@ -2573,6 +2777,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     },
     async onLangChange() {
       quickGlossCache.clear();
+      renderLandingScreen();
       if (readerState.isBuiltinSample && readerState.doc) {
         const pureEn = isPureEn();
         readerState.overview = pureEn ? BUILTIN_SAMPLE_OVERVIEW_EN : BUILTIN_SAMPLE_OVERVIEW;
@@ -2582,14 +2787,21 @@ A more mature generation of tools will learn when to get out of the way—and wh
           const sampleData = sampleBlocks[idx];
           if (sampleData) readerState.blockResults.set(p.index, { status: "done", data: sampleData });
         });
-        renderIntoScreen();
+        renderIntoScreen({ immediate: true });
         return;
       }
-      if (readerState.view === "doc" && readerState.doc?.docHash) {
-        await openRecentDoc(readerState.doc.docHash);
-        return;
+      if (readerState.view === "doc" && readerState.doc) {
+        const curDoc = readerState.doc;
+        if (curDoc.docHash) {
+          await openRecentDoc(curDoc.docHash, { fallbackDoc: curDoc });
+          return;
+        }
+        if (bridge()?.hasModelConfig?.()) {
+          await runDocPipeline(curDoc, { force: false });
+          return;
+        }
       }
-      renderIntoScreen();
+      renderIntoScreen({ immediate: true });
     }
   };
 })();

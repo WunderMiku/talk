@@ -1749,6 +1749,7 @@
   /* Whitelist isolation: hide every app shell, floating bar, decorative stamp, and modal */
   .stage-meta, .stage-hint, .statusbar, .ambient, .grain,
   .topbar, .home-topbar, .reader-chrome, .module-bar, .cache-corner, .toast, .reader-topbar, .reader-progress-bar,
+  .app.is-reader-doc > .screen, .translation-workspace, #layer-root, #overlay-root,
   .reader-page, .reader-modal-backdrop, .reader-retry-btn, .pdf-cloze-reveal, .pdf-note-save, .pdf-jump-btn, .reader-lookup-dock, .pdf-focus-actions, .pdf-speak-btn {
     display: none !important;
   }
@@ -1761,7 +1762,7 @@
     content: none !important;
   }
 
-  html, body, .stage, .device, .app, .screen, .reader-doc-wrap {
+  html, body, .stage, .device, .app, .screen, #workspace-root, .reader-workspace, .reader-workspace-scroll, .reader-doc-wrap {
     display: block !important;
     width: 100% !important;
     max-width: none !important;
@@ -1769,6 +1770,7 @@
     min-height: 0 !important;
     overflow: visible !important;
     position: static !important;
+    transform: none !important;
     margin: 0 !important;
     padding: 0 !important;
     border: none !important;

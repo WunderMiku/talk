@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "345"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "346"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -204,7 +204,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   function updateScrollLock() {
     if (!screen) return;
-    screen.classList.toggle("is-locked", state.sheetOpen || state.workspaceOpen || state.wordLayers.length > 0);
+    screen.classList.toggle(
+      "is-locked",
+      state.sheetOpen || state.workspaceOpen || Boolean(window.TALK_READER?.isDocOpen?.()) || state.wordLayers.length > 0
+    );
   }
 
   let suppressNextPopstate = false;
@@ -866,7 +869,14 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       event.preventDefault();
       const rawMod = target.dataset.module;
       const module = rawMod === "translator" ? "translator" : rawMod === "reader" ? "reader" : "dictionary";
-      if (module === state.module) return;
+      if (module === state.module) {
+        if (module === "reader" && window.TALK_READER?.isDocOpen?.()) {
+          tapFeedback();
+          closeAllWordLayers({ immediate: true });
+          window.TALK_READER.closeDoc();
+        }
+        return;
+      }
       tapFeedback();
       closeAllWordLayers({ immediate: true });
       if (module === "translator") navigate({ name: "translator" }, { replace: false, instant: true, moduleSwitch: true });
@@ -1474,6 +1484,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         }
         if (prevRoute?.name === "home") l0ScrollTop.home = screen.scrollTop || 0;
         if (route.name !== "reader") {
+          window.TALK_READER?.closeDoc?.({ immediate: true });
           app?.classList.remove("is-reader-doc");
         }
         state.route = route;
@@ -1748,12 +1759,16 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       closeSheet();
       return;
     }
+    if (state.wordLayers.length) {
+      popWordLayer();
+      return;
+    }
     if (state.workspaceOpen) {
       closeTranslationWorkspace();
       return;
     }
-    if (state.wordLayers.length) {
-      popWordLayer();
+    if (window.TALK_READER?.isDocOpen?.()) {
+      window.TALK_READER.closeDoc();
       return;
     }
     state.searchSeq += 1;
@@ -2646,14 +2661,19 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         closeSheet();
         return;
       }
+      if (state.wordLayers.length) {
+        event.preventDefault();
+        popWordLayer();
+        return;
+      }
       if (state.workspaceOpen) {
         event.preventDefault();
         closeTranslationWorkspace();
         return;
       }
-      if (state.wordLayers.length) {
+      if (window.TALK_READER?.isDocOpen?.()) {
         event.preventDefault();
-        popWordLayer();
+        window.TALK_READER.closeDoc();
         return;
       }
       const input = $("#search-input");
@@ -3119,10 +3139,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       // moved to the previous history entry, so immediately move forward
       // again while closing the overlay; otherwise the app would jump to the
       // previous page and close every layer at once.
-      if (state.sheetOpen || state.workspaceOpen || state.wordLayers.length) {
+      if (state.sheetOpen || state.wordLayers.length || state.workspaceOpen || window.TALK_READER?.isDocOpen?.()) {
         if (state.sheetOpen) closeSheet();
+        else if (state.wordLayers.length) popWordLayer();
         else if (state.workspaceOpen) closeTranslationWorkspace();
-        else popWordLayer();
+        else window.TALK_READER.closeDoc();
         suppressNextPopstate = true;
         history.forward();
         window.setTimeout(() => { suppressNextPopstate = false; }, 700);
@@ -3246,6 +3267,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     openChunk: (phrase, opts = {}) => openChunkLayer(phrase, { relation: "精读意群", origin: "精读本", ...opts }),
     openSentence: (sentence, opts = {}) => openSentenceLayer(sentence, { relation: "精读拆句", origin: "精读本", ...opts }),
     openTranslator: (text) => navigate({ name: "translator", text }),
+    updateScrollLock: () => updateScrollLock(),
+    closeTranslationWorkspace: (opts) => closeTranslationWorkspace(opts),
     speakText: (text, btn) => speakText(text, btn),
     getSentenceLevel: () => state.settings?.sentenceLevel || "cet6",
     getSentenceLevelLabel: () => {

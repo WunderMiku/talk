@@ -486,9 +486,11 @@ export function createTranslatorView({
       toast("先输入一句中文或英文");
       return;
     }
+    window.TALK_READER?.closeDoc?.({ immediate: true });
     state.workspaceOpen = true;
     state.lastTranslationInput = value;
-    workspaceRoot.innerHTML = `<section class="translation-workspace" aria-label="翻译结果">
+    workspaceRoot.querySelectorAll(".translation-workspace").forEach((el) => el.remove());
+    workspaceRoot.insertAdjacentHTML("beforeend", `<section class="translation-workspace" aria-label="翻译结果">
       <header class="translation-workspace-head">
         <div>
           <span class="mono">${esc(copyFor("translator").workspaceKicker || "MULTI-STYLE")}</span>
@@ -514,7 +516,7 @@ export function createTranslatorView({
         </div>
         <div class="translation-workspace-results" id="translation-workspace-results"></div>
       </div>
-    </section>`;
+    </section>`);
     updateScrollLock();
     requestAnimationFrame(() => {
       const panel = $(".translation-workspace", workspaceRoot);
@@ -528,18 +530,18 @@ export function createTranslatorView({
   }
 
   function closeTranslationWorkspace({ immediate = false } = {}) {
-    if (!state.workspaceOpen && !workspaceRoot.firstElementChild) return;
+    const panel = $(".translation-workspace", workspaceRoot);
+    if (!state.workspaceOpen && !panel) return;
     state.workspaceOpen = false;
     state.translatorSeq += 1;
     updateScrollLock();
-    const panel = $(".translation-workspace", workspaceRoot);
     if (immediate || !panel) {
-      workspaceRoot.replaceChildren();
+      workspaceRoot.querySelectorAll(".translation-workspace").forEach((el) => el.remove());
       return;
     }
     panel.classList.remove("show");
     window.setTimeout(() => {
-      if (!state.workspaceOpen) workspaceRoot.replaceChildren();
+      if (!state.workspaceOpen) workspaceRoot.querySelectorAll(".translation-workspace").forEach((el) => el.remove());
     }, 300);
   }
 

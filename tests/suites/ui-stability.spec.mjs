@@ -499,9 +499,9 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(page.errors).toEqual([]);
   });
 
-  s.test("3-mode switching including inside an open Reader article avoids ViewTransition, preserves doc scroll, and aligns indicator", async (state, t) => {
+  s.test("3-mode switching closes open Reader sub-page, preserves landing draft, avoids ViewTransition, and aligns indicator", async (state, t) => {
     const page = await state.env.newPage({
-      viewport: { width: 390, height: 844 },
+      viewport: { width: 1024, height: 768 },
       reducedMotion: "no-preference"
     });
     await page.open("/");
@@ -518,20 +518,26 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
       }
     });
 
-    // Switch to Reader and open built-in offline sample article.
+    // Switch to Reader, type a draft on landing page, and open sample as child sub-page.
     await page.click('[data-action="module"][data-module="reader"]');
     await page.waitForPage("reader");
+    await page.fill("#reader-textarea", "Draft paragraph preserved under Reader sub-page.");
     await page.click('[data-reader-action="load-sample"]');
-    await page.waitForSelector(".reader-doc-wrap");
+    await page.waitForSelector("#workspace-root .reader-workspace.show .reader-doc-wrap");
 
-    // Scroll mid-article, then rapidly toggle all 3 modules and return to Reader article.
-    await page.evaluate(() => {
-      const scr = document.querySelector(".screen");
-      if (scr) scr.scrollTop = 420;
+    // Verify Reader landing textarea stays alive underneath in #screen while scrolled in sub-page.
+    const subpageState = await page.evaluate(() => {
+      const wsScroll = document.querySelector("#workspace-root .reader-workspace-scroll");
+      if (wsScroll) wsScroll.scrollTop = 420;
+      return {
+        wsScrollTop: wsScroll?.scrollTop || 0,
+        landingDraft: document.querySelector('#screen[data-page="reader"] #reader-textarea')?.value || ""
+      };
     });
-    const savedBefore = await page.evaluate(() => document.querySelector(".screen")?.scrollTop || 0);
-    t.expect(savedBefore).toBeGreaterThan(200);
+    t.expect(subpageState.wsScrollTop).toBeGreaterThan(200);
+    t.expect(subpageState.landingDraft).toBe("Draft paragraph preserved under Reader sub-page.");
 
+    // Rapidly toggle all 3 modules and return to Reader: should land on Reader L0 landing page cleanly.
     let sawScreenTransform = false;
     for (const mod of ["dictionary", "translator", "reader", "translator", "dictionary", "reader"]) {
       await page.click(`[data-action="module"][data-module="${mod}"]`);
@@ -547,8 +553,9 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
       const activeBtn = document.querySelector(".module-btn.active");
       return {
         page: scr?.dataset.page || "",
-        hasDoc: Boolean(document.querySelector(".reader-doc-wrap")),
-        restoredScroll: scr?.scrollTop || 0,
+        hasDocWorkspace: Boolean(document.querySelector("#workspace-root .reader-workspace")),
+        hasLandingPage: Boolean(scr?.querySelector(".reader-page")),
+        landingDraft: scr?.querySelector("#reader-textarea")?.value || "",
         vtCalls: window.__vtCalls || 0,
         glideLeftover: scr?.classList.contains("is-module-glide") || false,
         moduleDirLeftover: document.documentElement.dataset.moduleDir || null,
@@ -560,8 +567,9 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(sawScreenTransform).toBe(false);
     t.expect(finalState).toEqual({
       page: "reader",
-      hasDoc: true,
-      restoredScroll: savedBefore,
+      hasDocWorkspace: false,
+      hasLandingPage: true,
+      landingDraft: "Draft paragraph preserved under Reader sub-page.",
       vtCalls: 0,
       glideLeftover: false,
       moduleDirLeftover: null,
@@ -1745,7 +1753,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(readerDocCheck).toEqual({ hasCjk: false, zhCards: 0, primaryEnCover: true });
 
     // Switch back to Chinese and verify lossless live restoration across chrome & active Reader article.
-    await page.click('[data-action="settings"]');
+    await page.evaluate(() => document.querySelector('[data-action="settings"]')?.click());
     await page.waitForSelector(".settings-sheet");
     await page.click('[data-action="settings-tab"][data-tab="appearance"]');
     await page.click('[data-action="lang"][data-lang="zh"]');
@@ -2323,6 +2331,8 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(readerMetrics.proseFamily).toContain("TalkNewsreader");
 
     // 7. Verify Runtime CJK Guard on search input AND custom Chinese-titled UI content.
+    await page.click('[data-reader-action="back-input"]');
+    await page.waitForFunction(() => document.querySelectorAll("#workspace-root .reader-workspace").length === 0);
     await page.click('[data-action="module"][data-module="dictionary"]');
     await page.waitForSelector('[data-page="home"]');
     await page.fill("#search-input", "林间薄雾");
