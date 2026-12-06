@@ -402,16 +402,21 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     const nativeSearchMetrics = await pNative.evaluate(() => {
       const rp = document.querySelector(".word-layer[data-page='reverse'] .reverse-page");
       const comp = document.querySelector(".word-layer[data-page='reverse'] .reverse-composer");
+      const halo = document.querySelector(".word-layer[data-page='reverse'] .reverse-composer-halo");
       return {
         scrollTop: rp?.scrollTop || 0,
         scrollHeight: rp?.scrollHeight || 0,
         clientHeight: rp?.clientHeight || 0,
-        compBottom: comp ? Math.round(comp.getBoundingClientRect().bottom) : 0
+        compBottom: comp ? Math.round(comp.getBoundingClientRect().bottom) : 0,
+        haloPointer: halo ? getComputedStyle(halo).pointerEvents : "",
+        haloBottom: halo ? Math.round(halo.getBoundingClientRect().bottom) : 0
       };
     });
     t.expect(nativeSearchMetrics.scrollHeight).toBeGreaterThan(nativeSearchMetrics.clientHeight);
     t.expect(nativeSearchMetrics.scrollTop).toBeGreaterThanOrEqual(450);
     t.expect(nativeSearchMetrics.compBottom).toBeGreaterThan(800);
+    t.expect(nativeSearchMetrics.haloPointer).toBe("none");
+    t.expect(nativeSearchMetrics.haloBottom).toBeGreaterThanOrEqual(840);
 
     // 2. Native in-place Ask AI overlay (.word-layer.is-reverse-layer)
     await pNative.open("/");

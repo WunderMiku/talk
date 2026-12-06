@@ -3931,6 +3931,17 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   padding: 12px 18px calc(92px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
 }
 
+.word-layer[data-page="reverse"] .reverse-composer-halo,
+.word-layer.is-reverse-layer .reverse-composer-halo {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(108px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)) + var(--kb-inset, 0px));
+  z-index: 8;
+  pointer-events: none;
+}
+
 .word-layer[data-page="reverse"] .reverse-composer,
 .word-layer.is-reverse-layer .reverse-composer {
   position: absolute;
@@ -11979,6 +11990,30 @@ html.motion-ready .reveal.reveal-soft.is-in {
   -webkit-user-select: text;
 }
 
+.reverse-composer-halo {
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--surface-page, var(--paper)) 58%, transparent) 30%,
+    color-mix(in srgb, var(--surface-page, var(--paper)) 90%, transparent) 66%,
+    var(--surface-page, var(--paper)) 100%
+  );
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 34%, #000 68%);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 34%, #000 68%);
+}
+
+.screen[data-page="reverse"] .reverse-composer-halo {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(108px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)) + var(--kb-inset, 0px));
+  z-index: 8;
+  pointer-events: none;
+}
+
 .screen[data-page="reverse"] .reverse-composer {
   position: fixed;
   bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)) + var(--kb-inset, 0px));
@@ -11986,6 +12021,23 @@ html.motion-ready .reveal.reveal-soft.is-in {
   width: min(700px, calc(100% - 28px));
   padding: 7px;
   border-radius: 18px;
+}
+
+.screen[data-page="reverse"] .reverse-composer,
+.word-layer[data-page="reverse"] .reverse-composer,
+.word-layer.is-reverse-layer .reverse-composer {
+  background: color-mix(in srgb, var(--surface-raised, var(--card)) 92%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 10px 28px -12px rgba(23, 24, 19, 0.16),
+    0 0 0 1px color-mix(in srgb, var(--surface-page, var(--paper)) 45%, transparent);
+}
+
+@media (min-width: 960px) {
+  .screen[data-page="reverse"] .reverse-composer-halo {
+    left: var(--rail-w, 88px);
+  }
 }
 
 #reverse-input {

@@ -168,5 +168,11 @@ suite("shell · build versions, SW precache & static integrity (unit)", { timeou
     t.expect(nativeSetup.includes("adjustResize")).toBe(true);
     t.expect(nativeSetup.includes("custom_url_scheme")).toBe(true);
     t.expect(nativeSetup.includes("TalkNativeMeta")).toBe(true);
+
+    // Cold-launch 3-style splash animations must remain enabled on Capacitor APK (only skipped in webdriver).
+    const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+    const splashSection = html.slice(html.lastIndexOf("<script>", html.indexOf("talk.splash.seen")), html.indexOf('<div class="stage">'));
+    t.expect(splashSection.includes('["expand", "type", "think"]')).toBe(true);
+    t.expect(splashSection.includes("Capacitor.isNativePlatform()")).toBe(false);
   });
 });
