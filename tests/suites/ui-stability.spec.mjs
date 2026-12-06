@@ -2588,6 +2588,39 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(phoneGaps.gapKickerToTitle >= 12, `phone gapKickerToTitle=${phoneGaps.gapKickerToTitle}`).toBe(true);
     t.expect(phone.errors).toEqual([]);
     await phone.close();
+
+    // 4. Short landscape tablet (width >= 960, height < 740): .hero-ornament is hidden,
+    //    yet .result-hero + .word-meaning-block must stay at the top side-by-side above
+    //    .word-family-block and .word-columns (no empty Row 1 inversion).
+    const landscape = await state.env.newPage({ viewport: { width: 1024, height: 640 } });
+    await landscape.open("/");
+    await landscape.fill("#search-input", "serendipity");
+    await landscape.keyboard.press("Enter");
+    await landscape.waitForPage("word");
+    const landscapeLayout = await landscape.evaluate(() => {
+      const orn = document.querySelector(".screen .hero-ornament");
+      const hero = document.querySelector(".screen .result-hero")?.getBoundingClientRect();
+      const meaning = document.querySelector(".screen .word-meaning-block")?.getBoundingClientRect();
+      const family = document.querySelector(".screen .word-family-block")?.getBoundingClientRect();
+      const cols = document.querySelector(".screen .word-columns")?.getBoundingClientRect();
+      return {
+        ornHidden: !orn || getComputedStyle(orn).display === "none",
+        heroTop: hero ? Math.round(hero.top) : -1,
+        heroBottom: hero ? Math.round(hero.bottom) : -1,
+        meaningTop: meaning ? Math.round(meaning.top) : -1,
+        meaningLeft: meaning ? Math.round(meaning.left) : -1,
+        heroRight: hero ? Math.round(hero.right) : -1,
+        familyTop: family ? Math.round(family.top) : -1,
+        colsTop: cols ? Math.round(cols.top) : -1
+      };
+    });
+    t.expect(landscapeLayout.ornHidden).toBe(true);
+    t.expect(landscapeLayout.meaningLeft > landscapeLayout.heroRight, `meaning should sit right of hero: ${JSON.stringify(landscapeLayout)}`).toBe(true);
+    t.expect(Math.abs(landscapeLayout.heroTop - landscapeLayout.meaningTop) <= 20, `hero and meaning should share top row: ${JSON.stringify(landscapeLayout)}`).toBe(true);
+    t.expect(landscapeLayout.familyTop >= landscapeLayout.heroBottom, `family should sit below hero: ${JSON.stringify(landscapeLayout)}`).toBe(true);
+    t.expect(landscapeLayout.colsTop > landscapeLayout.familyTop, `word-columns must stay below hero & family, never jump into row 1: ${JSON.stringify(landscapeLayout)}`).toBe(true);
+    t.expect(landscape.errors).toEqual([]);
+    await landscape.close();
   });
 
   s.test("native L1 push layer avoids ViewTransition cloned-home flash, blurs input on submit, and updates in-place from loading", async (state, t) => {

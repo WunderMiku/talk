@@ -8544,7 +8544,10 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
     margin-top: 20px;
   }
 
-  /* Word page: hero left, meaning right, then full-width rows. */
+  /* Word page: hero left, meaning right, then full-width rows.
+     Keep grid-row automatic (driven by DOM order) so hiding .hero-ornament on
+     short landscape viewports (< 740px tall) never leaves an empty Row 1 for
+     .word-columns to jump into above the headword. */
   [data-page="word"] .result-page {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -8554,12 +8557,10 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
   [data-page="word"] .hero-ornament {
     grid-column: 1 / -1;
-    grid-row: 1;
   }
 
   [data-page="word"] .result-hero {
     grid-column: 1;
-    grid-row: 2;
     padding-right: 18px;
   }
 
@@ -8574,13 +8575,15 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
   [data-page="word"] .word-meaning-block {
     grid-column: 2;
-    grid-row: 2;
   }
 
   [data-page="word"] .result-page > .word-family-block {
     grid-column: 1 / -1 !important;
-    grid-row: 3;
     margin-top: var(--word-family-gap) !important;
+  }
+
+  [data-page="word"] .reclassify {
+    grid-column: 1 / -1;
   }
 
   [data-page="word"] .spelling-banner {
