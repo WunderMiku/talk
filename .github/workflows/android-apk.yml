@@ -45,6 +45,32 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ hashFiles('package.json') }}
+          restore-keys: |
+            gradle-android-
+
+      - name: Configure Google Maven Central mirror (avoid Maven Central 429)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat <<'EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          allprojects {
+            buildscript {
+              repositories {
+                maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
+              }
+            }
+            repositories {
+              maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
+            }
+          }
+          EOF
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
@@ -112,7 +138,7 @@ jobs:
       - name: Build release APK
         if: env.KEYSTORE_B64 != ''
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew assembleRelease --no-daemon || (sleep 10 && ./gradlew assembleRelease --no-daemon)
 
       - name: Sign release APK
         if: env.KEYSTORE_B64 != ''
@@ -132,7 +158,7 @@ jobs:
       - name: Build debug APK (no signing secrets configured)
         if: env.KEYSTORE_B64 == ''
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon || (sleep 10 && ./gradlew assembleDebug --no-daemon)
 
       - name: Name debug APK
         if: env.KEYSTORE_B64 == ''
