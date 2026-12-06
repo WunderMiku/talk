@@ -449,22 +449,39 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.open("/");
     await page.fill("#search-input", "take off");
     await page.keyboard.press("Enter");
-    await page.waitForPage("chunk");
-    await page.locator(".keyeye").first().click();
-    await page.waitForSelector(".word-layer .word-title");
+    // In native APK mode, Home -> chunk opens as an L1 push layer in #layer-root while Home stays alive underneath.
+    await page.waitForSelector('.word-layer.is-push-layer[data-page="chunk"] .keyeye');
+    await page.locator('.word-layer.is-push-layer[data-page="chunk"] .keyeye').first().click();
+    await page.waitForSelector('.word-layer:not(.is-push-layer) .word-title');
 
-    // Fire simulated Android back button: should pop the nested word layer, not exitApp.
+    // 1st Android backButton: pops the nested word layer back to the L1 pushed chunk layer (never exits app).
     await page.evaluate(() => {
       window.__nativeBackHandlers.forEach((fn) => fn());
     });
     await page.waitForTimeout(120);
 
-    const afterBack = await page.evaluate(() => ({
+    const afterFirstBack = await page.evaluate(() => {
+      const open = document.querySelectorAll("#layer-root .word-layer:not(.is-closing)");
+      return {
+        openLayers: open.length,
+        topPage: open[open.length - 1]?.dataset.page || "",
+        exitAppCalled: window.__exitAppCalled
+      };
+    });
+    t.expect(afterFirstBack).toEqual({ openLayers: 1, topPage: "chunk", exitAppCalled: 0 });
+
+    // 2nd Android backButton: pops the L1 pushed chunk layer cleanly back to kept-alive Home.
+    await page.evaluate(() => {
+      window.__nativeBackHandlers.forEach((fn) => fn());
+    });
+    await page.waitForTimeout(120);
+
+    const afterSecondBack = await page.evaluate(() => ({
       openLayers: document.querySelectorAll("#layer-root .word-layer:not(.is-closing)").length,
       exitAppCalled: window.__exitAppCalled,
-      stillOnChunk: document.querySelector(".screen")?.dataset.page === "chunk"
+      backOnHome: document.querySelector(".screen")?.dataset.page === "home"
     }));
-    t.expect(afterBack).toEqual({ openLayers: 0, exitAppCalled: 0, stillOnChunk: true });
+    t.expect(afterSecondBack).toEqual({ openLayers: 0, exitAppCalled: 0, backOnHome: true });
 
     // Trigger native resume repaint: <html> must never receive a transform that breaks position:fixed.
     const htmlTransformed = await page.evaluate(async () => {
@@ -1204,19 +1221,24 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
       }, { sx: startX, ex: endX, n: steps });
     };
 
-    const readDeck = () => page.evaluate(() => ({
-      title: document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() || "",
-      count: document.querySelector(".wb-deck-count")?.textContent?.trim() || "",
-      prevDisabled: Boolean(document.querySelector('[data-action="deck-prev"]')?.disabled),
-      nextDisabled: Boolean(document.querySelector('[data-action="deck-next"]')?.disabled),
-      toast: document.getElementById("toast")?.textContent?.trim() || ""
-    }));
+    const readDeck = () => page.evaluate(() => {
+      const bar = document.querySelector(".word-layer.has-deck .wb-deck-bar");
+      const meta = document.querySelector(".word-layer.has-deck .topbar-context .mono")?.textContent?.trim() || "";
+      const m = meta.match(/(\d+\s*\/\s*\d+)/);
+      return {
+        title: document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() || "",
+        count: m ? m[1] : "",
+        pct: document.querySelector(".word-layer.has-deck .wb-deck-progress-fill")?.style.width || "",
+        ariaNow: bar?.getAttribute("aria-valuenow") || "",
+        toast: document.getElementById("toast")?.textContent?.trim() || ""
+      };
+    });
 
     t.expect(await readDeck()).toEqual({
       title: "serendipity",
       count: "1 / 3",
-      prevDisabled: true,
-      nextDisabled: false,
+      pct: "33%",
+      ariaNow: "1",
       toast: ""
     });
 
@@ -1237,13 +1259,14 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await dispatchSwipe(300, 140, 6);
     await page.waitForFunction(() => document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() === "ephemeral");
     t.expect((await readDeck()).count).toBe("2 / 3");
+    t.expect((await readDeck()).pct).toBe("67%");
 
-    // 4. Keyboard ArrowRight -> advances to luminous (3/3) and disables next button.
+    // 4. Keyboard ArrowRight -> advances to luminous (3/3) and fills progress bar to 100%.
     await page.keyboard.press("ArrowRight");
     await page.waitForFunction(() => document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() === "luminous");
     const atLast = await readDeck();
     t.expect(atLast.count).toBe("3 / 3");
-    t.expect(atLast.nextDisabled).toBe(true);
+    t.expect(atLast.pct).toBe("100%");
 
     // 5. Boundary pull left on last word -> stays at 3/3 with end boundary notice.
     await dispatchSwipe(280, 120, 6);
@@ -1252,8 +1275,8 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(atEndEdge.title).toBe("luminous");
     t.expect(atEndEdge.toast).toContain("末词");
 
-    // 6. Clicking prev button -> steps back to ephemeral (2/3).
-    await page.click('[data-action="deck-prev"]');
+    // 6. Keyboard ArrowLeft -> steps back to ephemeral (2/3).
+    await page.keyboard.press("ArrowLeft");
     await page.waitForFunction(() => document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() === "ephemeral");
     t.expect((await readDeck()).count).toBe("2 / 3");
     t.expect(page.errors).toEqual([]);

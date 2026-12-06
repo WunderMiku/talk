@@ -960,9 +960,6 @@ html.is-native-app .wb-batch-sub,
 html.is-native-app .wb-batch-fail-note {
   font-size: 12px;
 }
-html.is-native-app .wb-deck-meta {
-  font-size: 12px;
-}
 html.is-native-app[data-lang-mode="pure-en"][data-theme] .module-bar-label,
 html.is-native-app[data-lang-mode="pure-en"][data-theme] .module-version {
   font-size: 12px;
@@ -1210,10 +1207,12 @@ html.is-native-app .screen .reverse-topbar,
 html.is-native-app .word-layer .reverse-topbar,
 html.is-native-app .translation-workspace-head {
   padding-top: calc(10px + var(--safe-top, 0px));
+  background: var(--surface-page, var(--paper));
 }
 
 html.is-native-app .screen .topbar {
   min-height: calc(56px + var(--safe-top, 0px));
+  background: var(--surface-page, var(--paper));
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -1222,6 +1221,7 @@ html.is-native-app .screen .topbar {
    which already owns --safe-top; never add a second status-bar gap under it. */
 html.is-native-app .screen .reader-topbar {
   padding-top: 10px;
+  background: var(--surface-page, var(--paper));
 }
 
 html.is-native-app .screen[data-page="translator"] .translator-page,
@@ -1230,7 +1230,9 @@ html.is-native-app .screen[data-page="translator"] .translator-hero {
 }
 
 html.is-native-app .word-layer .topbar {
+  min-height: calc(56px + var(--safe-top, 0px));
   padding-top: calc(10px + var(--safe-top, 0px));
+  background: var(--surface-page, var(--paper));
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -1406,16 +1408,79 @@ html.is-native-app .translation-workspace.show {
   transform: translate3d(0, 0, 0);
 }
 
-/* Secondary pages (word / chunk / sentence / reverse / loading) and the soft
-   keyboard push the tab bar out of the way. */
-html.is-native-app .app.is-detail-page .module-bar,
-html.is-native-app.is-ime-open .module-bar {
-  max-height: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-top-color: transparent;
-  opacity: 0;
-  pointer-events: none;
+/* Tablet / wide landscape (>= 960px): turn the slim dock into a full-height left icon rail
+   so all 3 tabs sit cleanly below --safe-top and never clip at 96px height. */
+@media (min-width: 960px) {
+  html.is-native-app .app .module-bar {
+    order: 0;
+    max-height: none !important;
+    height: 100%;
+    overflow: visible;
+    align-items: center;
+    justify-content: flex-start;
+    padding: calc(16px + var(--safe-top, 0px)) 8px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px))) !important;
+    border-top: 0;
+    border-right: 1px solid var(--line);
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+
+  html.is-native-app .app.is-detail-page .module-bar,
+  html.is-native-app .app.is-reader-doc .module-bar,
+  html.is-native-app.is-ime-open .module-bar {
+    max-height: none !important;
+    padding-top: calc(16px + var(--safe-top, 0px));
+    padding-bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+    border-right-color: var(--line);
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+
+  html.is-native-app .module-switch {
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+    max-width: none;
+  }
+
+  html.is-native-app .module-btn,
+  html.is-native-app .app .module-btn {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 54px;
+    padding: 8px 4px;
+    gap: 4px;
+  }
+
+  html.is-native-app .module-btn.active::after {
+    bottom: auto;
+    top: 50%;
+    left: 0;
+    width: 3px;
+    height: 22px;
+    transform: translateY(-50%);
+  }
+
+  html.is-native-app .app:not(.is-detail-page) .toast {
+    bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+  }
+}
+
+/* Secondary pages (word / chunk / sentence / reverse / loading), open Reader articles,
+   and the soft keyboard push the bottom tab bar out of the way on phones. */
+@media (max-width: 959px) {
+  html.is-native-app .app.is-detail-page .module-bar,
+  html.is-native-app .app.is-reader-doc .module-bar,
+  html.is-native-app.is-ime-open .module-bar {
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-top-color: transparent;
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 /* The tab bar owns the bottom inset while it is visible. */
@@ -1436,6 +1501,8 @@ html.is-native-app.is-ime-open .app .screen {
 html.is-native-app .word-layer {
   top: 0;
   border-radius: 0;
+  background: var(--surface-page, var(--paper));
+  opacity: 1;
   box-shadow: -12px 0 28px -12px rgba(23, 24, 19, 0.34);
   transform: translate3d(100%, 0, 0);
   transition:
@@ -1474,15 +1541,8 @@ html.is-native-app .word-layer-edge {
   touch-action: pan-y;
 }
 
-/* sticky context title: the top bar names the entry only after the headword scrolled
-   away (layers.js toggles .has-sticky-title with an IntersectionObserver) */
-html.is-native-app .word-layer .topbar-context strong {
-  transition: opacity 180ms ease;
-}
-
-html.is-native-app .word-layer:has(.word-title, .chunk-title):not(.has-sticky-title) .topbar-context strong {
-  opacity: 0;
-}
+/* Layer topbar context stays unified with normal detail pages (both label and
+   headword visible at rest; .is-scrolled swaps smoothly to .topbar-sticky-word). */
 
 /* ---------- Sheets ---------------------------------------------------- */
 
@@ -1501,7 +1561,6 @@ html.is-native-app .sheet-head-back {
 /* ---------- Tap targets & touch feel ----------------------------------- */
 
 html.is-native-app .icon-btn,
-html.is-native-app .wb-deck-btn,
 html.is-native-app .reverse-send,
 html.is-native-app .search-submit {
   min-width: var(--native-tap);
@@ -1524,6 +1583,9 @@ html.is-native-app .wb-mini-del::after {
   content: "";
   position: absolute;
   inset: -7px -4px;
+  border: 0;
+  background: transparent;
+  animation: none;
 }
 
 html.is-native-app .chip,
@@ -1561,8 +1623,7 @@ html.is-native-app .icon-btn,
 html.is-native-app .speak-btn,
 html.is-native-app .wb-list-row,
 html.is-native-app .history-item,
-html.is-native-app .theme-card,
-html.is-native-app .wb-deck-btn {
+html.is-native-app .theme-card {
   transition:
     transform 100ms var(--native-ease),
     background-color 100ms ease,
@@ -1581,7 +1642,6 @@ html.is-native-app .speak-btn:active,
 html.is-native-app .wb-list-row:active,
 html.is-native-app .history-item:active,
 html.is-native-app .theme-card:active,
-html.is-native-app .wb-deck-btn:active,
 html.is-native-app .module-btn:active {
   transform: scale(0.96);
 }
@@ -1607,14 +1667,8 @@ html.is-native-app .history-item:active {
   }
 }
 
-/* ---------- Wordbook deck: thumb zone --------------------------------- */
+/* ---------- Wordbook deck: sleek hairline progress under topbar -------- */
 
-html.is-native-app .wb-deck-bar {
-  padding-bottom: max(8px, max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
-}
-
-html.is-native-app .wb-deck-bar .wb-deck-controls .wb-deck-btn {
-  min-width: 52px;
-  min-height: 48px;
-  font-size: 22px;
+html.is-native-app .word-layer.has-deck > .wb-deck-bar {
+  top: var(--deck-topbar-h, calc(56px + var(--safe-top, 0px)));
 }

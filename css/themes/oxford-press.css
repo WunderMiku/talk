@@ -578,24 +578,12 @@
   background: rgba(26, 33, 29, 0.24);
 }
 
-[data-theme="oxford-press"] .wb-deck-bar {
-  background: var(--paper);
-  border-bottom: 1px solid var(--line-strong);
-}
-
 [data-theme="oxford-press"] .wb-deck-progress {
   background: var(--paper-deep);
 }
 
 [data-theme="oxford-press"] .wb-deck-progress-fill {
   background: var(--ox-green);
-}
-
-[data-theme="oxford-press"] .wb-deck-btn {
-  background: var(--card);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  color: var(--ink);
 }
 
 [data-theme="oxford-press"] .wb-deck-edge-pill {
@@ -621,11 +609,6 @@ html.is-native-app[data-theme="oxford-press"] .module-btn {
 
 html.is-native-app[data-theme="oxford-press"] .module-btn.active {
   color: var(--ox-green);
-}
-
-html.is-native-app[data-theme="oxford-press"] .wb-deck-bar {
-  border-top: 1px solid var(--line-strong);
-  border-bottom: 0;
 }
 
 /* Action buttons & settings active pills */

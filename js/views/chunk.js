@@ -209,6 +209,7 @@ export function createChunkView({
           ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="ask-ai-about" data-kind="chunk" data-subject="${attr(chunk.chunk)}">${icon("sparkle")} 向 AI 提问</button>` : ""}
           <button class="btn btn-secondary" type="button" data-action="copy">${icon("copy")} ${esc(copy.copy || "复制")}</button>
           ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="regenerate-chunk">${icon("refresh")} 重新生成意群</button>` : ""}
+          <button class="btn btn-secondary" type="button" data-action="regenerate-audio" data-text="${attr(chunk.chunk)}" title="跳过语音缓存，重新生成一次朗读">${icon("volume")} 重生成语音</button>
           ${chunk.source !== "demo" ? `<button class="btn btn-secondary word-delete" type="button" data-action="delete-chunk-cache">${icon("trash")} 删除缓存</button>` : ""}
         </div>
       </main>`;

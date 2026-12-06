@@ -452,7 +452,25 @@ function splitBi(zhRaw, enRaw) {
   };
 }
 
-export function normalizeModelWord(raw, fallbackWord) {
+const COLLOCATION_CAP = { fast: 3, standard: 5, deep: 6 };
+
+function capCollocations(list, detail = "standard") {
+  const limit = COLLOCATION_CAP[detail] || COLLOCATION_CAP.standard;
+  const seen = new Set();
+  const out = [];
+  for (const item of normalizeStrings(list)) {
+    const clean = item.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export function normalizeModelWord(raw, fallbackWord, detail = "standard") {
   const base = unwrapModel(raw);
   const senses = normalizeSenses(base.senses);
   const posGroups = normalizePosGroups(base.posGroups, base.pos || base.partOfSpeech, senses);
@@ -482,7 +500,7 @@ export function normalizeModelWord(raw, fallbackWord) {
     antonyms: normalizeRelations(base.antonyms),
     examples: normalizeExamples(base.examples),
     examplesByTheme: normalizeExamplesByTheme(base.examplesByTheme || base.examples_by_theme),
-    collocations: normalizeStrings(base.collocations),
+    collocations: capCollocations(base.collocations, detail),
     memory: memPair.zh,
     memoryEn: memPair.en,
     related: normalizeStrings(base.related),
@@ -674,7 +692,7 @@ export function ensureWord(raw) {
     antonyms: normalizeRelations(raw.antonyms),
     examples: normalizeExamples(raw.examples),
     examplesByTheme: normalizeExamplesByTheme(raw.examplesByTheme || raw.examples_by_theme),
-    collocations: normalizeStrings(raw.collocations),
+    collocations: capCollocations(raw.collocations, "deep"),
     related: normalizeStrings(raw.related),
     origin: normalizeOrigin(raw.origin || raw.etymology),
     spelling: normalizeSpelling(raw.spelling, raw.word),

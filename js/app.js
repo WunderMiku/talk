@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "340"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "341"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -1065,7 +1065,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   const L0_ROUTE_NAMES = new Set(["home", "translator", "reader"]);
-  const L1_PUSH_ROUTES = new Set(["word", "chunk", "sentence", "reverse"]);
+  const L1_PUSH_ROUTES = new Set(["loading", "word", "chunk", "sentence", "reverse"]);
   const l0ScrollTop = { home: 0, translator: 0, reader: 0 };
   const l0Mounted = { home: false, translator: false, reader: false };
   const l0Fragments = Object.create(null);
@@ -1434,7 +1434,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
       if (canNativePush) {
         if (prevRoute?.name === "home") l0ScrollTop.home = screen.scrollTop || 0;
-        state.route = route;
+        if (route.name !== "reader") {
+        app?.classList.remove("is-reader-doc");
+      }
+      state.route = route;
         state.module = "dictionary";
         closeTranslationWorkspace({ immediate: true });
         closeSheet({ immediate: true });
@@ -1493,6 +1496,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         app?.classList.remove("has-push-layer");
       }
 
+      if (route.name !== "reader") {
+        app?.classList.remove("is-reader-doc");
+      }
       state.route = route;
       suppressClickUntil = 0;
       screen.dataset.page = route.name;
@@ -2074,6 +2080,40 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       void startReverse(query);
       return;
     }
+
+    // Cached fast-path: skip the skeleton/loading route completely when the entry is already
+    // cached locally so opening a cached word/chunk/sentence performs a single crisp push with
+    // zero skeleton flash and zero double-transition ghosting.
+    if (hasModelConfig() && !options.skipCache) {
+      let cachedHit = null;
+      if (type === "word") {
+        const hit = cacheGetWord(normalizeWord(query));
+        if (hit) cachedHit = { type: "word", data: hit };
+      } else if (type === "chunk") {
+        const hit = cacheGetChunk(query);
+        if (hit) cachedHit = { type: "chunk", data: hit };
+      } else if (type === "sentence") {
+        const detail = state.settings?.detailLevel || "standard";
+        const sKey = await sentenceKey(query, sentenceLevelOf(state.settings?.sentenceLevel).id, detail);
+        if (token !== state.searchSeq) return;
+        const hit = sKey ? cacheGetSentence(sKey) : null;
+        if (hit) cachedHit = { type: "sentence", data: hit };
+      }
+      if (cachedHit) {
+        clearLoadingTimer();
+        addHistory(cachedHit.type, query);
+        const route = cachedHit.type === "word"
+          ? { name: "word", word: cachedHit.data.word, query, result: cachedHit.data }
+          : cachedHit.type === "chunk"
+            ? { name: "chunk", query, result: cachedHit.data }
+            : { name: "sentence", id: cachedHit.data.id, query, result: cachedHit.data };
+        setRevealMode("normal");
+        navigate(route, { direction: "forward" });
+        maybeSupplementRoute(cachedHit.type, query, cachedHit.data, route);
+        return;
+      }
+    }
+
     navigate({ name: "loading", query, type }, { instant: true });
     startLoadingStatus(type);
     loadingTimerId = state.loadingTimer;

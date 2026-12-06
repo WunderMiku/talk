@@ -313,6 +313,7 @@ textarea:focus-visible,
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0 22px 48px;
+  background: var(--surface-page, var(--paper));
   scroll-behavior: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -3306,6 +3307,18 @@ html.motion-ready .reveal.is-in .reveal {
   animation-duration: 340ms;
   animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
   overflow: hidden;
+  background: var(--surface-page, var(--paper));
+}
+
+::view-transition-image-pair(screen) {
+  isolation: isolate;
+}
+
+::view-transition-old(screen),
+::view-transition-new(screen) {
+  mix-blend-mode: normal;
+  opacity: 1;
+  background: var(--surface-page, var(--paper));
 }
 
 ::view-transition-old(screen),
@@ -3794,7 +3807,9 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   z-index: 2;
   overflow: hidden;
   border-radius: 28px 28px 0 0;
-  background: var(--paper);
+  background: var(--surface-page, var(--paper));
+  opacity: 1;
+  isolation: isolate;
   box-shadow: 0 -24px 60px -24px rgba(23, 24, 19, 0.55);
   transform: translateY(105%);
   transition:
@@ -3898,7 +3913,8 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 }
 
 .word-layer .topbar-sticky-word {
-  display: block;
+  display: flex;
+  align-items: center;
   position: absolute;
   inset: 0;
   font-family: var(--display);
@@ -3915,7 +3931,8 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
 }
 
-.word-layer.is-scrolled .topbar-context > .mono {
+.word-layer.is-scrolled .topbar-context > .mono,
+.word-layer.is-scrolled .topbar-context > strong:not(.topbar-sticky-word) {
   opacity: 0;
   transition: opacity 160ms var(--ease-out);
 }
@@ -4320,54 +4337,50 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   transform: scale(0.88);
 }
 
-.cloud-corner {
+.cloud-corner:not(.top-actions .cloud-corner) {
   position: absolute;
   right: 12px;
   top: calc(12px + var(--safe-top, 0px));
   z-index: 150;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 30px;
   height: 30px;
   padding: 0;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--card) 86%, transparent);
-  color: var(--muted);
-  cursor: pointer;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+}
+.cloud-corner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
   transition: opacity 0.2s ease, transform 0.25s var(--ease-spring), color 0.2s ease;
 }
 .cloud-corner[hidden] {
-  display: none;
+  display: none !important;
 }
-/* Docked into the top bar's action row (see dockCloudCorner in app.js). */
+/* Docked into the top bar's action row (inherits active theme's .icon-btn geometry & border). */
 .top-actions .cloud-corner {
   position: relative;
   inset: auto;
   flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 .cloud-corner svg {
-  width: 15px;
-  height: 15px;
+  width: 17px;
+  height: 17px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.9;
+  stroke-width: 1.85;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .cloud-corner-dot {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 7px;
-  height: 7px;
+  right: 5px;
+  bottom: 5px;
+  width: 6.5px;
+  height: 6.5px;
   border-radius: 50%;
   border: 1.5px solid var(--card);
   background: var(--muted);
@@ -4376,7 +4389,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   color: var(--ink);
 }
 .cloud-corner.is-active .cloud-corner-dot {
-  background: var(--sage, #2e8b57);
+  background: var(--accent-ink, var(--sage, #2e8b57));
 }
 .cloud-corner.is-expired {
   opacity: 0.72;
@@ -4465,29 +4478,36 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
    ============================================================ */
 
 .speak-btn.is-loading,
+.example-speak.is-loading,
 .btn.is-loading {
   opacity: 0.82;
   pointer-events: none;
 }
 
 .speak-btn.is-loading svg,
+.example-speak.is-loading svg,
 .btn.is-loading svg {
   display: none;
 }
 
-.speak-btn.is-loading::after,
-.btn.is-loading::after {
+.speak-btn.is-loading::before,
+.example-speak.is-loading::before,
+.btn.is-loading::before {
   content: "";
+  position: static;
+  inset: auto;
+  margin: 0;
   flex: 0 0 auto;
   width: 13px;
   height: 13px;
   border: 2px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
+  box-sizing: border-box;
   animation: tts-spin 0.72s linear infinite;
 }
 
-.btn.is-loading::after {
+.btn.is-loading::before {
   width: 12px;
   height: 12px;
 }

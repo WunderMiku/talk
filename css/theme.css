@@ -1165,7 +1165,7 @@ html.is-native-app .toast {
 }
 
 /* ============================================================
-   Wordbook Rapid Swipe-Through Deck Bar & Elastic Edge Pill
+   Wordbook Rapid Swipe-Through Deck Progress & Elastic Edge Pill
    ============================================================ */
 .word-layer.has-deck {
   display: flex;
@@ -1180,84 +1180,19 @@ html.is-native-app .toast {
 }
 
 .wb-deck-bar {
-  flex: 0 0 auto;
-  position: relative;
-  z-index: 3;
-  background: var(--paper, #f3f0e7);
-  border-bottom: 1px solid var(--line, rgba(22, 22, 20, 0.1));
-}
-
-.wb-deck-bar-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 22px 8px;
-}
-
-.wb-deck-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 11.5px;
-  color: var(--muted, #636159);
-  font-family: var(--mono, ui-monospace, monospace);
-}
-
-.wb-deck-name {
-  font-family: var(--sans, system-ui, sans-serif);
-  font-weight: 650;
-  color: var(--ink, #161614);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 180px;
-}
-
-.wb-deck-count {
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.wb-deck-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.wb-deck-btn {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-xs, 8px);
-  border: 1px solid var(--line, rgba(22, 22, 20, 0.14));
-  background: var(--card, #fff);
-  color: var(--ink, #161614);
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-.wb-deck-btn:hover:not(:disabled) {
-  border-color: var(--line-strong, rgba(22, 22, 20, 0.3));
-  background: var(--paper-deep, #ece8dd);
-}
-}
-
-.wb-deck-btn:disabled {
-  opacity: 0.32;
-  cursor: default;
+  position: absolute;
+  top: var(--deck-topbar-h, 58px);
+  left: 0;
+  right: 0;
+  z-index: 32;
+  pointer-events: none;
+  background: transparent;
 }
 
 .wb-deck-progress {
   width: 100%;
-  height: 2px;
-  background: transparent;
+  height: 2.5px;
+  background: var(--line, rgba(22, 22, 20, 0.08));
   overflow: hidden;
 }
 

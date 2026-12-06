@@ -1311,31 +1311,39 @@ A more mature generation of tools will learn when to get out of the way—and wh
           <span class="reader-dock-grip" aria-hidden="true"></span>
           <span class="reader-dock-pull-hint" id="reader-dock-pull-hint" aria-hidden="true">↑ 松手拉起完整词条</span>
         </div>
+        <div class="reader-dock-bar">
+          <div class="reader-dock-left">
+            <button type="button" class="reader-dock-step" data-reader-action="dock-expand-left" title="向左扩选一个词" aria-label="向左扩选一个词">←</button>
+            <span class="reader-dock-phrase notranslate" id="reader-dock-phrase" translate="no" lang="en"></span>
+            <button type="button" class="reader-dock-step" data-reader-action="dock-expand-right" title="向右扩选一个词" aria-label="向右扩选一个词">→</button>
+          </div>
+          <button type="button" class="reader-dock-close" data-reader-action="dock-close" aria-label="关闭">×</button>
+        </div>
         <div class="reader-dock-body" id="reader-dock-body">
           <div class="reader-dock-gloss" id="reader-dock-gloss" hidden></div>
           <div class="reader-dock-expanded" id="reader-dock-expanded" hidden></div>
         </div>
-        <div class="reader-dock-bar">
-          <div class="reader-dock-left">
-            <button type="button" class="reader-dock-step" data-reader-action="dock-expand-left" title="向左扩选一个词">←</button>
-            <span class="reader-dock-phrase notranslate" id="reader-dock-phrase" translate="no" lang="en"></span>
-            <button type="button" class="reader-dock-step" data-reader-action="dock-expand-right" title="向右扩选一个词">→</button>
-          </div>
-          <div class="reader-dock-actions">
-            <button type="button" class="reader-dock-btn" data-reader-action="dock-word">查词</button>
-            <button type="button" class="reader-dock-btn" data-reader-action="dock-chunk">意群</button>
-            <button type="button" class="reader-dock-btn" data-reader-action="dock-sentence">拆这句</button>
-            <button type="button" class="reader-dock-close" data-reader-action="dock-close" aria-label="关闭">×</button>
-          </div>
+        <div class="reader-dock-actions">
+          <button type="button" class="reader-dock-btn is-primary" data-reader-action="dock-word">查词</button>
+          <button type="button" class="reader-dock-btn" data-reader-action="dock-chunk">意群</button>
+          <button type="button" class="reader-dock-btn" data-reader-action="dock-sentence">拆这句</button>
         </div>
       </div>
     `;
+  }
+
+  function syncReaderDocChrome(screen) {
+    const appEl = document.getElementById("app");
+    if (!appEl) return;
+    const inDoc = Boolean(screen?.dataset?.page === "reader" && readerState.view === "doc");
+    appEl.classList.toggle("is-reader-doc", inDoc);
   }
 
   function renderIntoScreen() {
     const screen = document.getElementById("screen");
     if (!screen || screen.dataset.page !== "reader") return;
     screen.innerHTML = readerState.view === "doc" ? renderDocView() : renderInputPage();
+    syncReaderDocChrome(screen);
     bindReaderDom(screen);
     if (isEnUi()) window.TALK_I18N.apply(screen);
   }
@@ -2498,12 +2506,14 @@ A more mature generation of tools will learn when to get out of the way—and wh
       return readerState.view === "doc" ? renderDocView() : renderInputPage();
     },
     onBeforeLeave(screen) {
+      document.getElementById("app")?.classList.remove("is-reader-doc");
       if (readerState.view === "doc" && screen) {
         readerState.docScrollTop = screen.scrollTop || 0;
         hideLookupDock(screen);
       }
     },
     async onMount(screen, { keptAlive = false } = {}) {
+      syncReaderDocChrome(screen);
       if (!keptAlive) bindReaderDom(screen);
       if (readerState.view === "doc" && readerState.docScrollTop > 0) {
         screen.scrollTop = readerState.docScrollTop;

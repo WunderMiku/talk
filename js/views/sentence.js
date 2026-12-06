@@ -498,7 +498,6 @@ export function createSentenceView({
             <span>${esc(pureEn ? (pureEnText(sentence.source) || "Talk corpus") : (sentence.source || "Talk corpus"))}</span>
             <span class="wave"></span>
             <button class="speak-btn" type="button" data-action="speak" data-text="${attr(sentence.text)}">${icon("volume")} 朗读</button>
-            <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(sentence.text)}" title="跳过语音缓存，重新生成">${icon("refresh")}</button>
             <button class="speak-btn" type="button" data-action="copy-text" data-copy-text="${attr(sentence.text)}" aria-label="复制句子" title="复制句子">${icon("copy")}</button>
           </div>
         </section>
@@ -565,6 +564,7 @@ export function createSentenceView({
           <button class="btn btn-primary${isSavedKey(bookmark) ? " is-saved" : ""}" type="button" data-action="save" data-save-label="收藏句子" aria-pressed="${isSavedKey(bookmark)}">${icon("bookmark")} ${isSavedKey(bookmark) ? "已收藏" : "收藏句子"}</button>
           ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="ask-ai-about" data-kind="sentence" data-subject="${attr(sentence.text)}">${icon("sparkle")} 向 AI 提问</button>` : ""}
           ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="regenerate-sentence">${icon("refresh")} 重新生成分析</button>` : ""}
+          <button class="btn btn-secondary" type="button" data-action="regenerate-audio" data-text="${attr(sentence.text)}" title="跳过语音缓存，重新生成一次朗读">${icon("volume")} 重生成语音</button>
           <button class="btn btn-secondary" type="button" data-action="forget-sentence">删除缓存</button>
           <button class="btn btn-secondary" type="button" data-action="copy">${icon("copy")} 复制</button>
         </div>

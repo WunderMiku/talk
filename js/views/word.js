@@ -120,7 +120,9 @@ export function createWordView({
         ${groups.map((group, index) => `<section class="meaning-slide" data-pos="${attr(group.pos)}" data-pos-label="${attr(posLabel(group.pos))}" data-sense-count="${group.senses.length}" aria-hidden="${index === 0 ? "false" : "true"}">
           ${group.senses.map((sense, senseIndex) => {
             const pureSense = pureEn ? (pureEnText(sense.en) || pureEnText(sense.zh)) : "";
-            const tagText = bilingualText(sense.tag, sense.tagEn, mode);
+            const rawTagText = bilingualText(sense.tag, sense.tagEn, mode)
+              || (pureEn && sense.tag ? pureEnText(tagLabel(sense.tag)) : "");
+            const tagText = rawTagText ? tagLabel(rawTagText) : "";
             return `
             <div class="sense">
               <span class="sense-num">${String(senseIndex + 1).padStart(2, "0")}</span>
@@ -128,7 +130,7 @@ export function createWordView({
                 ${pureEn
                   ? `<p class="sense-en is-primary">${esc(pureSense)}</p>`
                   : `<p class="sense-zh"${sense.zh && sense.en ? " data-l2-mask" : ""}>${esc(sense.zh || sense.en)}</p>${sense.zh && sense.en ? `<p class="sense-en">${esc(sense.en)}</p>` : ""}`}
-                ${tagText ? `<span class="micro-tag">${esc(tagLabel(tagText))}</span>` : ""}
+                ${tagText ? `<span class="micro-tag">${esc(tagText)}</span>` : ""}
               </div>
             </div>`;
           }).join("")}
@@ -302,7 +304,6 @@ export function createWordView({
             <span class="dot-sep"></span>
             ${wordPosSwitchHtml(wordPosGroups(word))}
             <button class="speak-btn" type="button" data-action="speak" data-text="${attr(word.word)}">${icon("volume")} 发音</button>
-            <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(word.word)}" title="跳过语音缓存，重新生成">${icon("refresh")}</button>
             <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy-text="${attr(word.word)}" aria-label="复制单词" title="复制单词">${icon("copy")}</button>
           </div>
           <div class="word-lead-stack">
@@ -436,6 +437,7 @@ export function createWordView({
           ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="ask-ai-about" data-kind="word" data-subject="${attr(word.word)}">${icon("sparkle")} 向 AI 提问</button>` : ""}
           <button class="btn btn-secondary" type="button" data-action="copy">${icon("copy")} 复制</button>
           ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="regenerate-word">${icon("refresh")} 重新生成词条</button>` : ""}
+          <button class="btn btn-secondary" type="button" data-action="regenerate-audio" data-text="${attr(word.word)}" title="跳过语音缓存，重新生成一次朗读">${icon("volume")} 重生成语音</button>
           ${word.source !== "demo" ? `<button class="btn btn-secondary word-delete" type="button" data-action="delete-word-cache" data-word="${attr(word.word)}">${icon("trash")} 删除缓存</button>` : ""}
         </div>
         ${genFooter}

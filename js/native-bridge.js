@@ -62,11 +62,10 @@
         workspaceClose.click();
         return;
       }
-      const layerClose = document.querySelector(
-        "#layer-root .word-layer:not(.is-closing):last-of-type [data-action='layer-back'], "
-        + "#layer-root .word-layer:not(.is-closing):last-of-type [data-action='back'], "
-        + "#layer-root .word-layer:not(.is-closing):last-of-type [data-action='close-layer'], "
-        + "#layer-root .word-layer:not(.is-closing):last-of-type .back-btn"
+      const openLayers = document.querySelectorAll("#layer-root .word-layer:not(.is-closing)");
+      const topLayer = openLayers.length ? openLayers[openLayers.length - 1] : null;
+      const layerClose = topLayer?.querySelector(
+        "[data-action='layer-back'], [data-action='back'], [data-action='close-layer'], .back-btn"
       );
       if (layerClose) {
         layerClose.click();

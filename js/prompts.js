@@ -116,11 +116,12 @@ window.TALK_PROMPTS = {
    - google、standard、quokka、Qwen、OpenAI 这类有效词/品牌/专有名词一律不要纠正。禁止把 google 改成 standard 这种无依据替换。
    - 合法拼写时 changed=false，corrected 重复原词；不确定时也保持原词。
    - 事实优先：不确定音标就留空；不确定词源/年代/同根词/近反义就省略；不要为了填满字段编造。所有义项、搭配、例句、同根词和近反义必须是真实存在且语义成立的，不能杜撰名人名言、假出处或不存在的词。
-2. 必须覆盖该词在当代英语里的常见词性，不能只给一个词性。每个词性单独放进 posGroups 的一项；主词性放在第一项。若该词确实只有一个常见词性，只返回一项。
-   - fast：最多 2 个词性；主词性 1 个义项，其他词性各 1 个义项；同根词 2 个；近义词 2 个；反义词 1 个；例句 1 个；搭配 2 个；词源阶段 2 个。
-   - standard：最多 3 个词性；主词性 2 个义项，其他词性各 1–2 个义项；同根词 3 个；近义词 3 个；反义词 2 个；例句 2 个；搭配 4 个；词源阶段 3 个。
-   - deep：最多 4 个词性；主词性 3 个义项，其他词性各 1–2 个义项；同根词 4 个；近义词 4 个；反义词 3 个；例句 3 个；搭配 5 个；词源阶段 4 个。
+2. 必须覆盖该词在当代英语里的常见词性，不能只给一个词性。每个词性单独放进 posGroups 的一项；主词性放在第一项。若该词确实只有一个常见词性，只返回一项。严格按请求里的 detail 控制数量上限（尤其不要堆砌搭配）：
+   - fast：最多 2 个词性；主词性 1 个义项，其他词性各 1 个义项；同根词 2 个；近义词 2 个；反义词 1 个；例句 1 个；搭配最多 2 个；词源阶段 2 个。
+   - standard：最多 3 个词性；主词性 2 个义项，其他词性各 1–2 个义项；同根词 3 个；近义词 3 个；反义词 2 个；例句 2 个；搭配最多 4 个；词源阶段 3 个。
+   - deep：最多 4 个词性；主词性 3 个义项，其他词性各 1–2 个义项；同根词 4 个；近义词 4 个；反义词 3 个；例句 3 个；搭配最多 5 个；词源阶段 4 个。
    - 不要为了凑词性把生僻或过时词性也列出来；只列常见的、会改变释义的。
+   - 每一条 senses[] 都必须提供简短、非空的义项标签：tag（2–4 字中文，如「核心义」「引申义」「抽象义」「正式」「口语」「专业」）与对应的 tagEn（1–2 个英文词，如 "core" / "figurative" / "formal" / "technical"），不可留空。
 3. 双语字段严格各司其职，不要中英混串：
    - 简体中文槽位：translation、note、memory、senses[].zh、senses[].tag、family/synonyms/antonyms[].gloss、origin 的 root/original/story/stages[].when/label/text、examples[].zh。
    - 英文槽位（绝对不要含中文）：short、senses[].en、senses[].tagEn、noteEn、memoryEn、family/synonyms/antonyms[].glossEn、origin 的 rootEn/originalEn/storyEn/stages[].whenEn/labelEn/textEn、examples[].en、collocations。

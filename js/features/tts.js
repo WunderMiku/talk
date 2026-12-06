@@ -395,6 +395,7 @@ export function createTtsController({ state, usableApiKey, toast }) {
     primeAudio();
     stopSpeech();
     const token = speakSeq;
+    if (button) button.dataset.ttsToken = String(token);
     setTtsLoading(button, true);
     try {
       const result = await speakQwen(clean, button, cfg, { ...options, token });
@@ -409,7 +410,10 @@ export function createTtsController({ state, usableApiKey, toast }) {
       console.warn("Qwen TTS failed; falling back to system speech.", error);
       return speakSystem(clean, button);
     } finally {
-      if (token === speakSeq) setTtsLoading(button, false);
+      if (button && (!button.dataset.ttsToken || button.dataset.ttsToken === String(token))) {
+        delete button.dataset.ttsToken;
+        setTtsLoading(button, false);
+      }
     }
   }
 

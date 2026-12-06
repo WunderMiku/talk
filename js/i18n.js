@@ -75,6 +75,8 @@
     "收藏句子": "Bookmark sentence",
     "分享": "Share",
     "重新生成词条": "Regenerate entry",
+    "重生成语音": "Regenerate TTS",
+    "跳过语音缓存，重新生成一次朗读": "Bypass audio cache and regenerate TTS once",
     "重新生成分析": "Regenerate analysis",
     "重新生成意群": "Regenerate chunk",
     "换个说法": "Try another way",

@@ -961,22 +961,19 @@ export function createLayerController({
     const { items, index } = record.deck;
     const total = items.length;
     const pct = total > 0 ? Math.round(((index + 1) / total) * 100) : 0;
-    const nameEl = $(".wb-deck-name", bar);
-    const countEl = $(".wb-deck-count", bar);
     const fillEl = $(".wb-deck-progress-fill", bar);
-    const prevBtn = $('[data-action="deck-prev"]', bar);
-    const nextBtn = $('[data-action="deck-next"]', bar);
-    if (nameEl) nameEl.textContent = deckDisplayName(record.deck);
-    if (countEl) countEl.textContent = `${index + 1} / ${total}`;
     if (fillEl) fillEl.style.width = `${pct}%`;
-    if (prevBtn) {
-      prevBtn.disabled = index <= 0;
-      prevBtn.title = index > 0 ? `上一个：${resolveDeckEntry(items[index - 1]).label}` : "已是词册首词";
-    }
-    if (nextBtn) {
-      nextBtn.disabled = index >= total - 1;
-      nextBtn.title = index < total - 1 ? `下一个：${resolveDeckEntry(items[index + 1]).label}` : "已是词册末词";
-    }
+    bar.setAttribute("aria-valuenow", String(index + 1));
+    bar.setAttribute("aria-valuemax", String(Math.max(1, total)));
+    bar.setAttribute("aria-valuetext", `${deckDisplayName(record.deck)} ${index + 1} / ${total}`);
+    const syncOffset = () => {
+      if (!record.el?.isConnected) return;
+      const topbar = $(".topbar", record.el);
+      const h = topbar ? Math.round(topbar.offsetHeight) : 0;
+      if (h > 0) record.el.style.setProperty("--deck-topbar-h", `${h}px`);
+    };
+    syncOffset();
+    window.requestAnimationFrame(syncOffset);
   }
 
   async function renderDeckItemIntoRecord(record, rawTerm, { animate = false } = {}) {
@@ -1137,20 +1134,10 @@ export function createLayerController({
     record.el.classList.add("has-deck");
     const bar = document.createElement("div");
     bar.className = "wb-deck-bar";
-    bar.innerHTML = `
-      <div class="wb-deck-bar-inner">
-        <span class="wb-deck-meta">
-          <span class="wb-deck-name">${esc(deckDisplayName(record.deck))}</span>
-          <span class="wb-deck-dot" aria-hidden="true">·</span>
-          <span class="wb-deck-count">${record.deck.index + 1} / ${record.deck.items.length}</span>
-        </span>
-        <div class="wb-deck-controls">
-          <button class="wb-deck-btn" type="button" data-action="deck-prev" aria-label="上一个词">‹</button>
-          <button class="wb-deck-btn" type="button" data-action="deck-next" aria-label="下一个词">›</button>
-        </div>
-      </div>
-      <div class="wb-deck-progress" aria-hidden="true"><div class="wb-deck-progress-fill"></div></div>`;
-    record.el.prepend(bar);
+    bar.setAttribute("role", "progressbar");
+    bar.setAttribute("aria-valuemin", "1");
+    bar.innerHTML = `<div class="wb-deck-progress" aria-hidden="true"><div class="wb-deck-progress-fill"></div></div>`;
+    record.el.appendChild(bar);
 
     const edgePill = document.createElement("div");
     edgePill.className = "wb-deck-edge-pill";

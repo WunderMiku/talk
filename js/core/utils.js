@@ -309,21 +309,33 @@ export function posLabel(value) {
   return posAbbr(value) || "—";
 }
 
+const TAG_EN_TO_ZH = {
+  "most common": "最常用",
+  core: "核心义",
+  "second sense": "第二义",
+  formal: "正式",
+  literary: "书面",
+  literal: "字面义",
+  figurative: "比喻义",
+  extended: "引申义",
+  colloquial: "口语",
+  informal: "口语",
+  movement: "动作",
+  mind: "思绪",
+  uncountable: "不可数",
+  technical: "专业"
+};
+
+const TAG_ZH_TO_EN = Object.fromEntries(
+  Object.entries(TAG_EN_TO_ZH).map(([en, zh]) => [zh, en])
+);
+
 export function tagLabel(value) {
-  const key = String(value || "").toLowerCase();
-  return ({
-    "most common": "最常用",
-    core: "核心义",
-    "second sense": "第二义",
-    formal: "正式",
-    literary: "书面",
-    literal: "字面义",
-    figurative: "比喻义",
-    movement: "动作",
-    mind: "思绪",
-    uncountable: "不可数",
-    technical: "专业"
-  })[key] || value;
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const isEn = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isEnglish);
+  if (isEn) return TAG_ZH_TO_EN[raw] || raw;
+  return TAG_EN_TO_ZH[raw.toLowerCase()] || raw;
 }
 
 export function asArray(value) {

@@ -106,11 +106,12 @@ export function createLookupService({
     }));
   }
 
-  function wordPrompt(query) {
+  function wordPrompt(query, detail = "standard") {
     // Dynamic query is deliberately last so the static system prefix and the
     // task/detail prefix can be reused by provider prompt caches.
     return JSON.stringify({
       task: "word",
+      detail,
       query: String(query),
       themes: themeBriefs().filter((theme) => {
         const active = window.TALK_THEME?.current?.();
@@ -189,7 +190,7 @@ export function createLookupService({
         ? chunkPrompt(query, detail)
         : type === "reverse"
           ? reversePrompt(query, history.length > 0)
-          : wordPrompt(query);
+          : wordPrompt(query, detail);
     const messages = [
       { role: "system", content: systemPrompt(type, options.reverseStyle) },
       ...history,
@@ -404,7 +405,7 @@ export function createLookupService({
       return { type: "chunk", data };
     }
     if (type === "word") {
-      let data = normalizeModelWord(parsed, query);
+      let data = normalizeModelWord(parsed, query, detail);
       if (isHallucinatedWord(data.word, query)) {
         diagLog("warn", "model.wrong-word", `returned "${data.word}" for "${query}", retrying`, { query, got: data.word });
         if (typeof options.onPreview === "function") {
@@ -435,7 +436,7 @@ export function createLookupService({
           }
           if (fixText) {
             const reparsed = LLM.parseJsonObject(fixText);
-            const retried = normalizeModelWord(reparsed, query);
+            const retried = normalizeModelWord(reparsed, query, detail);
             if (!isHallucinatedWord(retried.word, query)) data = retried;
           }
         } catch (_) { /* checked below */ }
