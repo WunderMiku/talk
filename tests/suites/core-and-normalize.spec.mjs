@@ -456,6 +456,19 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     const partial = "| 表达 | 语气 |\n| --- | --- |\n";
     const partialHtml = markdownLite(partial, false);
     t.expect(partialHtml.includes("| --- |")).toBe(false);
+
+    // Bilingual Q&A with Markdown bold English terms & parenthetical Chinese example translations
+    // must automatically promote target terms and example sentences into clickable anchors.
+    const bilingual = [
+      "- 贬值：**devalue**（政府下调）或 **depreciate**（市场贬值）。",
+      "- 升值：**appreciate** 或 `revalue`。",
+      "✅ 正确说法是：**appreciate**",
+      "- The currency **devalued** against the dollar.（货币对美元贬值。）"
+    ].join("\n");
+    const bilingualHtml = markdownLite(bilingual, true);
+    for (const expected of ["devalue", "depreciate", "appreciate", "revalue", "The currency devalued against the dollar."]) {
+      t.expect(bilingualHtml.includes(`data-text="${expected}"`)).toBe(true);
+    }
   });
 
   s.test("bilingual cache merge & missing-language detection unify zh/en/pure-en into one record", async (_state, t) => {

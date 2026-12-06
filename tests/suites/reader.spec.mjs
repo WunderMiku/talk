@@ -259,11 +259,10 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
             kind: "docBlock",
             translation: "Pure-English Mode Note: open-weight rivals lower marginal barriers.",
             focusSentence: {
-              text: "However, the rapid ascent of open-weight model developers has fundamentally disrupted this assumption.",
-              grammar: "Adversative transition with present perfect",
-              meaning: "Fast open-weight progress broke the closed-model assumption."
+              en: "However, the rapid ascent of open-weight model developers has fundamentally disrupted this assumption.",
+              why: "Adversative transition with present perfect highlights rapid open-weight progress."
             },
-            notes: [{ term: "orthodoxy", phonetic: "/ˈɔːrθədɒksi/", zh: "Established doctrine", note: "Conventional belief." }]
+            notes: [{ term: "orthodoxy", pos: "n.", inContextZh: "Established doctrine", nuance: "Conventional belief that goes unquestioned." }]
           }
         },
         {
@@ -271,11 +270,10 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
             kind: "docBlock",
             translation: "English UI Mode Note: open-weight rivals lower barriers.",
             focusSentence: {
-              text: "However, the rapid ascent of open-weight model developers has fundamentally disrupted this assumption.",
-              grammar: "Contrastive clause with present perfect",
-              meaning: "Rapid open-weight gains broke closed assumptions."
+              en: "However, the rapid ascent of open-weight model developers has fundamentally disrupted this assumption.",
+              why: "Contrastive clause with present perfect underscores momentum."
             },
-            notes: [{ term: "orthodoxy", phonetic: "/ˈɔːrθədɒksi/", zh: "Established doctrine", note: "Accepted view." }]
+            notes: [{ term: "orthodoxy", pos: "n.", inContextZh: "Established doctrine", nuance: "Accepted view in the field." }]
           }
         }
       ]
@@ -299,9 +297,10 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     await page.waitForSelector(".sheet-backdrop", { state: "hidden" });
 
     await page.click('[data-reader-action="open-recent"]');
-    await page.waitForFunction(
-      () => document.querySelector("#workspace-root .reader-workspace")?.textContent?.includes("Pure English Overview")
-    );
+    await page.waitForFunction(() => {
+      const txt = document.querySelector("#workspace-root .reader-workspace")?.textContent || "";
+      return txt.includes("Pure English Overview") && txt.includes("Established doctrine");
+    });
     t.expect(state.env.server.mock.requestsOf("docOverview").length).toBe(2);
     t.expect(state.env.server.mock.requestsOf("docBlock").length).toBe(2);
     t.expect((await page.textContent("#workspace-root .reader-workspace")).includes("尚未生成")).toBe(false);
@@ -328,9 +327,10 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="save-settings"]');
     await page.waitForSelector(".sheet-backdrop", { state: "hidden" });
 
-    await page.waitForFunction(
-      () => document.querySelector("#workspace-root .reader-workspace")?.textContent?.includes("English UI Mode Overview")
-    );
+    await page.waitForFunction(() => {
+      const txt = document.querySelector("#workspace-root .reader-workspace")?.textContent || "";
+      return txt.includes("English UI Mode Overview") && txt.includes("English UI Mode Note");
+    });
     t.expect(state.env.server.mock.requestsOf("docOverview").length).toBe(3);
     t.expect(state.env.server.mock.requestsOf("docBlock").length).toBe(3);
     t.expect((await page.textContent("#workspace-root .reader-workspace")).includes("尚未生成")).toBe(false);
