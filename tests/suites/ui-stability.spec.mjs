@@ -2504,11 +2504,14 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
       const bar = document.querySelector(".word-layer.has-deck .wb-deck-bar");
       const kicker = document.querySelector(".word-layer.has-deck .result-kicker");
       const title = document.querySelector(".word-layer.has-deck .word-title");
+      const orn = document.querySelector(".word-layer.has-deck .hero-ornament");
       return {
+        ornVisible: Boolean(orn && getComputedStyle(orn).display !== "none" && orn.getBoundingClientRect().height >= 16),
         gapTopToKicker: Math.round(kicker.getBoundingClientRect().top - bar.getBoundingClientRect().bottom),
         gapKickerToTitle: Math.round(title.getBoundingClientRect().top - kicker.getBoundingClientRect().bottom)
       };
     });
+    t.expect(deckGaps.ornVisible).toBe(true);
     t.expect(deckGaps.gapTopToKicker >= 50, `deck gapTopToKicker=${deckGaps.gapTopToKicker}`).toBe(true);
     t.expect(deckGaps.gapKickerToTitle >= 18, `deck gapKickerToTitle=${deckGaps.gapKickerToTitle}`).toBe(true);
 
@@ -2521,11 +2524,14 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
       const topbar = document.querySelector(".screen .topbar");
       const kicker = document.querySelector(".screen .result-kicker");
       const title = document.querySelector(".screen .word-title");
+      const orn = document.querySelector(".screen .hero-ornament");
       return {
+        ornVisible: Boolean(orn && getComputedStyle(orn).display !== "none" && orn.getBoundingClientRect().height >= 16),
         gapTopToKicker: Math.round(kicker.getBoundingClientRect().top - topbar.getBoundingClientRect().bottom),
         gapKickerToTitle: Math.round(title.getBoundingClientRect().top - kicker.getBoundingClientRect().bottom)
       };
     });
+    t.expect(wordGaps.ornVisible).toBe(true);
     t.expect(wordGaps.gapTopToKicker >= 50, `word gapTopToKicker=${wordGaps.gapTopToKicker}`).toBe(true);
     t.expect(wordGaps.gapKickerToTitle >= 18, `word gapKickerToTitle=${wordGaps.gapKickerToTitle}`).toBe(true);
     t.expect(tablet.errors).toEqual([]);
@@ -2541,11 +2547,14 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
       const topbar = document.querySelector(".screen .topbar");
       const kicker = document.querySelector(".screen .result-kicker");
       const title = document.querySelector(".screen .word-title");
+      const orn = document.querySelector(".screen .hero-ornament");
       return {
+        ornHidden: !orn || getComputedStyle(orn).display === "none",
         gapTopToKicker: Math.round(kicker.getBoundingClientRect().top - topbar.getBoundingClientRect().bottom),
         gapKickerToTitle: Math.round(title.getBoundingClientRect().top - kicker.getBoundingClientRect().bottom)
       };
     });
+    t.expect(phoneGaps.ornHidden).toBe(true);
     t.expect(phoneGaps.gapTopToKicker >= 18, `phone gapTopToKicker=${phoneGaps.gapTopToKicker}`).toBe(true);
     t.expect(phoneGaps.gapTopToKicker <= 40, `phone gapTopToKicker=${phoneGaps.gapTopToKicker}`).toBe(true);
     t.expect(phoneGaps.gapKickerToTitle >= 12, `phone gapKickerToTitle=${phoneGaps.gapKickerToTitle}`).toBe(true);

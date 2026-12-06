@@ -1109,3 +1109,37 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+[data-theme="topo-acid"] .hero-ornament .ho-mark::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 0 3px rgba(210, 255, 45, 0.28);
+}
+
+[data-theme="topo-acid"] .hero-ornament .ho-mark::after {
+  content: "ELEV · CONTOUR";
+  color: var(--muted);
+  letter-spacing: 0.14em;
+}
+
+[data-theme="topo-acid"] .hero-ornament .ho-rule {
+  height: 0;
+  background: transparent;
+  border-top: 1px dashed rgba(21, 24, 20, 0.28);
+}
+
+[data-theme="topo-acid"] .hero-ornament .ho-end {
+  width: 18px;
+  height: 10px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(
+    90deg,
+    var(--ink) 0 2px, transparent 2px 6px,
+    var(--lime-deep, var(--ink)) 6px 8px, transparent 8px 12px,
+    var(--ink) 12px 14px, transparent 14px
+  );
+  opacity: 0.55;
+}

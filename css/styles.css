@@ -8465,9 +8465,14 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
     column-gap: var(--word-col-gap);
   }
 
+  [data-page="word"] .hero-ornament {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
   [data-page="word"] .result-hero {
     grid-column: 1;
-    grid-row: 1;
+    grid-row: 2;
     padding-right: 18px;
   }
 
@@ -8482,12 +8487,12 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
   [data-page="word"] .word-meaning-block {
     grid-column: 2;
-    grid-row: 1;
+    grid-row: 2;
   }
 
   [data-page="word"] .result-page > .word-family-block {
     grid-column: 1 / -1 !important;
-    grid-row: 2;
+    grid-row: 3;
     margin-top: var(--word-family-gap) !important;
   }
 
@@ -13284,19 +13289,81 @@ html[data-lang-mode="pure-en"] .practice-natural-en {
 }
 
 /* Tablet & tall-canvas ergonomics: drop the primary entry and metadata row
-   out of the top bezel/progress-bar edge so long reading/review sessions feel relaxed. */
+   out of the top bezel/progress-bar edge and dress the upper breathing zone
+   with a quiet, theme-matched folio ornament (hidden on compact phones). */
+.hero-ornament {
+  display: none;
+}
+
 @media (min-width: 600px) and (min-height: 740px) {
   :root {
-    --result-top-gap: clamp(22px, 3.6dvh, 46px);
-    --result-hero-top: clamp(16px, 2.2dvh, 26px);
+    --result-top-gap: clamp(14px, 2.2dvh, 26px);
+    --result-hero-top: clamp(12px, 1.6dvh, 18px);
     --kicker-title-gap: 18px;
+  }
+
+  .hero-ornament {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 22px;
+    margin-bottom: 10px;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .hero-ornament .ho-mark {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    font-style: normal;
+  }
+
+  .hero-ornament .ho-mark::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--lime);
+    box-shadow: 0 0 0 3px var(--lime-wash);
+  }
+
+  .hero-ornament .ho-mark::after {
+    content: "TALK · FOLIO";
+    margin-left: 9px;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    color: var(--muted-2);
+    white-space: nowrap;
+  }
+
+  .hero-ornament .ho-rule {
+    flex: 1 1 auto;
+    height: 1px;
+    background: linear-gradient(90deg, var(--line) 0%, rgba(23, 24, 19, 0.04) 100%);
+  }
+
+  .hero-ornament .ho-end {
+    flex: 0 0 auto;
+    width: 11px;
+    height: 11px;
+    border-top: 1px solid var(--line-strong);
+    border-right: 1px solid var(--line-strong);
+    border-top-right-radius: 4px;
+    opacity: 0.55;
   }
 }
 
 @media (min-width: 600px) and (min-height: 940px) {
   :root {
-    --result-top-gap: clamp(28px, 3.4dvh, 48px);
-    --result-hero-top: clamp(16px, 1.8dvh, 24px);
+    --result-top-gap: clamp(18px, 2.4dvh, 30px);
+    --result-hero-top: clamp(14px, 1.6dvh, 20px);
     --kicker-title-gap: 22px;
+  }
+
+  .hero-ornament {
+    margin-bottom: 14px;
   }
 }

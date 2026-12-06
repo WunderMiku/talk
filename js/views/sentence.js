@@ -486,6 +486,7 @@ export function createSentenceView({
           })
         : backTopbar({ label: multi ? "多句" : "句子", title: multi ? `${renderParts.length} 句` : `${topKeyWords.length} 个重点词`, bookmark, share: true })}
       <main class="result-page sentence-page" data-view="original">
+        <div class="hero-ornament" aria-hidden="true"><i class="ho-mark"></i><span class="ho-rule"></span><i class="ho-end"></i></div>
         <section class="sentence-hero">
           <div class="result-kicker reveal" style="--d:0">
             <span class="kicker-pill accent">句子</span>

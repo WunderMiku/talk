@@ -406,3 +406,31 @@
   background: var(--ink);
   border-color: var(--ink);
 }
+
+[data-theme="still"] .hero-ornament .ho-mark::before {
+  width: 5px;
+  height: 5px;
+  border-radius: 0;
+  background: var(--ink);
+  box-shadow: none;
+  opacity: 0.36;
+}
+
+[data-theme="still"] .hero-ornament .ho-mark::after {
+  content: "STILL · INDEX";
+  letter-spacing: 0.18em;
+}
+
+[data-theme="still"] .hero-ornament .ho-rule {
+  background: var(--line);
+  opacity: 0.72;
+}
+
+[data-theme="still"] .hero-ornament .ho-end {
+  width: 16px;
+  height: 1px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ink);
+  opacity: 0.3;
+}

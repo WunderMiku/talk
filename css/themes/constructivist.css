@@ -1472,3 +1472,34 @@
   pointer-events: none;
   z-index: 0;
 }
+
+[data-theme="constructivist"] .hero-ornament .ho-mark::before {
+  width: 9px;
+  height: 9px;
+  border-radius: 0;
+  background: #d23b2f;
+  box-shadow: 12px 0 0 #171512;
+}
+
+[data-theme="constructivist"] .hero-ornament .ho-mark::after {
+  content: "// CONSTRUCT";
+  margin-left: 20px;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  color: #171512;
+}
+
+[data-theme="constructivist"] .hero-ornament .ho-rule {
+  height: 2px;
+  background: #171512;
+  opacity: 0.85;
+}
+
+[data-theme="constructivist"] .hero-ornament .ho-end {
+  width: 9px;
+  height: 9px;
+  border: 2px solid #171512;
+  border-radius: 0;
+  background: #e9c964;
+  opacity: 1;
+}

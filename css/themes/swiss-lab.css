@@ -855,3 +855,34 @@
 [data-theme="swiss-lab"] .word-delete {
   color: #a94e26;
 }
+
+[data-theme="swiss-lab"] .hero-ornament .ho-mark::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  background-image:
+    linear-gradient(#c46a3b, #c46a3b),
+    linear-gradient(#c46a3b, #c46a3b);
+  background-size: 7px 1px, 1px 7px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+[data-theme="swiss-lab"] .hero-ornament .ho-mark::after {
+  content: "SYS · GRID";
+  color: #c46a3b;
+  letter-spacing: 0.15em;
+}
+
+[data-theme="swiss-lab"] .hero-ornament .ho-rule {
+  height: 5px;
+  background:
+    repeating-linear-gradient(90deg, rgba(17, 17, 16, 0.36) 0 1px, transparent 1px 16px),
+    linear-gradient(to bottom, transparent 4px, rgba(17, 17, 16, 0.25) 4px);
+}
+
+[data-theme="swiss-lab"] .hero-ornament .ho-end {
+  display: none;
+}

@@ -288,6 +288,7 @@ export function createWordView({
     return `
       ${header}
       <main class="result-page">
+        <div class="hero-ornament" aria-hidden="true"><i class="ho-mark"></i><span class="ho-rule"></span><i class="ho-end"></i></div>
         <section class="result-hero">
           ${word.spelling ? spellingBanner(word.spelling) : ""}
           <div class="result-kicker reveal" style="--d:0">

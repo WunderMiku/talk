@@ -1173,3 +1173,32 @@
     background-size: 100% 470px, 0 0, 13px 13px, 100% 100%;
   }
 }
+
+[data-theme="retro-stub"] .hero-ornament .ho-mark::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 9px 0 0 var(--gold), 18px 0 0 var(--red);
+}
+
+[data-theme="retro-stub"] .hero-ornament .ho-mark::after {
+  content: "FOLIO · STUB";
+  margin-left: 28px;
+  color: var(--muted);
+  letter-spacing: 0.12em;
+}
+
+[data-theme="retro-stub"] .hero-ornament .ho-rule {
+  height: 0;
+  background: transparent;
+  border-top: 1.5px dashed var(--line-soft);
+}
+
+[data-theme="retro-stub"] .hero-ornament .ho-end {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+  opacity: 0.35;
+}

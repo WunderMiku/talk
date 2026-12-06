@@ -89,6 +89,7 @@ export function createChunkView({
           })
         : backTopbar({ label: `${copy.label || "意群"} · ${formLabel}`, title: shorten(chunk.chunk, 26), bookmark, share: true })}
       <main class="result-page chunk-page">
+        <div class="hero-ornament" aria-hidden="true"><i class="ho-mark"></i><span class="ho-rule"></span><i class="ho-end"></i></div>
         <section class="result-hero chunk-hero">
           <div class="result-kicker reveal" style="--d:0">
             <span class="kicker-pill accent">${esc(copy.label || "意群")}</span>
