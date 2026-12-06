@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "349"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "350"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -2065,9 +2065,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
           <strong>${esc(title)}</strong>
         </div>
         <div class="top-actions">
+          ${askBtn}
           ${bookmark ? `<button class="icon-btn ${saved ? "is-saved" : ""}" type="button" data-action="save" aria-label="${saved ? "取消收藏" : "收藏"}" aria-pressed="${saved}" title="${saved ? "已收藏" : "收藏"}">${icon("bookmark")}</button>` : ""}
           ${share ? `<button class="icon-btn" type="button" data-action="share-page" aria-label="分享这一页" title="分享这一页">${icon("share")}</button>` : ""}
-          ${askBtn}
           ${extraActions}
         </div>
       </header>`;
@@ -2086,9 +2086,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
           <strong>${esc(title)}</strong>
         </div>
         <div class="top-actions">
+          ${askBtn}
           ${bookmark ? `<button class="icon-btn ${saved ? "is-saved" : ""}" type="button" data-action="save" aria-label="${saved ? "取消收藏" : "收藏"}" aria-pressed="${saved}" title="${saved ? "已收藏" : "收藏"}">${icon("bookmark")}</button>` : ""}
           <button class="icon-btn" type="button" data-action="share-page" aria-label="分享这一页" title="分享这一页">${icon("share")}</button>
-          ${askBtn}
         </div>
       </header>`;
   }

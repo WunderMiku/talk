@@ -221,6 +221,7 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
         topbarSettingsCount: root ? root.querySelectorAll('.topbar [data-action="settings"]').length : -1,
         hasTopbarAskAi: Boolean(askBtn),
         askAiIconOnly: askBtn ? (askBtn.textContent || "").trim() === "" && Boolean(askBtn.querySelector("svg")) : false,
+        askAiIsLeftmost: Boolean(topActions && askBtn && [...topActions.children].indexOf(askBtn) === 0),
         footerActions
       };
     });
@@ -233,6 +234,7 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
       topbarSettingsCount: 0,
       hasTopbarAskAi: true,
       askAiIconOnly: true,
+      askAiIsLeftmost: true,
       footerActions: ["regenerate-word", "delete-word-cache"]
     });
     t.expect(page.errors).toEqual([]);

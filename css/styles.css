@@ -1298,6 +1298,18 @@ textarea:focus-visible,
   justify-content: center;
 }
 
+.word-subrow.is-compact {
+  gap: 6px;
+}
+
+.word-subrow.is-compact .pos-pill {
+  padding: 4px 7px;
+}
+
+.word-subrow.is-compact .subrow-tools {
+  gap: 5px;
+}
+
 .word-subrow.is-compact .speak-label,
 .sentence-source.is-compact .speak-label {
   display: none;
