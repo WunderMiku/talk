@@ -2463,15 +2463,18 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
       const em = document.querySelector(".home-title em");
       const dw = document.querySelector(".daily-word");
       const daily = document.querySelector(".daily");
+      const salonText = document.querySelector("#theme-salon")?.innerText || "";
       return {
         emBg: em ? getComputedStyle(em).backgroundImage : "",
         dwColor: dw ? getComputedStyle(dw).color : "",
-        dailyBg: daily ? getComputedStyle(daily).backgroundImage : ""
+        dailyBg: daily ? getComputedStyle(daily).backgroundImage : "",
+        salonHasCjk: /[\u4e00-\u9fff]/.test(salonText)
       };
     });
     t.expect(oxHome.emBg).toBe("none");
     t.expect(oxHome.dwColor).toBe("rgb(251, 248, 241)");
     t.expect(oxHome.dailyBg).toContain("gradient");
+    t.expect(oxHome.salonHasCjk).toBe(false);
 
     await page.fill("#search-input", "serendipity");
     await page.click(".search-submit");
@@ -2500,6 +2503,11 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(ox.hasNeonLime).toBe(false);
     t.expect(ox.hasPaperLavender).toBe(false);
     t.expect(ox.deckAutoSpeak).toBe(true);
+
+    // 4. Returning Home after a submitted search clears #search-input automatically.
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    t.expect(await page.inputValue("#search-input")).toBe("");
     t.expect(page.errors).toEqual([]);
   });
 

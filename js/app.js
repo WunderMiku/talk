@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "353"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "354"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -2158,12 +2158,12 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   async function runSearch(rawQuery, requestedMode = "auto", options = {}) {
     const query = sanitizeQuery(rawQuery);
     const input = $("#search-input");
-    if (input && input.value.trim() !== query) {
-      input.value = query;
-      autoGrow(input);
-      updateSearchMeta();
-    }
     if (!query) {
+      if (input && input.value) {
+        input.value = "";
+        autoGrow(input);
+        updateSearchMeta();
+      }
       const card = $(".search-card");
       if (card) {
         card.classList.remove("is-shaking");
@@ -2184,6 +2184,17 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     if (document.activeElement && typeof document.activeElement.blur === "function"
       && document.activeElement.closest?.(".search-card, .topbar")) {
       document.activeElement.blur();
+    }
+    // Clear the submitted home search box so returning Home always starts fresh
+    // (unsubmitted drafts across L0 tab switches remain preserved).
+    if (input && input.value) {
+      input.value = "";
+      autoGrow(input);
+      updateSearchMeta();
+    }
+    const detachedInput = l0Fragments.home?.querySelector?.("#search-input");
+    if (detachedInput && detachedInput.value) {
+      detachedInput.value = "";
     }
     if (type === "reverse" && hasModelConfig()) {
       clearLoadingTimer();
