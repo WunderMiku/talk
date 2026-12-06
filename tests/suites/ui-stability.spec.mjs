@@ -940,6 +940,8 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(streamedWord).toBe("perspicacious");
 
     // Settings -> Reading tab reflects persisted l2First checkbox state.
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
     await page.click('[data-action="settings"]');
     await page.waitForSelector(".settings-sheet");
     await page.click('[data-action="settings-tab"][data-tab="reading"]');
@@ -2093,7 +2095,9 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(await page.evaluate(() => /[\u4e00-\u9fff]/.test(document.body.innerText))).toBe(false);
     t.expect(wordHits).toBe(1);
 
-    // Switch Pure English -> 中文 -> English while viewing resilient: ZERO new model requests, single cache entry!
+    // Switch Pure English -> 中文 -> English across Home settings and reopen resilient: ZERO new model requests, single cache entry!
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
     await page.click('[data-action="settings"]');
     await page.waitForSelector(".settings-sheet");
     await page.click('[data-action="settings-tab"][data-tab="appearance"]');
@@ -2101,9 +2105,14 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.waitForTimeout(80);
     await page.click('[data-action="save-settings"]');
     await page.waitForTimeout(80);
+    await page.fill("#search-input", "resilient");
+    await page.click(".search-submit");
+    await page.waitForSelector('[data-page="word"] .word-gloss');
     t.expect(await page.locator('[data-page="word"] .word-gloss').innerText()).toContain("有韧性的");
     t.expect(wordHits).toBe(1);
 
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
     await page.click('[data-action="settings"]');
     await page.waitForSelector(".settings-sheet");
     await page.click('[data-action="settings-tab"][data-tab="appearance"]');
@@ -2111,10 +2120,15 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.waitForTimeout(80);
     await page.click('[data-action="save-settings"]');
     await page.waitForTimeout(80);
+    await page.fill("#search-input", "resilient");
+    await page.click(".search-submit");
+    await page.waitForSelector('[data-page="word"] .hero-note');
     t.expect(await page.locator('[data-page="word"] .hero-note').innerText()).toContain("adversity");
     t.expect(wordHits).toBe(1);
 
     // Verify IndexedDB / Cache Dashboard only holds ONE entry for resilient (not 3 separate entries).
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
     await page.click('[data-action="settings"]');
     await page.waitForSelector(".settings-sheet");
     await page.click('[data-action="settings-tab"][data-tab="data"]');
@@ -2132,20 +2146,24 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="lang"][data-lang="zh"]');
     await page.waitForTimeout(80);
     await page.click('[data-action="save-settings"]');
-    await page.click('[data-action="back"]');
     await page.waitForSelector('[data-page="home"]');
     await page.fill("#search-input", "halcyon");
     await page.click(".search-submit");
     await page.waitForSelector('[data-page="word"] .word-title');
     t.expect(await page.locator('[data-page="word"] .hero-note').innerText()).toContain("中文使用提示");
 
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
     await page.click('[data-action="settings"]');
     await page.waitForSelector(".settings-sheet");
     await page.click('[data-action="settings-tab"][data-tab="appearance"]');
     await page.click('[data-action="lang"][data-lang="pure-en"]');
     await page.waitForTimeout(80);
     await page.click('[data-action="save-settings"]');
-    await page.waitForTimeout(250);
+    await page.fill("#search-input", "halcyon");
+    await page.click(".search-submit");
+    await page.waitForSelector('[data-page="word"] .hero-note');
+    await page.waitForFunction(() => !/[\u4e00-\u9fff]/.test(document.body.innerText));
     t.expect(supplementHits).toBe(1);
     t.expect(await page.evaluate(() => /[\u4e00-\u9fff]/.test(document.body.innerText))).toBe(false);
     t.expect(await page.locator('[data-page="word"] .hero-note').innerText()).toContain("Subtle difference");

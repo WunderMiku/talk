@@ -36,6 +36,24 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     t.expect(await page.locator(".pdf-appendix--recall").count()).toBe(1);
     t.expect(await page.locator('.pdf-en-prose[translate="no"]').count()).toBe(3);
     t.expect(await page.locator(".pdf-simplified").count()).toBeGreaterThan(0);
+
+    // Ensure .reader-chrome & .reader-topbar buttons keep clean horizontal gutter inside .reader-workspace.
+    const topbarGeometry = await page.evaluate(() => {
+      const ws = document.querySelector("#workspace-root .reader-workspace").getBoundingClientRect();
+      const chrome = document.querySelector("#workspace-root .reader-chrome").getBoundingClientRect();
+      const back = document.querySelector('[data-reader-action="back-input"]').getBoundingClientRect();
+      const exp = document.querySelector('[data-reader-action="open-modal"]').getBoundingClientRect();
+      return {
+        chromeLeftInset: Math.round(chrome.left - ws.left),
+        chromeRightInset: Math.round(ws.right - chrome.right),
+        backLeftInset: Math.round(back.left - ws.left),
+        exportRightInset: Math.round(ws.right - exp.right)
+      };
+    });
+    t.expect(topbarGeometry.chromeLeftInset).toBe(0);
+    t.expect(topbarGeometry.chromeRightInset).toBe(0);
+    t.expect(topbarGeometry.backLeftInset).toBeGreaterThanOrEqual(20);
+    t.expect(topbarGeometry.exportRightInset).toBeGreaterThanOrEqual(20);
     t.expect(page.errors).toEqual([]);
   });
 

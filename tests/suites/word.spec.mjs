@@ -129,12 +129,17 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
 
     // Switch language twice (zh -> pure-en -> zh) so applyContentCopy runs repeatedly; verify SVG copy buttons stay intact each time.
     for (const lang of ["pure-en", "zh"]) {
+      await page.click('[data-action="back"]');
+      await page.waitForPage("home");
       await page.click('[data-action="settings"]');
       await page.waitForSelector(".settings-sheet");
       await page.click('[data-action="settings-tab"][data-tab="appearance"]');
       await page.click(`[data-action="lang"][data-lang="${lang}"]`);
       await page.click('[data-action="save-settings"]');
-      await page.waitForTimeout(120);
+      await page.waitForSelector(".sheet-backdrop", { state: "hidden" });
+      await page.fill("#search-input", "home");
+      await page.keyboard.press("Enter");
+      await page.waitForPage("word");
 
       const copyBtnCheck = await page.evaluate(() => {
         const heroCopy = document.querySelector('.word-subrow .word-copy[data-action="copy-text"]');
@@ -155,6 +160,81 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
       t.expect(copyBtnCheck.exText).toBe("");
       t.expect(copyBtnCheck.exCopyAttr.startsWith("Home is where the heart is.")).toBe(true);
     }
+    t.expect(page.errors).toEqual([]);
+  });
+
+  s.test("dynamically compacts subrow on long IPA, keeps settings on Home only, puts icon Ask AI in topbar, and limits footer to regenerate + delete", async (state, t) => {
+    state.env.server.mock.on({ task: "word", query: "hypothetical" }, {
+      content: {
+        word: "hypothetical",
+        phonetic: "/ˌhaɪ.pəˈθet.ɪ.kəl/",
+        pos: "adj.",
+        level: "B2",
+        register: "formal",
+        short: "Based on a supposed situation rather than reality.",
+        translation: "假设的；假定的",
+        note: "常用于学术讨论。",
+        senses: [
+          { pos: "adj.", zh: "假设的", en: "Suggested as a hypothesis.", tag: "核心义" },
+          { pos: "n.", zh: "假设情况", en: "A hypothetical situation.", tag: "名词" }
+        ],
+        family: [{ word: "hypothesis", pos: "n.", gloss: "假设" }],
+        synonyms: [],
+        antonyms: [],
+        examples: [{ en: "This is purely hypothetical.", zh: "这纯属假设。", source: "Academic" }],
+        collocations: []
+      }
+    });
+    const page = await state.env.newPage({ viewport: { width: 360, height: 844 } });
+    // Mirror the Capacitor Android shell font-floor class so exact mobile typography metrics apply.
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.classList.add("is-native-app");
+      });
+    });
+    await page.open("/");
+    await page.fill("#search-input", "hypothetical");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector('.word-layer.is-push-layer[data-page="word"] .word-subrow, .screen[data-page="word"] .word-subrow');
+
+    const audit = await page.evaluate(() => {
+      const root = document.querySelector('.word-layer.is-push-layer[data-page="word"]') || document.querySelector('.screen[data-page="word"]');
+      const sub = root?.querySelector(".word-subrow");
+      const tools = sub?.querySelector(".subrow-tools");
+      const speak = tools?.querySelector('[data-action="speak"]');
+      const speakLabel = speak?.querySelector(".speak-label");
+      const regenAudio = tools?.querySelector('[data-action="regenerate-audio"]');
+      const copy = tools?.querySelector('[data-action="copy-text"]');
+      const topActions = root?.querySelector(".topbar .top-actions");
+      const askBtn = topActions?.querySelector('[data-action="ask-ai-about"]');
+      const footerActions = [...(root?.querySelectorAll(".page-actions button") || [])].map((b) => b.dataset.action);
+      return {
+        isCompact: Boolean(sub?.classList.contains("is-compact")),
+        speakLabelHidden: speakLabel ? getComputedStyle(speakLabel).display === "none" : false,
+        sameRow: Boolean(
+          sub && speak && regenAudio && copy &&
+          Math.abs(speak.getBoundingClientRect().top - regenAudio.getBoundingClientRect().top) <= 3 &&
+          Math.abs(speak.getBoundingClientRect().top - copy.getBoundingClientRect().top) <= 3 &&
+          Math.abs((speak.getBoundingClientRect().top + speak.getBoundingClientRect().height / 2) - (sub.querySelector(".ipa").getBoundingClientRect().top + sub.querySelector(".ipa").getBoundingClientRect().height / 2)) <= 10
+        ),
+        hasRegenIconSvg: Boolean(regenAudio?.querySelector("svg")),
+        topbarSettingsCount: root ? root.querySelectorAll('.topbar [data-action="settings"]').length : -1,
+        hasTopbarAskAi: Boolean(askBtn),
+        askAiIconOnly: askBtn ? (askBtn.textContent || "").trim() === "" && Boolean(askBtn.querySelector("svg")) : false,
+        footerActions
+      };
+    });
+
+    t.expect(audit).toEqual({
+      isCompact: true,
+      speakLabelHidden: true,
+      sameRow: true,
+      hasRegenIconSvg: true,
+      topbarSettingsCount: 0,
+      hasTopbarAskAi: true,
+      askAiIconOnly: true,
+      footerActions: ["regenerate-word", "delete-word-cache"]
+    });
     t.expect(page.errors).toEqual([]);
   });
 });

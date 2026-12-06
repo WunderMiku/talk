@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "346"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "349"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -614,6 +614,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     addHistory,
     closeSheet,
     enhanceWordColumns,
+    syncWordSubrows,
     applyCacheDisplay,
     refreshCacheBorders,
     schedulePrefetch,
@@ -1207,7 +1208,28 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }
   }
 
+  function syncWordSubrows(root = document) {
+    if (!root?.querySelectorAll) return;
+    root.querySelectorAll(".word-subrow, .sentence-source").forEach((row) => {
+      if (!row.isConnected) return;
+      row.classList.remove("is-compact");
+      const items = [...row.children].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
+      if (items.length < 2) return;
+      const firstRect = items[0].getBoundingClientRect();
+      const baseCy = firstRect.top + firstRect.height / 2;
+      const wrapped = items.some((el) => {
+        const r = el.getBoundingClientRect();
+        return Math.abs((r.top + r.height / 2) - baseCy) > 14;
+      });
+      if (wrapped) row.classList.add("is-compact");
+    });
+  }
+
   function enhanceWordColumns(root = screen) {
+    syncWordSubrows(root);
     const page = root?.querySelector?.(".result-page");
     if (!page || page.querySelector(":scope > .word-columns")) return;
     const meaning = page.querySelector(":scope > .word-meaning-block");
@@ -1908,6 +1930,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       if (value) element.textContent = value;
     });
     if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(root);
+    syncWordSubrows(root);
     if (root === document || root === app) scheduleInstantIndicatorSync();
   }
 
@@ -1992,7 +2015,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }
   }
 
-  window.addEventListener("resize", () => syncModuleIndicator({ instant: true }));
+  window.addEventListener("resize", () => {
+    syncModuleIndicator({ instant: true });
+    syncWordSubrows(document);
+  });
   if (typeof MutationObserver !== "undefined") {
     new MutationObserver(() => {
       syncModuleIndicator({ instant: true });
@@ -2010,7 +2036,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       $$(".module-btn", swEl).forEach((btn) => ro.observe(btn));
     }
   }
-  document.fonts?.ready?.then(() => scheduleInstantIndicatorSync());
+  document.fonts?.ready?.then(() => {
+    scheduleInstantIndicatorSync();
+    syncWordSubrows(document);
+  });
 
   function homeTopbar() {
     return `
@@ -2023,8 +2052,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       </header>`;
   }
 
-  function backTopbar({ label, title, bookmark = null, share = false, actions: extraActions = "" }) {
+  function backTopbar({ label, title, bookmark = null, share = false, askAi = null, actions: extraActions = "" }) {
     const saved = bookmark ? isSavedKey(bookmark) : false;
+    const askBtn = askAi && hasModelConfig()
+      ? `<button class="icon-btn" type="button" data-action="ask-ai-about" data-kind="${attr(askAi.kind || "word")}" data-subject="${attr(askAi.subject || "")}" aria-label="向 AI 提问" title="向 AI 提问">${icon("sparkle")}</button>`
+      : "";
     return `
       <header class="topbar">
         <button class="icon-btn" type="button" data-action="back" aria-label="返回">${icon("arrowLeft")}</button>
@@ -2035,14 +2067,17 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         <div class="top-actions">
           ${bookmark ? `<button class="icon-btn ${saved ? "is-saved" : ""}" type="button" data-action="save" aria-label="${saved ? "取消收藏" : "收藏"}" aria-pressed="${saved}" title="${saved ? "已收藏" : "收藏"}">${icon("bookmark")}</button>` : ""}
           ${share ? `<button class="icon-btn" type="button" data-action="share-page" aria-label="分享这一页" title="分享这一页">${icon("share")}</button>` : ""}
+          ${askBtn}
           ${extraActions}
-          <button class="icon-btn" type="button" data-action="settings" aria-label="连接模型" title="连接模型">${icon("settings")}</button>
         </div>
       </header>`;
   }
 
-  function layerTopbar({ title, bookmark = null, origin = "", relation = "", depth = 1 }) {
+  function layerTopbar({ title, bookmark = null, origin = "", relation = "", depth = 1, askAi = null }) {
     const saved = bookmark ? isSavedKey(bookmark) : false;
+    const askBtn = askAi && hasModelConfig()
+      ? `<button class="icon-btn" type="button" data-action="ask-ai-about" data-kind="${attr(askAi.kind || "word")}" data-subject="${attr(askAi.subject || "")}" aria-label="向 AI 提问" title="向 AI 提问">${icon("sparkle")}</button>`
+      : "";
     return `
       <header class="topbar">
         <button class="icon-btn" type="button" data-action="layer-back" aria-label="返回上一层">${icon("arrowLeft")}</button>
@@ -2053,7 +2088,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         <div class="top-actions">
           ${bookmark ? `<button class="icon-btn ${saved ? "is-saved" : ""}" type="button" data-action="save" aria-label="${saved ? "取消收藏" : "收藏"}" aria-pressed="${saved}" title="${saved ? "已收藏" : "收藏"}">${icon("bookmark")}</button>` : ""}
           <button class="icon-btn" type="button" data-action="share-page" aria-label="分享这一页" title="分享这一页">${icon("share")}</button>
-          <button class="icon-btn" type="button" data-action="settings" aria-label="连接模型" title="连接模型">${icon("settings")}</button>
+          ${askBtn}
         </div>
       </header>`;
   }

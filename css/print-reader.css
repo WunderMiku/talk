@@ -339,6 +339,24 @@
   }
 }
 
+/* Reader child sub-page (.reader-workspace-scroll has 0 horizontal padding, so .reader-chrome
+   must not pull -22px off-screen; align .reader-topbar with .reader-doc-wrap's --page-gutter). */
+.reader-workspace .reader-chrome {
+  margin: 0 0 18px !important;
+}
+
+.reader-workspace .reader-topbar {
+  padding-left: var(--page-gutter, 22px);
+  padding-right: var(--page-gutter, 22px);
+}
+
+@media (max-width: 370px) {
+  .reader-workspace .reader-topbar {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+}
+
 .reader-topbar-left {
   display: inline-flex;
   align-items: center;

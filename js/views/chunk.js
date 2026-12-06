@@ -85,9 +85,10 @@ export function createChunkView({
             bookmark,
             origin: layer.origin,
             relation: layer.relation,
-            depth: layer.depth
+            depth: layer.depth,
+            askAi: { kind: "chunk", subject: chunk.chunk }
           })
-        : backTopbar({ label: `${copy.label || "意群"} · ${formLabel}`, title: shorten(chunk.chunk, 26), bookmark, share: true })}
+        : backTopbar({ label: `${copy.label || "意群"} · ${formLabel}`, title: shorten(chunk.chunk, 26), bookmark, share: true, askAi: { kind: "chunk", subject: chunk.chunk } })}
       <main class="result-page chunk-page">
         <div class="hero-ornament" aria-hidden="true"><i class="ho-mark"></i><span class="ho-rule"></span><i class="ho-end"></i></div>
         <section class="result-hero chunk-hero">
@@ -102,8 +103,11 @@ export function createChunkView({
           <div class="word-subrow reveal" style="--d:1">
             <span class="ipa">${esc(chunk.phonetic || "—")}</span>
             <span class="dot-sep"></span>
-            <button class="speak-btn" type="button" data-action="speak" data-text="${attr(chunk.chunk)}">${icon("volume")} 发音</button>
-            <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy-text="${attr(chunk.chunk)}" aria-label="复制意群" title="复制意群">${icon("copy")}</button>
+            <span class="subrow-tools">
+              <button class="speak-btn" type="button" data-action="speak" data-text="${attr(chunk.chunk)}" aria-label="发音" title="发音">${icon("volume")}<span class="speak-label">发音</span></button>
+              <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(chunk.chunk)}" aria-label="重生成语音" title="跳过语音缓存，重新生成一次朗读">${icon("regenAudio")}</button>
+              <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy-text="${attr(chunk.chunk)}" aria-label="复制意群" title="复制意群">${icon("copy")}</button>
+            </span>
           </div>
           <div class="word-lead-stack">
             ${pureEn
@@ -205,14 +209,11 @@ export function createChunkView({
         ${practiceBlockHtml ? practiceBlockHtml({ kind: "chunk", term: chunk.chunk, gloss: chunk.translation || "", short: chunk.short || "", blockNo: nextNo() }) : ""}
 
         ${reclassifyRow("chunk")}
+        ${(hasModelConfig() || chunk.source !== "demo") ? `
         <div class="page-actions reveal" style="--d:3">
-          <button class="btn btn-primary${isSavedKey(bookmark) ? " is-saved" : ""}" type="button" data-action="save" data-save-label="${attr(copy.bookmark || "收藏意群")}" aria-pressed="${isSavedKey(bookmark)}">${icon("bookmark")} ${isSavedKey(bookmark) ? "已收藏" : esc(copy.bookmark || "收藏意群")}</button>
-          ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="ask-ai-about" data-kind="chunk" data-subject="${attr(chunk.chunk)}">${icon("sparkle")} 向 AI 提问</button>` : ""}
-          <button class="btn btn-secondary" type="button" data-action="copy">${icon("copy")} ${esc(copy.copy || "复制")}</button>
           ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="regenerate-chunk">${icon("refresh")} 重新生成意群</button>` : ""}
-          <button class="btn btn-secondary" type="button" data-action="regenerate-audio" data-text="${attr(chunk.chunk)}" title="跳过语音缓存，重新生成一次朗读">${icon("volume")} 重生成语音</button>
           ${chunk.source !== "demo" ? `<button class="btn btn-secondary word-delete" type="button" data-action="delete-chunk-cache">${icon("trash")} 删除缓存</button>` : ""}
-        </div>
+        </div>` : ""}
       </main>`;
   }
 

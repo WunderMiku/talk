@@ -482,9 +482,10 @@ export function createSentenceView({
             bookmark,
             origin: layer.origin,
             relation: layer.relation,
-            depth: layer.depth
+            depth: layer.depth,
+            askAi: { kind: "sentence", subject: sentence.text }
           })
-        : backTopbar({ label: multi ? "多句" : "句子", title: multi ? `${renderParts.length} 句` : `${topKeyWords.length} 个重点词`, bookmark, share: true })}
+        : backTopbar({ label: multi ? "多句" : "句子", title: multi ? `${renderParts.length} 句` : `${topKeyWords.length} 个重点词`, bookmark, share: true, askAi: { kind: "sentence", subject: sentence.text } })}
       <main class="result-page sentence-page" data-view="original">
         <div class="hero-ornament" aria-hidden="true"><i class="ho-mark"></i><span class="ho-rule"></span><i class="ho-end"></i></div>
         <section class="sentence-hero">
@@ -498,8 +499,11 @@ export function createSentenceView({
           <div class="sentence-source reveal" style="--d:1">
             <span>${esc(pureEn ? (pureEnText(sentence.source) || "Talk corpus") : (sentence.source || "Talk corpus"))}</span>
             <span class="wave"></span>
-            <button class="speak-btn" type="button" data-action="speak" data-text="${attr(sentence.text)}">${icon("volume")} 朗读</button>
-            <button class="speak-btn" type="button" data-action="copy-text" data-copy-text="${attr(sentence.text)}" aria-label="复制句子" title="复制句子">${icon("copy")}</button>
+            <span class="subrow-tools">
+              <button class="speak-btn" type="button" data-action="speak" data-text="${attr(sentence.text)}" aria-label="朗读" title="朗读">${icon("volume")}<span class="speak-label">朗读</span></button>
+              <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(sentence.text)}" aria-label="重生成语音" title="跳过语音缓存，重新生成一次朗读">${icon("regenAudio")}</button>
+              <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy-text="${attr(sentence.text)}" aria-label="复制句子" title="复制句子">${icon("copy")}</button>
+            </span>
           </div>
         </section>
 
@@ -562,12 +566,8 @@ export function createSentenceView({
 
         ${reclassifyRow("sentence")}
         <div class="page-actions reveal" style="--d:2">
-          <button class="btn btn-primary${isSavedKey(bookmark) ? " is-saved" : ""}" type="button" data-action="save" data-save-label="收藏句子" aria-pressed="${isSavedKey(bookmark)}">${icon("bookmark")} ${isSavedKey(bookmark) ? "已收藏" : "收藏句子"}</button>
-          ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="ask-ai-about" data-kind="sentence" data-subject="${attr(sentence.text)}">${icon("sparkle")} 向 AI 提问</button>` : ""}
           ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="regenerate-sentence">${icon("refresh")} 重新生成分析</button>` : ""}
-          <button class="btn btn-secondary" type="button" data-action="regenerate-audio" data-text="${attr(sentence.text)}" title="跳过语音缓存，重新生成一次朗读">${icon("volume")} 重生成语音</button>
-          <button class="btn btn-secondary" type="button" data-action="forget-sentence">删除缓存</button>
-          <button class="btn btn-secondary" type="button" data-action="copy">${icon("copy")} 复制</button>
+          <button class="btn btn-secondary word-delete" type="button" data-action="forget-sentence">${icon("trash")} 删除缓存</button>
         </div>
       </main>`;
   }

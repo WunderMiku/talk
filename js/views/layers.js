@@ -68,6 +68,7 @@ export function createLayerController({
   addHistory,
   closeSheet,
   enhanceWordColumns,
+  syncWordSubrows,
   applyCacheDisplay,
   refreshCacheBorders,
   schedulePrefetch,
@@ -449,7 +450,7 @@ export function createLayerController({
     holder.innerHTML = content;
     holder.querySelectorAll(".reveal, .reveal-item").forEach((node) => node.classList.add("is-in"));
     container.replaceChildren(...holder.childNodes);
-    if (kind === "word") enhanceWordColumns(container);
+    enhanceWordColumns(container);
     applyCacheDisplay();
     refreshCacheBorders(container);
     container.scrollTop = 0;
@@ -528,6 +529,7 @@ export function createLayerController({
     }
 
     layerRoot.appendChild(layer);
+    syncWordSubrows(layer);
     const record = {
       el: layer,
       kind: layerKind,

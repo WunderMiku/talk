@@ -25,7 +25,9 @@ suite("dictionary · word cache export/import", { timeout: 45_000 }, (s) => {
     await page.waitForPage("word");
     t.expect(state.env.server.mock.requestsOf("word").length).toBe(1);
 
-    // Real user path: word page topbar → settings → 数据 tab → 缓存管理.
+    // Real user path: back to Home → settings → 数据 tab → 缓存管理.
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
     await page.click('.topbar [data-action="settings"]');
     await page.click('[data-action="settings-tab"][data-tab="data"]');
     await page.click('[data-action="open-cache"]');

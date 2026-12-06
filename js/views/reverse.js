@@ -287,14 +287,14 @@ export function createReverseView({
           <button class="icon-btn reverse-new" type="button" data-action="reverse-new" aria-label="新对话" title="新对话"><span aria-hidden="true">+</span></button>
         </div>
       </header>
-      <main class="reverse-page reverse-thread">
+      <main class="reverse-page reverse-thread" data-lenis-prevent>
         <div class="reverse-scroll">${reverseScrollInnerHtml()}
         </div>
-        <form class="reverse-composer" autocomplete="off">
-          <input id="reverse-input" type="text" name="q" placeholder="继续追问：换语气、辨析差异、造句，或贴入英文让我润色…" />
-          <button class="reverse-send${busy ? " is-stop" : ""}" type="${busy ? "button" : "submit"}" ${busy ? 'data-action="reverse-stop" aria-label="停止生成" title="停止生成"' : 'aria-label="发送" title="发送"'}>${busy ? '<span class="stop-square" aria-hidden="true"></span>' : icon("arrowRight")}</button>
-        </form>
-      </main>`;
+      </main>
+      <form class="reverse-composer" autocomplete="off">
+        <input id="reverse-input" type="text" name="q" placeholder="继续追问：换语气、辨析差异、造句，或贴入英文让我润色…" />
+        <button class="reverse-send${busy ? " is-stop" : ""}" type="${busy ? "button" : "submit"}" ${busy ? 'data-action="reverse-stop" aria-label="停止生成" title="停止生成"' : 'aria-label="发送" title="发送"'}>${busy ? '<span class="stop-square" aria-hidden="true"></span>' : icon("arrowRight")}</button>
+      </form>`;
   }
 
   function activeReverseHost() {

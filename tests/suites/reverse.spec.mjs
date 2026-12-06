@@ -375,4 +375,88 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     t.expect(lastUser).toContain("不要解释中文词本身");
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("scrolls smoothly via wheel/touch and keeps bottom composer pinned across native push, Ask AI overlay, and desktop threads", async (state, t) => {
+    const longThread = Array.from(
+      { length: 40 },
+      (_, i) => `### Expression ${i + 1}\nUse [[expression ${i}]] in natural prose. Extra explanation line ${i} for tall scroll testing.`
+    ).join("\n\n");
+    state.env.server.mock.setFallback("*", { content: longThread });
+    state.env.server.mock.setFallback("word", { fixture: "word-min" });
+
+    // 1. Native Android L1 push reverse layer (.word-layer.is-push-layer[data-page="reverse"])
+    const pNative = await state.env.newPage({ viewport: { width: 390, height: 844 } });
+    await pNative.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.classList.add("is-native-app");
+      });
+    });
+    await pNative.open("/");
+    await pNative.fill("#search-input", "怎么形容很久不见的朋友");
+    await pNative.keyboard.press("Enter");
+    await pNative.waitForSelector(".word-layer.is-push-layer[data-page='reverse'] .reverse-markdown");
+
+    await pNative.mouse.move(195, 400);
+    await pNative.mouse.wheel(0, 600);
+    await pNative.waitForTimeout(160);
+    const nativeSearchMetrics = await pNative.evaluate(() => {
+      const rp = document.querySelector(".word-layer[data-page='reverse'] .reverse-page");
+      const comp = document.querySelector(".word-layer[data-page='reverse'] .reverse-composer");
+      return {
+        scrollTop: rp?.scrollTop || 0,
+        scrollHeight: rp?.scrollHeight || 0,
+        clientHeight: rp?.clientHeight || 0,
+        compBottom: comp ? Math.round(comp.getBoundingClientRect().bottom) : 0
+      };
+    });
+    t.expect(nativeSearchMetrics.scrollHeight).toBeGreaterThan(nativeSearchMetrics.clientHeight);
+    t.expect(nativeSearchMetrics.scrollTop).toBeGreaterThanOrEqual(450);
+    t.expect(nativeSearchMetrics.compBottom).toBeGreaterThan(800);
+
+    // 2. Native in-place Ask AI overlay (.word-layer.is-reverse-layer)
+    await pNative.open("/");
+    await pNative.fill("#search-input", "serendipity");
+    await pNative.keyboard.press("Enter");
+    await pNative.waitForSelector('[data-action="ask-ai-about"]');
+    await pNative.click('[data-action="ask-ai-about"]');
+    await pNative.waitForSelector(".word-layer.is-reverse-layer #reverse-input");
+    await pNative.fill(".word-layer.is-reverse-layer #reverse-input", "给一些长例句");
+    await pNative.click(".word-layer.is-reverse-layer .reverse-send");
+    await pNative.waitForFunction(() => document.querySelectorAll(".word-layer.is-reverse-layer .reverse-turn .reverse-markdown").length >= 2);
+    await pNative.mouse.move(195, 400);
+    await pNative.mouse.wheel(0, 600);
+    await pNative.waitForTimeout(160);
+    const nativeOverlayMetrics = await pNative.evaluate(() => {
+      const rp = document.querySelector(".word-layer.is-reverse-layer .reverse-page");
+      const comp = document.querySelector(".word-layer.is-reverse-layer .reverse-composer");
+      return {
+        scrollTop: rp?.scrollTop || 0,
+        compBottom: comp ? Math.round(comp.getBoundingClientRect().bottom) : 0
+      };
+    });
+    t.expect(nativeOverlayMetrics.scrollTop).toBeGreaterThanOrEqual(450);
+    t.expect(nativeOverlayMetrics.compBottom).toBeGreaterThan(800);
+    t.expect(pNative.errors).toEqual([]);
+
+    // 3. Desktop Web (.screen[data-page="reverse"]) with Lenis smooth scroll prevented inside .reverse-page
+    const pWeb = await state.env.newPage({ viewport: { width: 1024, height: 768 } });
+    await pWeb.open("/");
+    await pWeb.fill("#search-input", "怎么形容很久不见的朋友");
+    await pWeb.keyboard.press("Enter");
+    await pWeb.waitForSelector('.screen[data-page="reverse"] .reverse-markdown');
+    await pWeb.mouse.move(512, 400);
+    await pWeb.mouse.wheel(0, 600);
+    await pWeb.waitForTimeout(160);
+    const webMetrics = await pWeb.evaluate(() => {
+      const rp = document.querySelector('.screen[data-page="reverse"] .reverse-page');
+      const comp = document.querySelector('.screen[data-page="reverse"] .reverse-composer');
+      return {
+        scrollTop: rp?.scrollTop || 0,
+        compBottom: comp ? Math.round(comp.getBoundingClientRect().bottom) : 0
+      };
+    });
+    t.expect(webMetrics.scrollTop).toBeGreaterThanOrEqual(450);
+    t.expect(webMetrics.compBottom).toBeGreaterThan(720);
+    t.expect(pWeb.errors).toEqual([]);
+  });
 });

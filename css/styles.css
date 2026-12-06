@@ -1277,9 +1277,30 @@ textarea:focus-visible,
   color: var(--ink);
   font-size: 10px;
   font-weight: 700;
+  white-space: nowrap;
   transition:
     transform 0.35s var(--ease-spring),
     background 0.25s ease;
+}
+
+.subrow-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.speak-btn.word-copy,
+.speak-btn.speak-regen,
+.word-subrow.is-compact .speak-btn,
+.sentence-source.is-compact .speak-btn {
+  padding: 7px 8px;
+  justify-content: center;
+}
+
+.word-subrow.is-compact .speak-label,
+.sentence-source.is-compact .speak-label {
+  display: none;
 }
 
 .speak-btn svg {
@@ -3870,33 +3891,42 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   transition: none !important;
 }
 
-/* In-place Ask AI overlay layer (stays on top of current word/deck without unmounting it) */
+/* Push-stack & in-place Reverse/Ask-AI layers share one scrollable flex thread column */
+.word-layer[data-page="reverse"] > .layer-scroll,
 .word-layer.is-reverse-layer > .layer-scroll {
+  position: relative;
   padding: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
+.word-layer[data-page="reverse"] .reverse-topbar,
 .word-layer.is-reverse-layer .reverse-topbar {
   flex: 0 0 auto;
   margin: 0;
   padding-inline: 18px;
 }
 
+.word-layer[data-page="reverse"] .reverse-page,
 .word-layer.is-reverse-layer .reverse-page {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior-y: contain;
   padding: 12px 18px calc(92px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
 }
 
+.word-layer[data-page="reverse"] .reverse-composer,
 .word-layer.is-reverse-layer .reverse-composer {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
   width: min(720px, calc(100% - 28px));
   bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)) + var(--kb-inset, 0px));
+  z-index: 9;
 }
 
 .app > .screen {
@@ -11582,12 +11612,15 @@ html.motion-ready .reveal.reveal-soft.is-in {
 .reverse-page.reverse-thread {
   position: relative;
   flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
   max-width: 700px;
   margin: 0 auto;
   padding: 8px 18px 132px;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior-y: contain;
   scrollbar-width: none;
   animation: none;
 }
@@ -11956,7 +11989,7 @@ html.motion-ready .reveal.reveal-soft.is-in {
 }
 
 /* Theme CSS styles bare buttons as full-width blocks; anchors stay inline. */
-.screen[data-page="reverse"] .reverse-markdown .rev-anchor {
+.reverse-page .reverse-markdown .rev-anchor {
   display: inline !important;
   width: auto !important;
   height: auto !important;
@@ -12013,8 +12046,8 @@ html.motion-ready .reveal.reveal-soft.is-in {
 }
 
 /* The thread is reading material: let people select words and sentences. */
-.screen[data-page="reverse"] .reverse-markdown,
-.screen[data-page="reverse"] .reverse-markdown * {
+.reverse-page .reverse-markdown,
+.reverse-page .reverse-markdown * {
   -webkit-user-select: text;
   user-select: text;
   -webkit-touch-callout: default;

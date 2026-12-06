@@ -282,9 +282,10 @@ export function createWordView({
           bookmark,
           origin: layer.origin,
           relation: layer.relation,
-          depth: layer.depth
+          depth: layer.depth,
+          askAi: { kind: "word", subject: word.word }
         })
-      : backTopbar({ label: `单词 · ${word.level}`, title: word.word, bookmark, share: true });
+      : backTopbar({ label: `单词 · ${word.level}`, title: word.word, bookmark, share: true, askAi: { kind: "word", subject: word.word } });
     return `
       ${header}
       <main class="result-page">
@@ -304,8 +305,11 @@ export function createWordView({
             <span class="ipa">${esc(word.phonetic || "—")}</span>
             <span class="dot-sep"></span>
             ${wordPosSwitchHtml(wordPosGroups(word))}
-            <button class="speak-btn" type="button" data-action="speak" data-text="${attr(word.word)}">${icon("volume")} 发音</button>
-            <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy-text="${attr(word.word)}" aria-label="复制单词" title="复制单词">${icon("copy")}</button>
+            <span class="subrow-tools">
+              <button class="speak-btn" type="button" data-action="speak" data-text="${attr(word.word)}" aria-label="发音" title="发音">${icon("volume")}<span class="speak-label">发音</span></button>
+              <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(word.word)}" aria-label="重生成语音" title="跳过语音缓存，重新生成一次朗读">${icon("regenAudio")}</button>
+              <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy-text="${attr(word.word)}" aria-label="复制单词" title="复制单词">${icon("copy")}</button>
+            </span>
           </div>
           <div class="word-lead-stack">
             ${pureEn
@@ -433,14 +437,11 @@ export function createWordView({
         ${practiceBlockHtml ? practiceBlockHtml({ kind: "word", term: word.word, gloss: word.translation || "", short: word.short || "", blockNo: nextNo() }) : ""}
 
         ${reclassifyRow("word")}
+        ${(hasModelConfig() || word.source !== "demo") ? `
         <div class="page-actions reveal" style="--d:3.2">
-          <button class="btn btn-primary${isSavedKey(bookmark) ? " is-saved" : ""}" type="button" data-action="save" data-save-label="收藏单词" aria-pressed="${isSavedKey(bookmark)}">${icon("bookmark")} ${isSavedKey(bookmark) ? "已收藏" : "收藏单词"}</button>
-          ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="ask-ai-about" data-kind="word" data-subject="${attr(word.word)}">${icon("sparkle")} 向 AI 提问</button>` : ""}
-          <button class="btn btn-secondary" type="button" data-action="copy">${icon("copy")} 复制</button>
           ${hasModelConfig() ? `<button class="btn btn-secondary" type="button" data-action="regenerate-word">${icon("refresh")} 重新生成词条</button>` : ""}
-          <button class="btn btn-secondary" type="button" data-action="regenerate-audio" data-text="${attr(word.word)}" title="跳过语音缓存，重新生成一次朗读">${icon("volume")} 重生成语音</button>
           ${word.source !== "demo" ? `<button class="btn btn-secondary word-delete" type="button" data-action="delete-word-cache" data-word="${attr(word.word)}">${icon("trash")} 删除缓存</button>` : ""}
-        </div>
+        </div>` : ""}
         ${genFooter}
       </main>`;
   }
