@@ -20,7 +20,7 @@ in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); this file only covers themes.
 Load order in `index.html`: `css/styles.css` → `css/theme.css` →
 `css/themes/still.css` → `css/themes/constructivist.css` → `css/themes/swiss-lab.css` →
 `css/themes/topo-acid.css` → `css/themes/archive-grid.css` → `css/themes/retro-stub.css` →
-`css/themes/oxford-press.css` (all theme sheets ship with `media="not all"` and only the active theme unlocks to `media="all"`) → `css/print-reader.css` → `css/pure-en-serif.css` → `css/native-app.css`,
+`css/themes/folio-press.css` (all theme sheets ship with `media="not all"` and only the active theme unlocks to `media="all"`) → `css/print-reader.css` → `css/pure-en-serif.css` → `css/native-app.css`,
 then `js/data.js`, `js/theme.js`, `js/content.js`, `js/prompts.js`, `js/llm-client.js`,
 `js/i18n.js`, `vendor/idb.js`, `js/wordbooks.js`, `js/doc-parser.js`, `js/doc-reader.js`,
 `js/native-bridge.js`, and `<script type="module" src="js/app.js">`. Theme files therefore
@@ -75,7 +75,7 @@ bottom corner as a multiply-blended watermark.
 | `topo-acid` | Topo Acid | industrial field terminal | square, cut corners, one signal yellow |
 | `archive-grid` | Archive Grid | analysis OS windows, paper + one acid green | square windows, mono labels, scan line |
 | `retro-stub` | Retro Stub | ticket stubs and collage, cream + teal + one red stamp | cut corners, double rules, perforations |
-| `oxford-press` | Oxford Press | British dictionary press: warm rag paper, racing green, claret & gilt | crisp bookplate radii, double rules, self-hosted literary serifs |
+| `folio-press` | Folio Press | British dictionary press: warm rag paper, racing green, claret & gilt | crisp bookplate radii, double rules, self-hosted literary serifs |
 
 Topo Acid is the most opinionated one, so it is the best example of what a theme
 may own: it flattens every radius with a single `[data-theme="topo-acid"] *`

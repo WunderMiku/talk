@@ -952,7 +952,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
   });
 
   s.test("all 8 themes keep wide-screen salon below search/daily and keep 3-mode indicator behind text with zero drift", async (state, t) => {
-    const themes = ["paper", "still", "constructivist", "swiss-lab", "topo-acid", "archive-grid", "retro-stub", "oxford-press"];
+    const themes = ["paper", "still", "constructivist", "swiss-lab", "topo-acid", "archive-grid", "retro-stub", "folio-press"];
 
     // 1. Desktop (1280x800): salon stays strictly between search/daily and footer; indicator aligns & stays behind active text.
     const desktop = await state.env.newPage({ viewport: { width: 1280, height: 800 } });
@@ -2429,7 +2429,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(page.errors).toEqual([]);
   });
 
-  s.test("Oxford Press theme in pure-en has zero Paper neon leakage, L0 tabs preserve drafts, and deckAutoSpeak persists", async (state, t) => {
+  s.test("Folio Press theme in pure-en has zero Paper neon leakage, L0 tabs preserve drafts, and deckAutoSpeak persists", async (state, t) => {
     const page = await state.env.newPage();
     await page.open("/");
 
@@ -2453,11 +2453,11 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click('[data-setting="deckAutoSpeak"]');
     await page.click('[data-action="settings-tab"][data-tab="appearance"]');
     await page.click('[data-action="lang"][data-lang="pure-en"]');
-    await page.click('[data-action="theme"][data-theme="oxford-press"]');
+    await page.click('[data-action="theme"][data-theme="folio-press"]');
     await page.click('[data-action="save-settings"]');
     await page.waitForSelector(".sheet-backdrop", { state: "hidden" });
 
-    // 3. Check Oxford Press Home hero italic & daily card contrast, then open word page in pure-en.
+    // 3. Check Folio Press Home hero italic & daily card contrast, then open word page in pure-en.
     await page.click('[data-action="module"][data-module="dictionary"]');
     const oxHome = await page.evaluate(() => {
       const em = document.querySelector(".home-title em");
@@ -2477,7 +2477,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click(".search-submit");
     await page.waitForPage("word");
     const ox = await page.evaluate(() => {
-      const link = document.querySelector('link[href*="oxford-press.css"]');
+      const link = document.querySelector('link[href*="folio-press.css"]');
       const syn = document.querySelector(".relation-card.syn");
       const ant = document.querySelector(".relation-card.ant");
       const mem = document.querySelector(".memory-card");
@@ -2495,7 +2495,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
         deckAutoSpeak: Boolean(prefs.deckAutoSpeak)
       };
     });
-    t.expect(ox.theme).toBe("oxford-press");
+    t.expect(ox.theme).toBe("folio-press");
     t.expect(ox.media).toBe("all");
     t.expect(ox.hasNeonLime).toBe(false);
     t.expect(ox.hasPaperLavender).toBe(false);

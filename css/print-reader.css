@@ -1830,7 +1830,7 @@
     page-break-after: auto !important;
   }
 
-  /* Classic Broadsheet / Literary Periodical Masthead (Oxford Double Rule) */
+  /* Classic Broadsheet / Literary Periodical Masthead (Classic Double Rule) */
   .pdf-masthead {
     display: flex !important;
     align-items: baseline !important;

@@ -37,7 +37,7 @@
 | **长文精读本** | 粘贴或导入英文长文 / Markdown，或直接从 **RSS 订阅源**点开文章进入独立精读子页面（切出再切回自动归位入口页并保留草稿）；自动生成全文导读、精读前提示、逐段精读与降阶版对照，**切换语言后自动按需补全缺失译注**；行内点词底部速查、一键收藏、导出**经典外刊版式可装订 PDF** |
 | **词汇书库** | 历史与收藏统一收进时钟抽屉，内置「密集书库」与自定义分册，支持 **AI 自动归类（13 域规范分类 · 零丢失审计）**、后台并发批量预加载、词册左右滑动速刷以及 `.txt` / CSV / JSON 导入导出 |
 | **主题沙龙 & RSS 来信** | 首页每日一词（自动过滤贬义词 + 东西方节日彩蛋）、支持固定一个 **RSS 订阅源**展示编辑部风格最新文章，以及 AI 策展「主题词展」与 1080px 分享长图 |
-| **八套完整主题** | Paper、Still、Constructivist、Swiss Lab、Topo Acid、Archive Grid、Retro Stub、Oxford Press，支持惰性按需激活、一键切换、**各主题专属平板顶部装饰纹样**与中文 / English / Pure English 三档语言模式 |
+| **八套完整主题** | Paper、Still、Constructivist、Swiss Lab、Topo Acid、Archive Grid、Retro Stub、Folio Press，支持惰性按需激活、一键切换、**各主题专属平板顶部装饰纹样**与中文 / English / Pure English 三档语言模式 |
 | **三大原生模型协议** | 原生支持 **OpenAI 兼容**、**Anthropic (Claude Messages API)**、**Google Gemini**，支持拉取模型列表、扩展思考配置与一键连通测试 |
 | **多端与离线** | PWA 离线可用 + Capacitor 打包 **Android 原生 APK**（**L1 右侧推入栈、左边缘跟手右滑返回、平板横屏左侧导航栏与安全区适配**）；全量 IndexedDB 永久缓存，支持 JSON 备份恢复 |
 
@@ -109,7 +109,7 @@
 | **Topo Acid** | 工业终端：纸白切角面板与唯一信号黄 |
 | **Archive Grid** | 实验记录终端：细线窗口与酸性绿高亮 |
 | **Retro Stub** | 票根拼贴：米纸、墨线、检票章与虚线路线 |
-| **Oxford Press** | 英伦辞书：温润书纸、英国赛车绿、勃艮第酒红与经典衬线排印（专为 Pure English 细读打磨） |
+| **Folio Press** | 英伦辞书：温润书纸、英国赛车绿、勃艮第酒红与经典衬线排印（专为 Pure English 细读打磨） |
 
 <p align="center">
   <img src="docs/screenshots/home-paper.jpg" width="265" alt="Paper 主题">
@@ -187,7 +187,7 @@ css/styles.css            核心布局、排版 token（--lh-display*）、组�
 css/print-reader.css      长文精读本与 PDF 打印装订样式
 css/pure-en-serif.css     Pure English 文艺衬线字体系统（Fraunces + Newsreader）与防方框中文回落
 css/native-app.css        Capacitor Android 原生壳层样式（X 风格极简底栏、平板横屏左侧栏、字号底线与安全区适配）
-css/themes/               其余七套主题覆盖（still / constructivist / swiss-lab / topo-acid / archive-grid / retro-stub / oxford-press）
+css/themes/               其余七套主题覆盖（still / constructivist / swiss-lab / topo-acid / archive-grid / retro-stub / folio-press）
 fonts/                    自托管 SIL OFL-1.1 可变衬线字体（Fraunces + Newsreader WOFF2）与开源许可
 js/llm-client.js          统一模型传输层（OpenAI / Anthropic Claude / Gemini 流式、重试与探测）
 js/app.js                 应用入口：依赖装配、L0 三 Tab 保活路由、L1 推入详情栈与 __TALK_BRIDGE__

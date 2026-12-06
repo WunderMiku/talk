@@ -1361,13 +1361,13 @@ html.is-native-app .module-btn.active::after {
   transform: translateX(-50%);
 }
 
-html.is-native-app[data-theme="oxford-press"] .module-btn.active,
-html.is-native-app[data-theme="oxford-press"] .app .module-btn.active {
-  color: var(--ox-green) !important;
+html.is-native-app[data-theme="folio-press"] .module-btn.active,
+html.is-native-app[data-theme="folio-press"] .app .module-btn.active {
+  color: var(--fp-green) !important;
 }
 
-html.is-native-app[data-theme="oxford-press"] .module-btn.active::after {
-  background: var(--ox-green);
+html.is-native-app[data-theme="folio-press"] .module-btn.active::after {
+  background: var(--fp-green);
 }
 
 html.is-native-app[data-theme="constructivist"] .module-btn.active,

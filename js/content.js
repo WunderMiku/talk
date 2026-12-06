@@ -573,14 +573,14 @@ window.TALK_CONTENT.themeCopy["archive-grid"] = {
   }
 };
 
-window.TALK_CONTENT.themeCopy["oxford-press"] = {
+window.TALK_CONTENT.themeCopy["folio-press"] = {
   modules: {
     dictionary: "辞典",
     translator: "译稿",
     reader: "精读"
   },
   home: {
-    eyebrow: "OXFORD PRESS · IN CONTEXT",
+    eyebrow: "FOLIO PRESS · IN CONTEXT",
     titleLead: "把词，",
     titleAccent: "细读。",
     lede: "从词源、语域到分寸——像翻开一页精装英伦辞书，把每个词放回它的句子里。",
@@ -597,7 +597,7 @@ window.TALK_CONTENT.themeCopy["oxford-press"] = {
     moodSectionKicker: "按语境翻阅",
     moodSectionTitle: "随卷漫游",
     footerLeft: "字句有分寸，语境见真意",
-    footerRight: "牛津印本 · 精装排印"
+    footerRight: "精装印本 · 英伦排印"
   },
   translator: {
     kicker: "多语域改写 · 中 / EN",
@@ -611,7 +611,7 @@ window.TALK_CONTENT.themeCopy["oxford-press"] = {
   },
   themeSalon: {
     kicker: "印本 · 主题沙龙",
-    brand: "OXFORD PRESS",
+    brand: "FOLIO PRESS",
     masthead: "COMMONPLACE BOOK",
     editionLabel: "选刊特辑",
     leadLabel: "FOLIO",
@@ -630,7 +630,7 @@ window.TALK_CONTENT.themeCopy["oxford-press"] = {
     sceneLabel: "语境"
   },
   settings: {
-    kicker: "OXFORD PRESS / EDITION",
+    kicker: "FOLIO PRESS / EDITION",
     title: "装帧与偏好",
     tabs: [
       ["model", "模型"],

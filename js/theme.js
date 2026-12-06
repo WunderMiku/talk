@@ -94,14 +94,14 @@
       description: "票根拼贴：米纸、墨线、检票章与一条虚线路线",
       exampleStyle: "旅途与票根口吻的英语"
     },
-    "oxford-press": {
-      id: "oxford-press",
-      label: "Oxford Press",
+    "folio-press": {
+      id: "folio-press",
+      label: "Folio Press",
       themeColor: "#f6f1e6",
       accent: "#1c4a38",
       accentFill: "#1c4a38",
-      css: "css/themes/oxford-press.css",
-      copyKey: "oxford-press",
+      css: "css/themes/folio-press.css",
+      copyKey: "folio-press",
       description: "英伦辞书：温润书纸、英国赛车绿与经典衬线排印",
       exampleStyle: "克制优雅、注重措辞分寸的英式书面英语"
     }

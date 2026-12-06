@@ -224,7 +224,7 @@
     "按语境翻阅": "Browse by register",
     "随卷漫游": "Wander the shelf",
     "字句有分寸，语境见真意": "Precision in phrasing, clarity in context",
-    "牛津印本 · 精装排印": "Oxford Press · Bound edition",
+    "精装印本 · 英伦排印": "Folio Press · Bound edition",
     "装帧与偏好": "Binding & preferences",
     "装帧": "Binding",
     "典藏": "Archive",
