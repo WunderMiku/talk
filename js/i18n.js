@@ -262,6 +262,7 @@
     "你的句子": "Your line",
     "用对了": "Landed",
     "语境缝隙": "Gap",
+    "更进一步": "Next level",
     "母语顺手说": "Native recast",
     "母语编辑视角 · 校验搭配、语域与中式直译": "Native editor review · collocation, register & phrasing",
     "RSS 订阅": "RSS feeds",
@@ -1827,9 +1828,22 @@
     if (!root) return;
     prunePendingWithin(root);
     walk(root);
-    // Drain any synchronous records produced by our own walk so MutationObserver
-    // doesn't schedule a redundant pass 60ms later.
-    if (observer && typeof observer.takeRecords === "function") observer.takeRecords();
+    // Drain synchronous records caused by our own walk inside `root`, while
+    // keeping any pending mutations outside `root` (e.g. sheet header / tabs).
+    if (observer && typeof observer.takeRecords === "function") {
+      const records = observer.takeRecords();
+      for (const record of records) {
+        const target = record.target;
+        const insideRoot = target === root || (root.contains && root.contains(target));
+        if (insideRoot) continue;
+        record.addedNodes.forEach((node) => {
+          if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE) pendingRoots.add(node);
+        });
+      }
+      if (pendingRoots.size && !timer) {
+        timer = window.setTimeout(flushPending, 60);
+      }
+    }
   }
 
   function flushPending() {

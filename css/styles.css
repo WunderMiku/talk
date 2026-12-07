@@ -12708,6 +12708,12 @@ html[lang="en"] .translator-title em {
   color: var(--coral);
 }
 
+.practice-row-tag.is-polish {
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--paper-deep) 65%, transparent);
+  color: var(--ink-soft);
+}
+
 .practice-row-tag.is-native {
   border-color: var(--ink);
   background: var(--ink);

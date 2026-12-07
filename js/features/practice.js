@@ -101,6 +101,18 @@ function demoPracticeFeedback({ kind, term, attempt }) {
   }, cleanAttempt);
 }
 
+const NO_OP_GAP_RE = /^(?:暂无|无|没有|无需修改|不需要修改|不用改|很自然|已经很自然|none|n\/a|no\s*(?:changes?|gap|gaps|issues?)\s*(?:needed)?)[。.!！\s]*$/i;
+
+export function practiceGapRowHtml(fb) {
+  const gap = String(fb?.gap || "").trim();
+  if (!gap) return "";
+  if (fb?.verdict === "natural") {
+    if (NO_OP_GAP_RE.test(gap)) return "";
+    return `<p class="practice-row"><span class="practice-row-tag is-polish">更进一步</span><span>${esc(gap)}</span></p>`;
+  }
+  return `<p class="practice-row"><span class="practice-row-tag is-gap">语境缝隙</span><span>${esc(gap)}</span></p>`;
+}
+
 export function createPracticeFeature({
   state,
   llm,
@@ -157,7 +169,7 @@ export function createPracticeFeature({
         </div>
         ${fb.attempt ? `<p class="practice-your-line"><span class="practice-row-tag">你的句子</span><span class="practice-your-text">${esc(fb.attempt)}</span></p>` : ""}
         ${fb.worked ? `<p class="practice-row"><span class="practice-row-tag is-ok">用对了</span><span>${esc(fb.worked)}</span></p>` : ""}
-        ${fb.gap ? `<p class="practice-row"><span class="practice-row-tag is-gap">语境缝隙</span><span>${esc(fb.gap)}</span></p>` : ""}
+        ${practiceGapRowHtml(fb)}
         ${fb.natural ? `
         <div class="practice-natural-box">
           <div class="practice-natural-head">

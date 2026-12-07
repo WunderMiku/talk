@@ -87,6 +87,7 @@ export function createSheetController({
       sheetAnimToken += 1;
       syncSheetHead(sheetEl, { kicker, title, backAction, backLabel });
       if (!reuse) resetSheetBody(sheetEl);
+      if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(sheetEl);
       state.sheetOpen = true;
       updateScrollLock();
       backdropEl.classList.add("show");
@@ -119,6 +120,7 @@ export function createSheetController({
       backdropEl.hidden = false;
       sheetEl.hidden = false;
     }
+    if (window.TALK_I18N?.isEnglish && sheetEl) window.TALK_I18N.apply(sheetEl);
 
     state.sheetOpen = true;
     updateScrollLock();

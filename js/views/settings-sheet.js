@@ -723,7 +723,7 @@ export function createSettingsSheet({
     const currentThemeId = window.TALK_THEME.current().id;
     return `
       <section class="settings-card">
-        <div class="settings-inline-row">
+        <div class="settings-block">
           <div class="settings-row-label">
             <strong>界面语言</strong>
             <span>仅切换界面文字，词条解析保持双语</span>
@@ -1262,7 +1262,7 @@ export function createSettingsSheet({
       existingPane.innerHTML = paneHtml;
       if (prevScroll > 0) holder.scrollTop = prevScroll;
       if (window.TALK_I18N?.isEnglish) {
-        window.TALK_I18N.apply(existingPane);
+        window.TALK_I18N.apply(overlayRoot || document.body);
       }
     } else {
       holder.innerHTML = `

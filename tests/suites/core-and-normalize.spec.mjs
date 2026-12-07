@@ -48,6 +48,7 @@ import {
   isSummaryOnlyArticle,
   extractArticleFromHtml
 } from "../../js/features/rss.js";
+import { practiceGapRowHtml } from "../../js/features/practice.js";
 
 suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s) => {
   s.test("detectParadigm, sanitizeQuery, posAbbr and slug helpers handle edge inputs", async (_state, t) => {
@@ -598,5 +599,26 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
       }
     }
     t.expect(pickRandomOtherIndex(1, 0)).toBe(0);
+  });
+
+  s.test("practiceGapRowHtml softens or hides the gap tag when verdict is natural", async (_state, t) => {
+    const polishHtml = practiceGapRowHtml({
+      verdict: "natural",
+      gap: "表达非常标准且自然，无需修改；若追求更强烈的决心，可将 aim to 替换为 aspire to be。"
+    });
+    t.expect(polishHtml).toContain("is-polish");
+    t.expect(polishHtml).toContain("更进一步");
+    t.expect(polishHtml.includes("is-gap")).toBe(false);
+    t.expect(polishHtml.includes("语境缝隙")).toBe(false);
+
+    t.expect(practiceGapRowHtml({ verdict: "natural", gap: "无需修改。" })).toBe("");
+    t.expect(practiceGapRowHtml({ verdict: "natural", gap: "" })).toBe("");
+
+    const gapHtml = practiceGapRowHtml({
+      verdict: "almost",
+      gap: "happen 不能直接接宾语。"
+    });
+    t.expect(gapHtml).toContain("is-gap");
+    t.expect(gapHtml).toContain("语境缝隙");
   });
 });

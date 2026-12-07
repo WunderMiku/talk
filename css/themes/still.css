@@ -395,7 +395,8 @@
 }
 
 [data-theme="still"] .practice-row-tag.is-ok,
-[data-theme="still"] .practice-row-tag.is-gap {
+[data-theme="still"] .practice-row-tag.is-gap,
+[data-theme="still"] .practice-row-tag.is-polish {
   border-color: var(--line-strong);
   background: var(--paper-deep);
   color: var(--ink);

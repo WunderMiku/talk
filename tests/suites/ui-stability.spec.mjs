@@ -764,18 +764,29 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
   });
 
   s.test("L2-first mode promotes English definitions with tap-to-reveal Chinese, and Pushed Output practice diagnoses & persists attempts", async (state, t) => {
-    state.env.server.mock.on(
+    state.env.server.mock.queue(
       { task: "practice" },
-      {
-        content: {
-          verdict: "almost",
-          verdictLabel: "意思通 · 搭配略生",
-          worked: "准确抓住了 serendipity 的“意外之喜”语境。",
-          gap: "英文里通常不说 happen a serendipity，更自然是 pure serendipity 或 by serendipity。",
-          natural: "Finding that little bookshop in the rain was pure serendipity.",
-          alt: { label: "更口语", en: "Honestly, stumbling onto that bookshop was total serendipity." }
+      [
+        {
+          content: {
+            verdict: "almost",
+            verdictLabel: "意思通 · 搭配略生",
+            worked: "准确抓住了 serendipity 的“意外之喜”语境。",
+            gap: "英文里通常不说 happen a serendipity，更自然是 pure serendipity 或 by serendipity。",
+            natural: "Finding that little bookshop in the rain was pure serendipity.",
+            alt: { label: "更口语", en: "Honestly, stumbling onto that bookshop was total serendipity." }
+          }
+        },
+        {
+          content: {
+            verdict: "natural",
+            verdictLabel: "地道自然",
+            worked: "用词准确，语序自然。",
+            gap: "表达非常标准且自然，无需修改；若追求更强烈的质感，可换成 pure serendipity。",
+            natural: "Finding that bookshop was pure serendipity."
+          }
         }
-      }
+      ]
     );
 
     const page = await state.env.newPage();
@@ -886,6 +897,16 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.click('[data-action="practice-again"]');
     const prefilled = await page.evaluate(() => document.querySelector(".practice-input")?.value || "");
     t.expect(prefilled).toBe("Finding that bookshop happened a serendipity.");
+
+    // Submitting a natural line uses calm "更进一步" (.is-polish) rather than reddish "语境缝隙" (.is-gap).
+    await page.fill(".practice-input", "Finding that bookshop was serendipity.");
+    await page.click(".practice-submit");
+    await page.waitForFunction(() => Boolean(document.querySelector(".practice-row-tag.is-polish")));
+    const naturalPractice = await page.evaluate(() => ({
+      polishTag: document.querySelector(".practice-row-tag.is-polish")?.textContent?.trim() || "",
+      gapCount: document.querySelectorAll(".practice-row-tag.is-gap").length
+    }));
+    t.expect(naturalPractice).toEqual({ polishTag: "更进一步", gapCount: 0 });
 
     // 3. Sentence page also carries the L2-first toggle and veils its Chinese translation & segmented flow glosses.
     await page.open("/#/sentence/science-serendipity");
@@ -1693,9 +1714,28 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     const langState = await page.evaluate(() => ({
       lang: document.documentElement.lang,
       mode: document.documentElement.dataset.langMode,
-      settingsHasCjk: /[\u4e00-\u9fff]/.test(document.querySelector(".settings-sheet")?.innerText || "")
+      sheetHasCjk: /[\u4e00-\u9fff]/.test(document.querySelector(".sheet")?.innerText || "")
     }));
-    t.expect(langState).toEqual({ lang: "en", mode: "pure-en", settingsHasCjk: false });
+    t.expect(langState).toEqual({ lang: "en", mode: "pure-en", sheetHasCjk: false });
+
+    // Switching tabs inside Pure English Settings must keep .sheet-head & .settings-tabs in English.
+    for (const tabId of ["reading", "data", "model", "appearance"]) {
+      await page.click(`[data-action="settings-tab"][data-tab="${tabId}"]`);
+      const tabHasCjk = await page.evaluate(() => /[\u4e00-\u9fff]/.test(document.querySelector(".sheet")?.innerText || ""));
+      t.expect(tabHasCjk).toBe(false);
+    }
+
+    // Close settings, reload in Pure English, reopen Settings & switch tabs: zero CJK allowed anywhere in .sheet!
+    await page.click('[data-action="save-settings"]');
+    await page.reload();
+    await page.waitForSelector('[data-page="home"]');
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    for (const tabId of ["reading", "appearance", "data"]) {
+      await page.click(`[data-action="settings-tab"][data-tab="${tabId}"]`);
+      const afterReloadCjk = await page.evaluate(() => /[\u4e00-\u9fff]/.test(document.querySelector(".sheet")?.innerText || ""));
+      t.expect(afterReloadCjk).toBe(false);
+    }
 
     // Close settings and verify Home (Daily Word + Theme Salon) has zero Chinese & larger Salon English.
     await page.click('[data-action="save-settings"]');
