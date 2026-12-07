@@ -7,6 +7,8 @@ import {
   QWEN_TTS_PRESETS,
   normalizeCustomTtsPresets,
   normalizeQwenVoice,
+  supportsQwenInstruction,
+  qwenAudioCacheKey,
   classifySpeechScope,
   buildQwenTtsInstruction,
   qwenTtsEndpoint
@@ -54,6 +56,39 @@ suite("tts · qwen-audio-3.1-tts-flash presets, accents & pronunciation guard", 
     t.expect(classifySpeechScope("in the nick of time")).toBe("chunk");
     t.expect(classifySpeechScope("The currency depreciated sharply against the dollar.")).toBe("sentence");
     t.expect(classifySpeechScope("你好世界")).toBe("zh");
+
+    t.expect(supportsQwenInstruction("qwen-audio-3.1-tts-flash")).toBe(true);
+    t.expect(supportsQwenInstruction("qwen3-tts-instruct-flash")).toBe(true);
+    t.expect(supportsQwenInstruction("qwen3-tts-flash")).toBe(false);
+
+    // Legacy non-instruct or uninstructed configs bind strictly to model+voice+text
+    // so switching back hits existing talk.audio.v1 entries without a version bump.
+    const legacyInstr = buildQwenTtsInstruction({
+      instruction: "",
+      text: "serendipity",
+      voice: "longanhuan_v3.1",
+      model: "qwen-audio-3.1-tts-plus"
+    });
+    t.expect(legacyInstr).toBe("");
+    t.expect(qwenAudioCacheKey({
+      model: "qwen-audio-3.1-tts-plus",
+      voice: "longanhuan_v3.1",
+      instruction: legacyInstr,
+      text: "serendipity"
+    })).toBe("qwen|qwen-audio-3.1-tts-plus|longanhuan_v3.1|serendipity|v4");
+
+    t.expect(buildQwenTtsInstruction({
+      instruction: "ignored on non-instruct model",
+      text: "serendipity",
+      voice: "Cherry",
+      model: "qwen3-tts-flash"
+    })).toBe("");
+    t.expect(qwenAudioCacheKey({
+      model: "qwen3-tts-flash",
+      voice: "Cherry",
+      instruction: "",
+      text: "serendipity"
+    })).toBe("qwen|qwen3-tts-flash|Cherry|serendipity|v4");
 
     const customList = normalizeCustomTtsPresets([
       { name: "睡前轻声", model: "qwen-audio-3.1-tts-flash", voice: "Cindy", instruction: "Soft calm tone" },

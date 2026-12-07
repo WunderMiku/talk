@@ -7,7 +7,7 @@ import { $, $$, detectSourceLanguage, secureRemoteUrl } from "../core/utils.js";
 const SILENT_AUDIO = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const AUDIO_DB_NAME = "talk.audio.v1";
 const AUDIO_DB_STORE = "audio";
-const AUDIO_CACHE_VERSION = "v5";
+const AUDIO_CACHE_VERSION = "v4";
 
 export const DEFAULT_QWEN_TTS_MODEL = "qwen-audio-3.1-tts-flash";
 export const DEFAULT_QWEN_TTS_VOICE = "Cindy_v3.1";
@@ -247,12 +247,23 @@ export function voiceAccentLabel(voice = DEFAULT_QWEN_TTS_VOICE) {
   return "standard English";
 }
 
+export function supportsQwenInstruction(model = DEFAULT_QWEN_TTS_MODEL) {
+  const m = String(model || "").trim();
+  if (/^qwen3-tts/i.test(m)) return /instruct/i.test(m);
+  return true;
+}
+
 export function buildQwenTtsInstruction({
   instruction = "",
   text = "",
-  voice = DEFAULT_QWEN_TTS_VOICE
+  voice = DEFAULT_QWEN_TTS_VOICE,
+  model = DEFAULT_QWEN_TTS_MODEL
 } = {}) {
+  if (!supportsQwenInstruction(model)) return "";
   const base = String(instruction || "").trim();
+  // Legacy qwen-audio-3.1-tts-plus without an explicit instruction stays uninstructed
+  // so switching back to pre-existing configs hits prior cached audio directly.
+  if (!base && /^qwen-audio-3\.1-tts-plus$/i.test(String(model || "").trim())) return "";
   const scope = classifySpeechScope(text);
   if (scope === "word" || scope === "chunk") {
     const accent = voiceAccentLabel(voice);
@@ -261,6 +272,20 @@ export function buildQwenTtsInstruction({
     return base ? `${base.replace(/[。.!！]+$/, "")}. ${accuracyRule}` : accuracyRule;
   }
   return base;
+}
+
+export function qwenAudioCacheKey({
+  model = DEFAULT_QWEN_TTS_MODEL,
+  voice = DEFAULT_QWEN_TTS_VOICE,
+  instruction = "",
+  text = ""
+} = {}) {
+  const m = String(model || DEFAULT_QWEN_TTS_MODEL).trim();
+  const v = normalizeQwenVoice(voice, m);
+  const instr = String(instruction || "").trim();
+  return instr
+    ? `qwen|${m}|${v}|${hashText(instr)}|${text}|${AUDIO_CACHE_VERSION}`
+    : `qwen|${m}|${v}|${text}|${AUDIO_CACHE_VERSION}`;
 }
 
 function hashText(value) {
@@ -556,10 +581,15 @@ export function createTtsController({ state, usableApiKey, toast }) {
     const effectiveInstruction = buildQwenTtsInstruction({
       instruction: rawInstruct,
       text,
-      voice
+      voice,
+      model
     });
-    const instrKey = effectiveInstruction ? hashText(effectiveInstruction) : "plain";
-    const cacheKey = `qwen|${model}|${voice}|${instrKey}|${text}|${AUDIO_CACHE_VERSION}`;
+    const cacheKey = qwenAudioCacheKey({
+      model,
+      voice,
+      instruction: effectiveInstruction,
+      text
+    });
     if (!bypassCache) {
       const cached = await getCachedAudio(cacheKey);
       if (token !== speakSeq) return "aborted";
