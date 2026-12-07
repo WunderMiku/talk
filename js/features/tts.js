@@ -7,7 +7,220 @@ import { $, $$, detectSourceLanguage, secureRemoteUrl } from "../core/utils.js";
 const SILENT_AUDIO = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const AUDIO_DB_NAME = "talk.audio.v1";
 const AUDIO_DB_STORE = "audio";
-const AUDIO_CACHE_VERSION = "v4";
+const AUDIO_CACHE_VERSION = "v5";
+
+export const DEFAULT_QWEN_TTS_MODEL = "qwen-audio-3.1-tts-flash";
+export const DEFAULT_QWEN_TTS_VOICE = "Cindy_v3.1";
+export const DEFAULT_QWEN_TTS_PRESET = "cindy-companion";
+
+const KNOWN_V31_VOICES = {
+  cindy: "Cindy_v3.1",
+  abby: "Abby_v3.1",
+  annie: "Annie_v3.1",
+  ava: "Ava_v3.1",
+  beth: "Beth_v3.1",
+  betty: "Betty_v3.1",
+  cally: "Cally_v3.1",
+  donna: "Donna_v3.1",
+  andy: "Andy_v3.1",
+  brian: "Brian_v3.1",
+  david: "David_v3.1",
+  emily: "Emily_v3.1",
+  luna: "Luna_v3.1",
+  eric: "Eric_v3.1",
+  luca: "Luca_v3.1",
+  longanhuan: "longanhuan_v3.1",
+  longanlingxin: "longanlingxin_v3.1"
+};
+
+const BRITISH_VOICE_RE = /^(Emily|Luna|Eric|Luca)(_v3\.1)?$/i;
+const AMERICAN_VOICE_RE = /^(Cindy|Abby|Annie|Ava|Beth|Betty|Cally|Donna|Andy|Brian|David)(_v3\.1)?$/i;
+
+export const QWEN_TTS_ACCENTS = [
+  { id: "all", label: "全部场景" },
+  { id: "us", label: "美式发音" },
+  { id: "uk", label: "英式发音" },
+  { id: "bilingual", label: "中英双语" }
+];
+
+// Complete, zero-guesswork scene bundles (model + voice + tone instruction).
+// Every preset pairs clear articulation with its scene mood; short words and
+// chunks additionally receive a strict pronunciation accuracy guard at runtime.
+export const QWEN_TTS_PRESETS = [
+  {
+    id: "cindy-companion",
+    name: "Cindy · 亲切陪学",
+    accent: "us",
+    badge: "默认 · 美音",
+    summary: "美式女声 · 温和清亮，查词与日常例句首选",
+    model: DEFAULT_QWEN_TTS_MODEL,
+    voice: "Cindy_v3.1",
+    instruction: "Speak as a warm, approachable American English study partner with crisp, accurate pronunciation, steady natural pacing, and clear articulation."
+  },
+  {
+    id: "cindy-flashcard",
+    name: "Cindy · 刷词跟读",
+    accent: "us",
+    badge: "刷词 · 美音",
+    summary: "美式女声 · 咬字干脆利落，适合词册速刷",
+    model: DEFAULT_QWEN_TTS_MODEL,
+    voice: "Cindy_v3.1",
+    instruction: "Speak in bright, crisp American English with clean syllable separation, well-defined consonant endings, and clear phrasing ideal for vocabulary shadowing."
+  },
+  {
+    id: "abby-chat",
+    name: "Abby · 日常美语",
+    accent: "us",
+    badge: "口语 · 美音",
+    summary: "美式女声 · 自然松弛，适合习语与日常对话",
+    model: DEFAULT_QWEN_TTS_MODEL,
+    voice: "Abby_v3.1",
+    instruction: "Speak in relaxed, friendly everyday American English with natural conversational warmth while keeping every word clearly and accurately pronounced."
+  },
+  {
+    id: "brian-workplace",
+    name: "Brian · 商务沟通",
+    accent: "us",
+    badge: "职场 · 美音",
+    summary: "美式男声 · 沉稳得体，适合邮件与会议表达",
+    model: DEFAULT_QWEN_TTS_MODEL,
+    voice: "Brian_v3.1",
+    instruction: "Speak in a confident, polished American professional voice, calm and trustworthy, with balanced pacing and crisp articulation for workplace communication."
+  },
+  {
+    id: "david-lecture",
+    name: "David · 公开课讲解",
+    accent: "us",
+    badge: "讲解 · 美音",
+    summary: "美式男声 · 条理分明，适合长难句与科普",
+    model: DEFAULT_QWEN_TTS_MODEL,
+    voice: "David_v3.1",
+    instruction: "Speak like a clear, engaging American university lecturer with thoughtful emphasis, steady rhythm, and accurate standard pronunciation."
+  },
+  {
+    id: "donna-story",
+    name: "Donna · 舒缓夜读",
+    accent: "us",
+    badge: "故事 · 美音",
+    summary: "美式女声 · 柔和沉静，语速略缓适合文学细读",
+    model: DEFAULT_QWEN_TTS_MODEL,
+    voice: "Donna_v3.1",
+    instruction: "Speak in a gentle, soothing American storytelling tone at a slightly slower, unhurried pace while maintaining clean, accurate pronunciation on every word."
+  },
+  {
+    id: "emily-reader",
+    name: "Emily · 英伦精读",
+    accent: "uk",
+    badge: "精读 · 英音",
+    summary: "英式女声 · 从容典雅，贴合外刊长文与书评",
+    model: DEFAULT_QWEN_TTS_MODEL,
+    voice: "Emily_v3.1",
+    instruction: "Speak in poised, articulate British English (Received Pronunciation) with unhurried literary cadence and precise diction suited for close reading."
+  },
+  {
+    id: "eric-news",
+    name: "Eric · 新闻播报",
+    accent: "uk",
+    badge: "新闻 · 英音",
+    summary: "英式男声 · 干练客观，贴近 BBC / 经济学人",
+    model: DEFAULT_QWEN_TTS_MODEL,
+    voice: "Eric_v3.1",
+    instruction: "Deliver in a composed, authoritative British newsreader voice with crisp consonants, even rhythm, and accurate standard Received Pronunciation."
+  },
+  {
+    id: "luna-essay",
+    name: "Luna · 伦敦随笔",
+    accent: "uk",
+    badge: "随笔 · 英音",
+    summary: "英式女声 · 轻盈知性，适合散文与书信句子",
+    model: DEFAULT_QWEN_TTS_MODEL,
+    voice: "Luna_v3.1",
+    instruction: "Speak in warm, expressive British English with refined clarity, gentle cadence, and accurate Received Pronunciation."
+  },
+  {
+    id: "luca-debate",
+    name: "Luca · 学院思辨",
+    accent: "uk",
+    badge: "思辨 · 英音",
+    summary: "英式男声 · 清朗克制，适合观点阐述与长句",
+    model: DEFAULT_QWEN_TTS_MODEL,
+    voice: "Luca_v3.1",
+    instruction: "Speak in a crisp, thoughtful British academic voice with clear clause phrasing, measured pacing, and accurate Received Pronunciation."
+  },
+  {
+    id: "longanhuan-bilingual",
+    name: "龙安欢 · 中英双语",
+    accent: "bilingual",
+    badge: "双语 · 通用",
+    summary: "双语混排自然切换，兼顾中文释义与英文发音",
+    model: DEFAULT_QWEN_TTS_MODEL,
+    voice: "longanhuan_v3.1",
+    instruction: "Speak clearly and naturally across bilingual Chinese-English text, keeping accurate standard English pronunciation on every English word and phrase."
+  }
+];
+
+export const DEFAULT_QWEN_TTS_INSTRUCT = QWEN_TTS_PRESETS[0].instruction;
+
+export function qwenTtsPresetById(id) {
+  return QWEN_TTS_PRESETS.find((preset) => preset.id === id) || null;
+}
+
+export function normalizeQwenVoice(voice, model = DEFAULT_QWEN_TTS_MODEL) {
+  const raw = String(voice || "").trim();
+  const isQwen3 = /^qwen3-tts/i.test(String(model || ""));
+  if (isQwen3) {
+    if (!raw || /_v3\.1$/i.test(raw)) return "Cherry";
+    return raw;
+  }
+  if (!raw) return DEFAULT_QWEN_TTS_VOICE;
+  const bare = raw.replace(/_v3\.1$/i, "").toLowerCase();
+  return KNOWN_V31_VOICES[bare] || raw;
+}
+
+export function classifySpeechScope(text) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (!clean) return "empty";
+  if (detectSourceLanguage(clean) === "zh") return "zh";
+  const stripped = clean.replace(/^["'“”‘’「」(\[]+|["'“”‘’「」)\]]+$/g, "").trim();
+  const words = stripped.split(/\s+/).filter(Boolean);
+  const hasInternalBoundary = /[.!?]\s+[A-Za-z0-9"“'(]/.test(stripped);
+  const endsWithSentenceMark = /[.!?]$/.test(stripped);
+  if (words.length <= 1 && !hasInternalBoundary) return "word";
+  if (words.length <= 5 && !endsWithSentenceMark && !hasInternalBoundary) return "chunk";
+  return "sentence";
+}
+
+export function voiceAccentLabel(voice = DEFAULT_QWEN_TTS_VOICE) {
+  const clean = String(voice || "").trim();
+  if (BRITISH_VOICE_RE.test(clean)) return "British English (Received Pronunciation)";
+  if (AMERICAN_VOICE_RE.test(clean)) return "American English";
+  return "standard English";
+}
+
+export function buildQwenTtsInstruction({
+  instruction = "",
+  text = "",
+  voice = DEFAULT_QWEN_TTS_VOICE
+} = {}) {
+  const base = String(instruction || "").trim();
+  const scope = classifySpeechScope(text);
+  if (scope === "word" || scope === "chunk") {
+    const accent = voiceAccentLabel(voice);
+    const kindLabel = scope === "word" ? "isolated English word" : "short English phrase";
+    const accuracyRule = `For this ${kindLabel}, pronounce every syllable, primary stress, and consonant ending with dictionary-grade accuracy in ${accent} at a clear, unhurried pace; never slur, whisper, rush, or add extra sounds.`;
+    return base ? `${base.replace(/[。.!！]+$/, "")}. ${accuracyRule}` : accuracyRule;
+  }
+  return base;
+}
+
+function hashText(value) {
+  let h = 2166136261;
+  for (let i = 0; i < value.length; i += 1) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
 
 export function isQwenProfile(profile = {}) {
   return profile.id === "qwen" || /qianwenaiapi|dashscope|qwencloudapi/i.test(profile.baseUrl || "");
@@ -281,14 +494,22 @@ export function createTtsController({ state, usableApiKey, toast }) {
   async function speakQwen(text, button, cfg, { bypassCache = false, token = speakSeq } = {}) {
     const profile = qwenTtsProfile(cfg);
     if (!profile) throw new Error("还没有可用的 Qwen API 密钥，请先在模型设置里填写。");
-    const model = String(cfg.qwenTtsModel || "qwen-audio-3.1-tts-plus").trim();
+    const model = String(cfg.qwenTtsModel || DEFAULT_QWEN_TTS_MODEL).trim();
     const endpoint = qwenTtsEndpoint(profile, model);
     if (!endpoint) throw new Error("Qwen API 地址为空，无法定位语音接口。");
     const isQwen3 = /^qwen3-tts/i.test(model);
-    let voice = String(cfg.qwenTtsVoice || "").trim();
-    if (isQwen3 && (!voice || /^longanhuan/i.test(voice))) voice = "Cherry";
-    if (!voice) voice = "longanhuan_v3.1";
-    const cacheKey = `qwen|${model}|${voice}|${text}|${AUDIO_CACHE_VERSION}`;
+    const voice = normalizeQwenVoice(cfg.qwenTtsVoice, model);
+    const presetInstr = qwenTtsPresetById(cfg.qwenTtsPreset)?.instruction || "";
+    const rawInstruct = cfg.qwenTtsInstruct !== undefined
+      ? String(cfg.qwenTtsInstruct || "")
+      : (presetInstr || (model === DEFAULT_QWEN_TTS_MODEL && voice === DEFAULT_QWEN_TTS_VOICE ? DEFAULT_QWEN_TTS_INSTRUCT : ""));
+    const effectiveInstruction = buildQwenTtsInstruction({
+      instruction: rawInstruct,
+      text,
+      voice
+    });
+    const instrKey = effectiveInstruction ? hashText(effectiveInstruction) : "plain";
+    const cacheKey = `qwen|${model}|${voice}|${instrKey}|${text}|${AUDIO_CACHE_VERSION}`;
     if (!bypassCache) {
       const cached = await getCachedAudio(cacheKey);
       if (token !== speakSeq) return "aborted";
@@ -305,6 +526,20 @@ export function createTtsController({ state, usableApiKey, toast }) {
     let response;
     let raw;
     try {
+      const inputBody = isQwen3
+        ? {
+            text,
+            voice,
+            language_type: detectSourceLanguage(text) === "zh" ? "Chinese" : "English",
+            ...(effectiveInstruction && /instruct/i.test(model) ? { instructions: effectiveInstruction } : {})
+          }
+        : {
+            text,
+            voice,
+            format: "mp3",
+            sample_rate: 24000,
+            ...(effectiveInstruction ? { instruction: effectiveInstruction } : {})
+          };
       response = await fetch(endpoint, {
         method: "POST",
         headers: {
@@ -313,18 +548,7 @@ export function createTtsController({ state, usableApiKey, toast }) {
         },
         body: JSON.stringify({
           model,
-          input: isQwen3
-            ? {
-                text,
-                voice,
-                language_type: detectSourceLanguage(text) === "zh" ? "Chinese" : "English"
-              }
-            : {
-                text,
-                voice,
-                format: "mp3",
-                sample_rate: 24000
-              }
+          input: inputBody
         }),
         signal: controller.signal
       });
@@ -421,20 +645,21 @@ export function createTtsController({ state, usableApiKey, toast }) {
     const status = $("#tts-test-status");
     const selected = state.draft || state.settings;
     const engine = selected.ttsEngine === "qwen" ? "qwen" : "native";
+    const i18nT = (msg) => (typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t(msg) : msg);
     if (status) {
-      const msg = engine === "qwen" ? "正在请求 Qwen 语音…" : "正在使用设备系统语音";
-      status.textContent = typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t(msg) : msg;
+      status.textContent = i18nT(engine === "qwen" ? "正在请求 Qwen 语音…" : "正在使用设备系统语音");
     }
     lastTtsError = "";
-    const result = await speakText("Talk is ready.", button, selected, { bypassCache: true });
+    const sample = "Talk is ready. Let's explore each word clearly in real context.";
+    const result = await speakText(sample, button, selected, { bypassCache: true });
     if (engine === "native") {
       refreshTtsError();
       return;
     }
     if (status) {
       status.textContent = String(result || "").startsWith("qwen")
-        ? "Qwen 语音已就绪"
-        : `Qwen 语音失败，已回退系统语音：${lastTtsError || "未知错误"}`;
+        ? i18nT("Qwen 语音已就绪")
+        : `${i18nT("Qwen 语音失败，已回退系统语音：")}${lastTtsError || i18nT("未知错误")}`;
     }
     refreshTtsError();
   }

@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "357"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "359"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -406,6 +406,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     copyFor,
     uiLang,
     englishDirective,
+    getWordbookBooks: () => window.TALK_WORDBOOKS?.listBooks?.() || [],
     hasModelConfig,
     openSheetShell,
     closeSheet,
@@ -417,6 +418,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     initThemeStore,
     currentThemeDeck,
     themeSalonMarkup,
+    rotateRandomOnHomeReturn,
+    ensureDailyEdition,
+    scheduleDailyEdition,
     renderThemeCacheStats,
     themeCacheStatsSync
   } = themeSalon;
@@ -1145,14 +1149,16 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       if (location.hash !== targetUrl) {
         try { history.replaceState({ route: state.route, depth: 0 }, "", targetUrl); } catch (_) { /* no-op */ }
       }
-      if (l0Mounted.home && currentHistorySig() !== l0HomeHistorySig && screen) {
-        // Defer recent-chip sync until after the 300ms exit transition finishes
+      if (l0Mounted.home && screen) {
+        // Defer background Home DOM updates until after the 300ms exit transition finishes
         // so WebView never stalls frame 0 rebuilding the background Home DOM.
         if (nativePushPopTimer) window.clearTimeout(nativePushPopTimer);
         nativePushPopTimer = window.setTimeout(() => {
           nativePushPopTimer = 0;
-          if (!nativePushRecord && state.route?.name === "home" && currentHistorySig() !== l0HomeHistorySig) {
-            syncHomeRecentRow();
+          if (!nativePushRecord && state.route?.name === "home") {
+            if (currentHistorySig() !== l0HomeHistorySig) syncHomeRecentRow();
+            rotateRandomOnHomeReturn();
+            scheduleDailyEdition({ delayMs: 800 });
           }
         }, 320);
       }
@@ -1638,6 +1644,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         }
       }
 
+      if (route.name === "home" && prevRoute?.name && prevRoute.name !== "home") {
+        rotateRandomOnHomeReturn();
+        scheduleDailyEdition({ delayMs: 900 });
+      }
       screen.classList.toggle("reveal-soft-mode", revealMode === "soft");
       if (!keptAlive) {
         applyInputMode($("#search-input", screen), "en");
@@ -2453,16 +2463,29 @@ import { applyInputMode, createHomeView } from "./views/home.js";
           });
         }
       }
-      if (key === "qwenTtsModel") {
-        if (/^qwen3-tts/i.test(target.value) && /^longanhuan/i.test(state.draft.qwenTtsVoice || "")) {
+      if (key === "qwenTtsModel" || key === "qwenTtsVoice" || key === "qwenTtsInstruct") {
+        if (key === "qwenTtsModel" && /^qwen3-tts/i.test(target.value) && /_v3\.1$/i.test(state.draft.qwenTtsVoice || "")) {
           state.draft.qwenTtsVoice = "Cherry";
           const voiceInput = $("#qwen-tts-voice");
           if (voiceInput) voiceInput.value = "Cherry";
         }
-        const endpoint = $("#qwen-tts-endpoint");
-        if (endpoint) {
-          const profile = qwenTtsProfile(state.draft);
-          if (profile) endpoint.textContent = `使用「${profile.name}」的 API 密钥 · ${qwenTtsEndpoint(profile, target.value)}`;
+        state.draft.qwenTtsPreset = "custom";
+        $$('[data-action="qwen-tts-preset"]').forEach((btn) => {
+          btn.classList.remove("active");
+          btn.setAttribute("aria-pressed", "false");
+        });
+        const activeLabel = $("#qwen-tts-active-label");
+        if (activeLabel) {
+          const v = String(state.draft.qwenTtsVoice || "Cindy_v3.1").trim() || "Cindy_v3.1";
+          const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+          activeLabel.textContent = `${i18nT("自定义")} · ${v}`;
+        }
+        if (key === "qwenTtsModel") {
+          const endpoint = $("#qwen-tts-endpoint");
+          if (endpoint) {
+            const profile = qwenTtsProfile(state.draft);
+            if (profile) endpoint.textContent = `使用「${profile.name}」的 API 密钥 · ${qwenTtsEndpoint(profile, target.value)}`;
+          }
         }
       }
       if (key === "apiKey" || key === "baseUrl" || key === "model") {
@@ -2936,7 +2959,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     });
     updateCloudCorner();
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") updateCloudCorner();
+      if (document.visibilityState === "visible") {
+        updateCloudCorner();
+        scheduleDailyEdition({ delayMs: 600 });
+      }
     });
     window.setInterval(updateCloudCorner, 60_000);
     setupInstallPrompt();
@@ -3245,6 +3271,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     setupSmoothScroll();
     registerServiceWorker();
     void rssService.refreshPinnedIfStale();
+    scheduleDailyEdition({ delayMs: 1200 });
 
     // Expose a tiny debugging surface for the design review.
     window.TALK_APP = {
@@ -3255,6 +3282,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         if (sentence) navigate({ name: "sentence", id, result: sentence });
       },
       search: (query, mode = "auto") => runSearch(query, mode),
+      ensureDailySalon: (opts) => ensureDailyEdition(opts),
+      rotateSalon: () => rotateRandomOnHomeReturn(),
       wordCacheStats,
       exportWordCache,
       state

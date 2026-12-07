@@ -5,7 +5,15 @@
 import { $, $$, esc, attr, shorten, tapFeedback } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { DIAG_KEY } from "../core/diagnostics.js";
-import { qwenTtsProfile, qwenTtsEndpoint } from "../features/tts.js";
+import {
+  DEFAULT_QWEN_TTS_MODEL,
+  DEFAULT_QWEN_TTS_VOICE,
+  QWEN_TTS_ACCENTS,
+  QWEN_TTS_PRESETS,
+  qwenTtsPresetById,
+  qwenTtsProfile,
+  qwenTtsEndpoint
+} from "../features/tts.js";
 import {
   normalizeCloudSyncConfig,
   isCloudSyncConfigured,
@@ -321,20 +329,72 @@ export function createSettingsSheet({
     $("#sheet-scroll")?.scrollTo({ top: 0 });
   }
 
+  let ttsAccentFilter = "all";
+
+  function resolveQwenPreset(draft) {
+    const byId = qwenTtsPresetById(draft.qwenTtsPreset);
+    if (byId) return byId;
+    const model = String(draft.qwenTtsModel || "").trim();
+    const voice = String(draft.qwenTtsVoice || "").trim();
+    const instr = String(draft.qwenTtsInstruct || "").trim();
+    return QWEN_TTS_PRESETS.find((p) => p.model === model && p.voice === voice && p.instruction === instr) || null;
+  }
+
   function ttsCardBodyHtml(draft) {
     const engine = draft.ttsEngine === "qwen" ? "qwen" : "native";
     if (engine === "qwen") {
       const qwen = qwenTtsProfile(draft);
+      const activePreset = resolveQwenPreset(draft);
+      const model = String(draft.qwenTtsModel || DEFAULT_QWEN_TTS_MODEL).trim();
+      const voice = String(draft.qwenTtsVoice || DEFAULT_QWEN_TTS_VOICE).trim();
+      const instruct = String(draft.qwenTtsInstruct ?? activePreset?.instruction ?? "");
+      const visiblePresets = ttsAccentFilter === "all"
+        ? QWEN_TTS_PRESETS
+        : QWEN_TTS_PRESETS.filter((preset) => preset.accent === ttsAccentFilter);
+      const activeSummary = activePreset
+        ? `${activePreset.name} · ${activePreset.voice}`
+        : `自定义 · ${voice || DEFAULT_QWEN_TTS_VOICE}`;
       return `<div class="qwen-tts-panel">
-        <div class="tts-row">
-          <input id="qwen-tts-model" type="text" data-setting="qwenTtsModel" value="${attr(draft.qwenTtsModel || "qwen-audio-3.1-tts-plus")}" placeholder="qwen-audio-3.1-tts-plus" spellcheck="false" aria-label="Qwen TTS 模型" />
-          <input id="qwen-tts-voice" type="text" data-setting="qwenTtsVoice" value="${attr(draft.qwenTtsVoice || "longanhuan_v3.1")}" placeholder="longanhuan_v3.1" spellcheck="false" aria-label="Qwen TTS 音色" />
+        <div class="qwen-tts-summary-bar">
+          <div class="qwen-tts-current">
+            <span class="qwen-tts-current-label" id="qwen-tts-active-label">${esc(activeSummary)}</span>
+            <span class="tts-status" id="tts-test-status">${qwen ? "密钥已就绪" : "需要先配置 Qwen 密钥"}</span>
+          </div>
           <button class="btn btn-secondary tts-test-btn" type="button" data-action="test-tts">${icon("volume")} 试听</button>
         </div>
-        ${qwen ? `<p class="tts-line" id="qwen-tts-endpoint">使用「${esc(qwen.name)}」的 API 密钥 · ${esc(qwenTtsEndpoint(qwen, draft.qwenTtsModel))}</p>` : `<p class="tts-line tts-error">还没有可用的 Qwen 密钥。请先在「模型」里填写 Qwen 的 API 密钥。</p>`}
-        <p class="tts-line">默认 qwen-audio-3.1-tts-plus；音色可填 longanhuan_v3.1 或其他 Qwen 音色。</p>
-        <span class="tts-status" id="tts-test-status">${qwen ? "密钥已就绪" : "需要先配置 Qwen 密钥"}</span>
-        <p class="tts-line tts-https-warning">密钥只保存在本机；语音请求由浏览器直接发往 Qwen。</p>
+        <div class="level-row compact qwen-tts-accents" role="group" aria-label="发音口音筛选">
+          ${QWEN_TTS_ACCENTS.map((item) => `
+            <button class="level-chip${ttsAccentFilter === item.id ? " active" : ""}" type="button"
+              data-action="qwen-tts-accent" data-accent="${attr(item.id)}" aria-pressed="${ttsAccentFilter === item.id}">${esc(item.label)}</button>`).join("")}
+        </div>
+        <div class="qwen-tts-preset-grid" role="group" aria-label="场景语音预设">
+          ${visiblePresets.map((preset) => {
+            const isSelected = activePreset?.id === preset.id;
+            return `
+              <button class="qwen-tts-preset${isSelected ? " active" : ""}" type="button"
+                data-action="qwen-tts-preset" data-preset="${attr(preset.id)}" aria-pressed="${isSelected}">
+                <span class="qwen-tts-preset-head">
+                  <strong>${esc(preset.name)}</strong>
+                  <span class="qwen-tts-badge">${esc(preset.badge)}</span>
+                </span>
+                <span class="qwen-tts-preset-desc">${esc(preset.summary)}</span>
+              </button>`;
+          }).join("")}
+        </div>
+        <p class="tts-line qwen-tts-guard-note">单词与短语会自动强化音节与重音准确度，不因场景风格而吞音。</p>
+        ${qwen ? "" : `<p class="tts-line tts-error">还没有可用的 Qwen 密钥。请先在「模型」里填写 Qwen 的 API 密钥。</p>`}
+        <details class="settings-hint-disclosure qwen-tts-advanced">
+          <summary>微调模型、音色与语气指令</summary>
+          <div class="qwen-tts-advanced-body">
+            <div class="tts-row">
+              <input id="qwen-tts-model" type="text" data-setting="qwenTtsModel" value="${attr(model)}" placeholder="${attr(DEFAULT_QWEN_TTS_MODEL)}" spellcheck="false" aria-label="Qwen TTS 模型" />
+              <input id="qwen-tts-voice" type="text" data-setting="qwenTtsVoice" value="${attr(voice)}" placeholder="${attr(DEFAULT_QWEN_TTS_VOICE)}" spellcheck="false" aria-label="Qwen TTS 音色" />
+            </div>
+            <textarea id="qwen-tts-instruct" class="qwen-tts-instruct-input" rows="2" data-setting="qwenTtsInstruct" placeholder="例如：Speak clearly and warmly in American English..." spellcheck="false" aria-label="Qwen TTS 语气指令">${esc(instruct)}</textarea>
+            ${qwen ? `<p class="tts-line" id="qwen-tts-endpoint">使用「${esc(qwen.name)}」的 API 密钥 · ${esc(qwenTtsEndpoint(qwen, model))}</p>` : ""}
+            <p class="tts-line tts-https-warning">密钥只保存在本机；语音请求由浏览器直接发往 Qwen。</p>
+          </div>
+        </details>
       </div>`;
     }
     return `
@@ -566,6 +626,17 @@ export function createSettingsSheet({
           </span>
           <span class="pref-switch">
             <input type="checkbox" data-setting="deckAutoSpeak" ${draft.deckAutoSpeak ? "checked" : ""} />
+            <span class="pref-slider" aria-hidden="true"></span>
+          </span>
+        </label>
+        <div class="settings-card-divider"></div>
+        <label class="pref-toggle inline-toggle">
+          <span class="pref-copy">
+            <strong>主题沙龙每日一印</strong>
+            <span>每天首次打开时优先结合词册未展词汇自动印一版新特刊（去重），仍可随时手动「再印一版」</span>
+          </span>
+          <span class="pref-switch">
+            <input type="checkbox" data-setting="salonAutoDaily" ${draft.salonAutoDaily !== false ? "checked" : ""} />
             <span class="pref-slider" aria-hidden="true"></span>
           </span>
         </label>
@@ -1450,6 +1521,56 @@ export function createSettingsSheet({
         requestAnimationFrame(refreshTtsError);
       } else {
         renderSettingsContent();
+      }
+    },
+    "qwen-tts-accent"({ event, target }) {
+      event.preventDefault();
+      if (!state.draft) return;
+      const nextAccent = target.dataset.accent || "all";
+      ttsAccentFilter = nextAccent;
+      if (nextAccent !== "all") {
+        const currentPreset = resolveQwenPreset(state.draft);
+        if (!currentPreset || currentPreset.accent !== nextAccent) {
+          const firstMatch = QWEN_TTS_PRESETS.find((p) => p.accent === nextAccent);
+          if (firstMatch) {
+            state.draft.qwenTtsPreset = firstMatch.id;
+            state.draft.qwenTtsModel = firstMatch.model;
+            state.draft.qwenTtsVoice = firstMatch.voice;
+            state.draft.qwenTtsInstruct = firstMatch.instruction;
+            scheduleSettingsCommit();
+          }
+        }
+      }
+      const body = $("#tts-card-body");
+      if (body) {
+        const wasOpen = Boolean($(".qwen-tts-advanced", body)?.open);
+        body.innerHTML = ttsCardBodyHtml(state.draft);
+        if (wasOpen) {
+          const adv = $(".qwen-tts-advanced", body);
+          if (adv) adv.open = true;
+        }
+        if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(body);
+      }
+    },
+    "qwen-tts-preset"({ event, target }) {
+      event.preventDefault();
+      if (!state.draft) return;
+      const preset = qwenTtsPresetById(target.dataset.preset || "");
+      if (!preset) return;
+      state.draft.qwenTtsPreset = preset.id;
+      state.draft.qwenTtsModel = preset.model;
+      state.draft.qwenTtsVoice = preset.voice;
+      state.draft.qwenTtsInstruct = preset.instruction;
+      scheduleSettingsCommit();
+      const body = $("#tts-card-body");
+      if (body) {
+        const wasOpen = Boolean($(".qwen-tts-advanced", body)?.open);
+        body.innerHTML = ttsCardBodyHtml(state.draft);
+        if (wasOpen) {
+          const adv = $(".qwen-tts-advanced", body);
+          if (adv) adv.open = true;
+        }
+        if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(body);
       }
     },
     "cache-display"({ event, target }) {

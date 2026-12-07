@@ -31,7 +31,7 @@ js/
 │   └── lookup.js          modelLookup 编排、去重、关联词预加载与主题例句补全
 ├── features/
 │   ├── tts.js             系统原生 + Qwen 语音合成与音频缓存（talk.audio.v1）
-│   ├── theme-salon.js     首页主题沙龙策展与版本库（talk.themeDecks.v1）
+│   ├── theme-salon.js     首页主题沙龙策展与版本库（talk.themeDecks.v1，词册联动去重 / 每日自动一印 / 回主页随机换版）
 │   ├── practice.js        词条/意群「试写一句」微输出诊脉与持久化（talk.practice.v1）
 │   ├── daily-word.js      每日一词个人词册/缓存筛选（单词/长度/屏蔽贬义词）及东西方节日彩蛋日历
 │   ├── rss.js             RSS / Atom 订阅管理、XML 解析、网页正文自动抓取（Readability / BBC / JSON-LD）、首页来信与精读文章聚合（talk.rss.v1）
@@ -101,7 +101,7 @@ js/
 
 这样做的原因是**供应商的前缀缓存**：同一个模型连续查词时，系统提示词那一大段永远不变，命中缓存后按缓存价计费、首字也更快。
 
-主题沙龙把 `exclude` 放在用户消息**末尾**，而不是系统提示词里，也是同一个理由——已展出的标题每轮都在变，放进前缀会把缓存打碎。
+主题沙龙把 `exclude`、`wordbookCandidates` 与 `avoidWords` 放在用户消息**末尾**，而不是系统提示词里，也是同一个理由——已展出的标题与词册候选池每轮都在变，放进前缀会把缓存打碎。
 
 ## JSON 模式与流式
 
@@ -139,7 +139,7 @@ memory                                   记法
 | IndexedDB | `talk.wordbooks.v1` | 多词汇书库（默认「密集书库」与自定义分册） | 永久保留；支持 AI 零丢失分册审计 |
 | IndexedDB | `talk.docs.v1` | 长文精读本（解析结果与分段精读缓存） | 保留最近 20 篇，支持手动删除 |
 | IndexedDB | `talk.audio.v1` | Qwen 语音音频 Blob | 复用单连接 + 内存统计缓存，可一键清空 |
-| IndexedDB | `talk.themeDecks.v1` | 主题沙龙版本库 | 全量保留；首页展示队列（`talk.themeDisplay.v1`）最多 8 版 |
+| IndexedDB | `talk.themeDecks.v1` | 主题沙龙版本库 | 全量保留；首页展示队列（`talk.themeDisplay.v1`）最多 8 版，按日自动印版记录在 `talk.themeDaily.v1` |
 | IndexedDB | `talk.vault.v1` | 解封 API key 的 AES-256-GCM `CryptoKey` | 不可导出（`extractable: false`） |
 | localStorage | `talk.model.v1` / `talk.cloudSync.v1` | 模型渠道配置（默认会话，勾选记住才写 localStorage）与云同步配置（密文 Token 经 `vault.js` 封存） | 启动时解封 |
 | localStorage | `talk.prefs.v1` | 生成深度、学习阶段、先英后中直连、寻词长度、发音引擎、缓存提示等偏好 | 自动保存 |
@@ -230,9 +230,9 @@ js/prompts.js        与主题无关，主题不影响提示词
 两个引擎，在 **设置 → 阅读 → 朗读发音** 切换：
 
 - **系统原生**（默认）：`window.speechSynthesis`，离线、零下载，音色取决于设备。
-- **Qwen 语音**：复用 Qwen 模型渠道的 API key，浏览器直接请求 `POST /api/v1/services/audio/tts/SpeechSynthesizer`。默认 `qwen-audio-3.1-tts-plus` + `longanhuan_v3.1`；模型名以 `qwen3-tts` 开头时改走多模态生成接口，并把不兼容的音色换成 `Cherry`。
+- **Qwen 语音**：复用 Qwen 模型渠道的 API key，浏览器直接请求 `POST /api/v1/services/audio/tts/SpeechSynthesizer`。默认 `qwen-audio-3.1-tts-flash` + `Cindy_v3.1`（美式女声），内置美式 / 英式 / 双语共 11 套整组场景预设（含音色与语气指令 `input.instruction`，且单词/短语自动叠加词典级清晰发音守卫；支持一键切换美音/英音，也保留折叠区微调模型、音色与自定义指令）；模型名以 `qwen3-tts` 开头时改走多模态生成接口，并把不兼容的音色换成 `Cherry`。
 
-Qwen 音频写入 `talk.audio.v1`，同一个词第二次播放不联网。失败时提示原因并回退到系统语音。
+Qwen 音频写入 `talk.audio.v1`（缓存键包含模型、音色与生效指令指纹），同一个词在相同配置下第二次播放不联网；切换预设/指令会立即命中新配置合成。失败时提示原因并回退到系统语音。
 
 ## 分享图
 
@@ -271,7 +271,7 @@ python3 -m http.server 8080     # 或任意静态服务器
 
 ## 自动化测试
 
-`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **16 组 106 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini）、核心工具与数据归一化、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词（含常见搭配抽屉、词册叠加关闭还原、切换语言保留复制图标 SVG、长音标动态折叠副行与顶栏「问 AI」/底栏精简）、意群、语境寻词多轮追问/重试/单词表格长按上浮进入/问 AI 页内浮层不离开原词页/原生推入与桌面端对话滚动及底部输入框固定/纯英不误包注释/中文不科普中文词本身/单词·意群·整句锚点精确分流、句子三视角切分、长文精读子页面栈/语言切换自动补全缺失译注与经典外刊 A4 打印版式、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与减弱动态可见性、平板词条顶部人体工程学留白、原生 L1 推入/骨架屏原地过渡/返回无克隆主页闪烁、全 8 主题宽屏沙龙与三模式滑块对齐/层级对比、Folio Press 英伦辞书无默认荧光色残留、L0 三 Tab 保活草稿与 `deckAutoSpeak` 持久化、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷、RSS 订阅/首页固定/全文抓取直达精读、Pure English 文艺衬线字体与防方框回落，以及抽屉下拉手势关闭与每日一词动态水印回归。细节见 [TESTING.md](TESTING.md)。
+`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **17 组 108 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini）、核心工具与数据归一化、主题沙龙词册优先联动去重/每日自动一印/手动加印/返回主页随机换展、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词（含常见搭配抽屉、词册叠加关闭还原、切换语言保留复制图标 SVG、长音标动态折叠副行与顶栏「问 AI」/底栏精简）、意群、语境寻词多轮追问/重试/单词表格长按上浮进入/问 AI 页内浮层不离开原词页/原生推入与桌面端对话滚动及底部输入框固定/纯英不误包注释/中文不科普中文词本身/单词·意群·整句锚点精确分流、句子三视角切分、长文精读子页面栈/语言切换自动补全缺失译注与经典外刊 A4 打印版式、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与减弱动态可见性、平板词条顶部人体工程学留白、原生 L1 推入/骨架屏原地过渡/返回无克隆主页闪烁、全 8 主题宽屏沙龙与三模式滑块对齐/层级对比、Folio Press 英伦辞书无默认荧光色残留、L0 三 Tab 保活草稿与 `deckAutoSpeak` 持久化、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷、RSS 订阅/首页固定/全文抓取直达精读、Pure English 文艺衬线字体与防方框回落，以及抽屉下拉手势关闭与每日一词动态水印回归。细节见 [TESTING.md](TESTING.md)。
 
 ## 手工验收清单
 

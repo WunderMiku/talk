@@ -129,6 +129,10 @@ function classify(body, url) {
     }
   }
   let task = payload?.task;
+  if (!task && /\/api\/v1\/services\/(audio\/tts\/SpeechSynthesizer|aigc\/multimodal-generation\/generation)/.test(url.pathname)) {
+    task = "tts";
+    payload = body?.input || body || null;
+  }
   if (!task && payload && Array.isArray(payload.styles)) task = "translator";
   if (!task && payload && payload.word && Array.isArray(payload.themes)) task = "themes";
   if (!task && payload && payload.term && payload.attempt) task = "practice";
@@ -295,7 +299,7 @@ export class MockServer {
       res.end();
       return;
     }
-    if (url.pathname.startsWith("/__mock")) {
+    if (url.pathname.startsWith("/__mock") || url.pathname.startsWith("/api/v1/services/")) {
       await this.handleMock(req, res, url);
       return;
     }
@@ -398,6 +402,11 @@ export class MockServer {
     if (respond.status && respond.status >= 400 && respond.content === undefined && !respond.fixture && !respond.raw) {
       const message = respond.message || `mock status ${status}`;
       this.send(res, status, respond.body || { error: { message, type: "mock_error" } }, { ...corsHeaders, ...(respond.headers || {}) });
+      return;
+    }
+
+    if (respond.rawJson !== undefined) {
+      this.send(res, status, respond.rawJson, { ...corsHeaders, ...(respond.headers || {}) });
       return;
     }
 

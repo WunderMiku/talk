@@ -14,6 +14,12 @@ import { createActionRegistry } from "../../js/core/actions.js";
 import { partialJsonString, streamPreviewFromJson } from "../../js/model/stream-preview.js";
 import { stripReverseAnchors, markdownLite, classifyAnchorType } from "../../js/model/markdown.js";
 import {
+  collectUsedSalonWords,
+  selectWordbookSalonCandidates,
+  pickRandomOtherIndex,
+  normalizeThemeDeck
+} from "../../js/features/theme-salon.js";
+import {
   isHallucinatedWord,
   normalizeSpelling,
   localizeTimelineWhen,
@@ -532,5 +538,65 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(bilingualText(unified.note, unified.noteEn, "pure-en")).toBe("Often describes emotional or physical recovery after hardship.");
     t.expect(unified.family[0].zh).toBe("韧性");
     t.expect(unified.family[0].glossEn).toBe("ability to recover");
+  });
+
+  s.test("Theme Salon prioritizes unused wordbook words, deduplicates across editions, and shuffles away from current index", async (_state, t) => {
+    const existingDecks = [
+      {
+        title: "雨夜书店",
+        words: [
+          { word: "solace", pos: "n.", gloss: "慰藉" },
+          { word: "ephemeral", pos: "adj.", gloss: "短暂的" }
+        ]
+      }
+    ];
+    const used = collectUsedSalonWords(existingDecks);
+    t.expect(used.has("solace")).toBe(true);
+    t.expect(used.has("ephemeral")).toBe(true);
+
+    const books = [
+      { id: "dense", name: "密集书库", terms: ["solace", "lucent", "take off", "ab", "lantern"] },
+      { id: "emotion", name: "情绪与心境", terms: ["ephemeral", "serene", "wistful", "candor", "reverie"] }
+    ];
+    const sel = selectWordbookSalonCandidates({ books, usedWords: used, maxCandidates: 8, rng: () => 0 });
+    t.expect(sel.bookHint).toBe("情绪与心境");
+    t.expect(sel.candidates.includes("solace")).toBe(false);
+    t.expect(sel.candidates.includes("ephemeral")).toBe(false);
+    t.expect(sel.candidates.includes("take off")).toBe(false);
+    t.expect(sel.candidates.includes("ab")).toBe(false);
+    t.expect(sel.candidates.includes("serene")).toBe(true);
+    t.expect(sel.candidates.includes("wistful")).toBe(true);
+    t.expect(sel.avoidWords.includes("solace")).toBe(true);
+    t.expect(sel.avoidWords.includes("ephemeral")).toBe(true);
+
+    const normalized = normalizeThemeDeck({
+      title: "暮色长廊",
+      subtitle: "黄昏尽头的低语。",
+      scene: "光线沿着砖墙退去。",
+      words: [
+        { word: "Serene", pos: "adj.", gloss: "宁静的", why: "廊下的安静。" },
+        { word: "serene", pos: "adj.", gloss: "重复词", why: "应被去重。" },
+        { word: "wistful", pos: "adj.", gloss: "惆怅的", why: "黄昏的余味。" },
+        { word: "corridor", pos: "n.", gloss: "走廊", why: "空间的纵深。" }
+      ]
+    }, { wordbookSet: sel.wordbookSet, dailyDate: "2026-12-07", autoDaily: true, bookHint: sel.bookHint });
+
+    t.expect(normalized.words.length).toBe(3);
+    t.expect(normalized.words[0].word).toBe("serene");
+    t.expect(normalized.words[0].fromWordbook).toBe(true);
+    t.expect(normalized.words[1].fromWordbook).toBe(true);
+    t.expect(normalized.words[2].fromWordbook).toBe(undefined);
+    t.expect(normalized.wordbookCount).toBe(2);
+    t.expect(normalized.dailyDate).toBe("2026-12-07");
+    t.expect(normalized.autoDaily).toBe(true);
+
+    for (let cur = 0; cur < 4; cur += 1) {
+      for (const r of [0, 0.25, 0.5, 0.99]) {
+        const next = pickRandomOtherIndex(4, cur, () => r);
+        t.expect(next !== cur).toBe(true);
+        t.expect(next >= 0 && next < 4).toBe(true);
+      }
+    }
+    t.expect(pickRandomOtherIndex(1, 0)).toBe(0);
   });
 });

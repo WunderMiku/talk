@@ -4,6 +4,12 @@
 
 import { SEAL_PREFIX, canSeal, sealText, unlockSettingsKeys } from "./vault.js";
 import { normalizeCloudSyncConfig } from "./cloud-sync.js";
+import {
+  DEFAULT_QWEN_TTS_MODEL,
+  DEFAULT_QWEN_TTS_VOICE,
+  DEFAULT_QWEN_TTS_PRESET,
+  DEFAULT_QWEN_TTS_INSTRUCT
+} from "../features/tts.js";
 
 export const CONFIG_KEY = "talk.model.v1";
 export const CLOUD_SYNC_KEY = "talk.cloudSync.v1";
@@ -14,6 +20,8 @@ export const PREFERENCE_FIELDS = [
   "ttsEngine",
   "qwenTtsModel",
   "qwenTtsVoice",
+  "qwenTtsPreset",
+  "qwenTtsInstruct",
   "detailLevel",
   "cacheMax",
   "cacheTtlDays",
@@ -22,7 +30,8 @@ export const PREFERENCE_FIELDS = [
   "showGenMeta",
   "reverseMaxTokens",
   "l2First",
-  "deckAutoSpeak"
+  "deckAutoSpeak",
+  "salonAutoDaily"
 ];
 export const EXAMPLE_STYLE_KEY = "talk.exampleStyles.v1";
 export const HISTORY_KEY = "talk.history.v1";
@@ -54,12 +63,15 @@ export const DEFAULT_SETTINGS = {
   cacheDisplay: "borders",
   detailLevel: "standard",
   ttsEngine: "native",
-  qwenTtsModel: "qwen-audio-3.1-tts-plus",
-  qwenTtsVoice: "longanhuan_v3.1",
+  qwenTtsModel: DEFAULT_QWEN_TTS_MODEL,
+  qwenTtsVoice: DEFAULT_QWEN_TTS_VOICE,
+  qwenTtsPreset: DEFAULT_QWEN_TTS_PRESET,
+  qwenTtsInstruct: DEFAULT_QWEN_TTS_INSTRUCT,
   showGenMeta: true,
   reverseMaxTokens: 1500,
   l2First: false,
-  deckAutoSpeak: false
+  deckAutoSpeak: false,
+  salonAutoDaily: true
 };
 
 export const DETAIL_LEVELS = {
@@ -404,6 +416,21 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
       (value) => typeof value === "string" && value.trim() && !value.startsWith(SEAL_PREFIX)
     );
     const selected = normalized.profiles.find((profile) => profile.id === normalized.activeProfileId) || normalized.profiles[0];
+    const rawTtsModel = preferences.qwenTtsModel || parsed.qwenTtsModel || "";
+    const rawTtsVoice = preferences.qwenTtsVoice || parsed.qwenTtsVoice || "";
+    const rawTtsPreset = preferences.qwenTtsPreset || parsed.qwenTtsPreset || "";
+    const legacyUntouchedTts = !rawTtsPreset
+      && (!rawTtsModel || rawTtsModel === "qwen-audio-3.1-tts-plus")
+      && (!rawTtsVoice || rawTtsVoice === "longanhuan_v3.1");
+    const qwenTtsModel = legacyUntouchedTts ? DEFAULT_QWEN_TTS_MODEL : rawTtsModel;
+    const qwenTtsVoice = legacyUntouchedTts ? DEFAULT_QWEN_TTS_VOICE : rawTtsVoice;
+    const qwenTtsPreset = legacyUntouchedTts ? DEFAULT_QWEN_TTS_PRESET : (rawTtsPreset || "custom");
+    const rawTtsInstruct = preferences.qwenTtsInstruct !== undefined
+      ? preferences.qwenTtsInstruct
+      : parsed.qwenTtsInstruct;
+    const qwenTtsInstruct = legacyUntouchedTts
+      ? DEFAULT_QWEN_TTS_INSTRUCT
+      : (rawTtsInstruct !== undefined ? String(rawTtsInstruct || "") : "");
     return applyProfileToSettings({
       ...fallback,
       ...preferences,
@@ -414,8 +441,10 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
       detailLevel: preferences.detailLevel || parsed.detailLevel || "standard",
       cacheMax: Number(preferences.cacheMax || parsed.cacheMax || DEFAULT_CACHE_MAX),
       cacheTtlDays: Number(preferences.cacheTtlDays || parsed.cacheTtlDays || DEFAULT_CACHE_TTL_DAYS),
-      qwenTtsModel: preferences.qwenTtsModel || parsed.qwenTtsModel || "qwen-audio-3.1-tts-plus",
-      qwenTtsVoice: preferences.qwenTtsVoice || parsed.qwenTtsVoice || "longanhuan_v3.1",
+      qwenTtsModel,
+      qwenTtsVoice,
+      qwenTtsPreset,
+      qwenTtsInstruct,
       enableThinking: Boolean(selected?.enableThinking),
       thinkingBudget: Number(selected?.thinkingBudget) || 0,
       profiles: normalized.profiles,

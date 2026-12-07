@@ -49,11 +49,11 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 
 加一个场景 = 加一个 fixture，或在套件里用 `{ content: "..." }` 直接给字符串。
 
-## 套件（共 16 组 101 例）
+## 套件（共 18 组 110 例）
 
 | 套件 | 类型 | 覆盖 |
 | --- | --- | --- |
-| `core-and-normalize.spec.mjs` | 单元 | 工具函数、日志脱敏、action 分发、流式预览、数据归一化防幻觉，以及每日一词（含非贬义过滤）、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线 |
+| `core-and-normalize.spec.mjs` | 单元 | 工具函数、日志脱敏、action 分发、流式预览、数据归一化防幻觉，以及主题沙龙词册去重选词/换版算法、每日一词（含非贬义过滤）、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线 |
 | `llm-client.spec.mjs` | 单元 | OpenAI 兼容 / Anthropic (Claude) / Google Gemini 协议、SSE 流式、重试与扩展思考 |
 | `reader-parser.spec.mjs` | 单元 | 长文解析、标题提取、SHA-1 hash 与 `registerParser` 扩展点 |
 | `wordbooks.spec.mjs` | 单元 | 多书库迁移、导入导出、13 类学术文献标准分组归一、一键归回密集书库与 AI 零丢失分册不变式 |
@@ -65,6 +65,8 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 | `reverse.spec.mjs` | E2E | Markdown + `[[...]]` 行内锚点（单词 / 2 词意群 / 整句三层分流）、Pure English 与 English 模式提示词、中文首轮禁科普防线、多轮追问上下文保真、重生成去重、防截断推荐芯片、失败重试、刷新恢复、问 AI 返回原词页/词册词卡、原生推入/浮层/桌面端对话顺畅滚动与底部输入框固定，以及单词表格长按慢上浮进入 |
 | `reader.spec.mjs` | E2E | 内置离线示例精读、AI 导读与分段管线、精读子页面叠层与词卡嵌套回退、切换语言自动重生成缺失精读内容、底部速查 Dock、PDF 装订边距与经典外刊 A4 打印版式 |
 | `cache.spec.mjs` | E2E | 词条缓存 JSON 导出、清空、导入与重新命中校验 |
+| `salon.spec.mjs` | E2E | 首页主题沙龙词册优先选词与跨版去重、每日自动印一版防重复、手动「再印一版」保留，以及每次返回主页自动随机换展已有版面 |
+| `tts.spec.mjs` | 单元+E2E | `qwen-audio-3.1-tts-flash` 默认 `Cindy_v3.1` 音色、美/英/双语 11 套多场景预设与一键换口音、单词/意群词典级发音守卫，以及 `SpeechSynthesizer` 请求与 `talk.audio.v1` 缓存隔离 |
 | `share.spec.mjs` | E2E | 1080px 宽分享图合成 |
 | `offline.spec.mjs` | E2E | 无 key 时的离线未收录页与改判行（不发请求） |
 | `theme.spec.mjs` | E2E | Retro Stub 主题 token 生效与直角卡片 |

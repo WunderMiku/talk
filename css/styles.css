@@ -7253,21 +7253,158 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 }
 
 /* Qwen TTS settings */
+.qwen-tts-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.qwen-tts-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.qwen-tts-current {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.qwen-tts-current-label {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qwen-tts-accents {
+  margin-top: 0;
+}
+
+.qwen-tts-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 359px) {
+  .qwen-tts-preset-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.qwen-tts-preset {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 120ms ease;
+}
+
+.qwen-tts-preset:active {
+  transform: scale(0.985);
+}
+
+.qwen-tts-preset.active {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, var(--card));
+}
+
+.qwen-tts-preset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.qwen-tts-preset-head strong {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qwen-tts-badge {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1.2;
+}
+
+.qwen-tts-preset.active .qwen-tts-badge {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.qwen-tts-preset-desc {
+  color: var(--muted);
+  font-size: 9.5px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.qwen-tts-guard-note {
+  margin: 0;
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.qwen-tts-advanced {
+  margin-top: 2px;
+}
+
+.qwen-tts-advanced-body {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .qwen-tts-panel .tts-row {
   align-items: stretch;
 }
 
-.qwen-tts-panel input[type="text"] {
+.qwen-tts-panel input[type="text"],
+.qwen-tts-instruct-input {
   flex: 1;
   min-width: 0;
-  height: 35px;
-  padding: 0 9px;
+  padding: 7px 9px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--card);
   color: var(--ink);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 9.5px;
+}
+
+.qwen-tts-panel input[type="text"] {
+  height: 35px;
+  padding: 0 9px;
+}
+
+.qwen-tts-instruct-input {
+  width: 100%;
+  resize: vertical;
+  min-height: 54px;
+  line-height: 1.45;
 }
 
 .qwen-tts-panel .tts-test-btn {
@@ -7585,7 +7722,55 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 }
 
 .poster-kicker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 8px;
+}
+
+.poster-daily-pill,
+.poster-wb-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 6px;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 7px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.poster-daily-pill {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-ink);
+}
+
+.poster-wb-pill {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--muted);
+}
+
+.poster-wb-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-ink);
+  font-family: var(--mono);
+  font-style: normal;
+  font-size: 6.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  vertical-align: middle;
 }
 
 .poster-title {
