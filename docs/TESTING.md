@@ -66,7 +66,7 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 | `reader.spec.mjs` | E2E | 内置离线示例精读、AI 导读与分段管线、精读子页面叠层与词卡嵌套回退、切换语言自动重生成缺失精读内容、底部速查 Dock、PDF 装订边距与经典外刊 A4 打印版式 |
 | `cache.spec.mjs` | E2E | 词条缓存 JSON 导出、清空、导入与重新命中校验 |
 | `salon.spec.mjs` | E2E | 首页主题沙龙词册优先选词与跨版去重、每日自动印一版防重复、手动「再印一版」保留，以及每次返回主页自动随机换展已有版面 |
-| `tts.spec.mjs` | 单元+E2E | `qwen-audio-3.1-tts-flash` 默认 `Cindy_v3.1` 音色、美/英/双语 11 套多场景预设与一键换口音、单词/意群词典级发音守卫，以及 `SpeechSynthesizer` 请求与 `talk.audio.v1` 缓存隔离 |
+| `tts.spec.mjs` | 单元+E2E | `qwen-audio-3.1-tts-flash` 默认 `Cindy_v3.1` 音色、美/英/双语 11 套多场景预设与一键换口音、个人自定义配套方案保存/持久化/删除、单词/意群词典级发音守卫，以及 `SpeechSynthesizer` 请求与 `talk.audio.v1` 缓存隔离 |
 | `share.spec.mjs` | E2E | 1080px 宽分享图合成 |
 | `offline.spec.mjs` | E2E | 无 key 时的离线未收录页与改判行（不发请求） |
 | `theme.spec.mjs` | E2E | Retro Stub 主题 token 生效与直角卡片 |

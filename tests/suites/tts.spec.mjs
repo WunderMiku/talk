@@ -5,6 +5,7 @@ import {
   DEFAULT_QWEN_TTS_VOICE,
   DEFAULT_QWEN_TTS_PRESET,
   QWEN_TTS_PRESETS,
+  normalizeCustomTtsPresets,
   normalizeQwenVoice,
   classifySpeechScope,
   buildQwenTtsInstruction,
@@ -53,6 +54,16 @@ suite("tts · qwen-audio-3.1-tts-flash presets, accents & pronunciation guard", 
     t.expect(classifySpeechScope("in the nick of time")).toBe("chunk");
     t.expect(classifySpeechScope("The currency depreciated sharply against the dollar.")).toBe("sentence");
     t.expect(classifySpeechScope("你好世界")).toBe("zh");
+
+    const customList = normalizeCustomTtsPresets([
+      { name: "睡前轻声", model: "qwen-audio-3.1-tts-flash", voice: "Cindy", instruction: "Soft calm tone" },
+      { name: "BBC 精读", model: "qwen-audio-3.1-tts-flash", voice: "Eric", instruction: "Steady British delivery" }
+    ]);
+    t.expect(customList.length).toBe(2);
+    t.expect(customList[0].voice).toBe("Cindy_v3.1");
+    t.expect(customList[0].accent).toBe("us");
+    t.expect(customList[1].voice).toBe("Eric_v3.1");
+    t.expect(customList[1].accent).toBe("uk");
 
     for (const preset of QWEN_TTS_PRESETS) {
       const wordInstr = buildQwenTtsInstruction({
@@ -173,6 +184,36 @@ suite("tts · qwen-audio-3.1-tts-flash presets, accents & pronunciation guard", 
     t.expect(chunkReq.body.input.voice).toBe("Cindy_v3.1");
     t.expect(chunkReq.body.input.instruction).toContain("short English phrase");
     t.expect(chunkReq.body.input.instruction).toContain("dictionary-grade accuracy");
+
+    // Return Home, open Settings -> Reading, save a custom TTS preset bundle, reload, verify & delete
+    await page.click('.topbar [data-action="back"]');
+    await page.waitForPage("home");
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="reading"]');
+    await page.click(".qwen-tts-advanced summary");
+    await page.fill("#qwen-tts-voice", "Brian");
+    await page.fill("#qwen-tts-instruct", "Calm American documentary narrator with clear pacing.");
+    await page.fill("#qwen-tts-preset-name", "纪录片男声");
+    await page.click('[data-action="qwen-tts-save-preset"]');
+
+    t.expect(await page.locator("#qwen-tts-active-label").innerText()).toContain("纪录片男声");
+    t.expect(await page.locator("#qwen-tts-active-label").innerText()).toContain("Brian_v3.1");
+    t.expect(await page.locator('[data-action="qwen-tts-delete-preset"]').count()).toBe(1);
+
+    // Reload and confirm the saved custom preset bundle persists and remains active
+    await page.reload();
+    await page.waitForPage("home");
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.click('[data-action="settings-tab"][data-tab="reading"]');
+    t.expect(await page.locator("#qwen-tts-active-label").innerText()).toContain("纪录片男声");
+    t.expect(await page.locator(".qwen-tts-preset.is-custom.active").count()).toBe(1);
+
+    // Delete the custom preset cleanly
+    await page.click('[data-action="qwen-tts-delete-preset"]');
+    t.expect(await page.locator('[data-action="qwen-tts-delete-preset"]').count()).toBe(0);
+    t.expect(await page.locator("#qwen-tts-active-label").innerText()).toContain("Brian_v3.1");
 
     t.expect(page.errors).toEqual([]);
   });

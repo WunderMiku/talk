@@ -156,7 +156,7 @@ python3 -m http.server 8080
 | **Google Gemini** | 原生 `/v1beta/models/...:streamGenerateContent` 与模型发现接口，支持 `thinkingBudget` |
 
 - **密钥存储**：默认仅在当前会话生效，勾选「在这台设备上记住密钥」后经 Web Crypto API（AES-GCM + IndexedDB 内不可导出的 `CryptoKey`）封存到本机存储。纯前端无法隔离同源脚本，建议配合带额度上限的 API Key 或自建代理使用。
-- **朗读发音**：默认使用系统原生 `speechSynthesis`（离线零费用）；也可在 **设置 → 阅读** 切换为 **Qwen 语音**（默认 `qwen-audio-3.1-tts-flash` + 美式女声 `Cindy_v3.1`，内置美式 / 英式 / 双语共 11 套多场景整组预设，单词与短语自动强化词典级准确发音，自动复用 Qwen 渠道密钥并缓存进 IndexedDB，失败自动回退原生语音）。
+- **朗读发音**：默认使用系统原生 `speechSynthesis`（离线零费用）；也可在 **设置 → 阅读** 切换为 **Qwen 语音**（默认 `qwen-audio-3.1-tts-flash` + 美式女声 `Cindy_v3.1`，内置美式 / 英式 / 双语共 11 套多场景整组预设并支持保存个人配套方案，单词与短语自动强化词典级准确发音，自动复用 Qwen 渠道密钥并缓存进 IndexedDB，失败自动回退原生语音）。
 
 ---
 

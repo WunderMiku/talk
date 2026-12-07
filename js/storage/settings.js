@@ -8,7 +8,8 @@ import {
   DEFAULT_QWEN_TTS_MODEL,
   DEFAULT_QWEN_TTS_VOICE,
   DEFAULT_QWEN_TTS_PRESET,
-  DEFAULT_QWEN_TTS_INSTRUCT
+  DEFAULT_QWEN_TTS_INSTRUCT,
+  normalizeCustomTtsPresets
 } from "../features/tts.js";
 
 export const CONFIG_KEY = "talk.model.v1";
@@ -22,6 +23,7 @@ export const PREFERENCE_FIELDS = [
   "qwenTtsVoice",
   "qwenTtsPreset",
   "qwenTtsInstruct",
+  "qwenTtsCustomPresets",
   "detailLevel",
   "cacheMax",
   "cacheTtlDays",
@@ -67,6 +69,7 @@ export const DEFAULT_SETTINGS = {
   qwenTtsVoice: DEFAULT_QWEN_TTS_VOICE,
   qwenTtsPreset: DEFAULT_QWEN_TTS_PRESET,
   qwenTtsInstruct: DEFAULT_QWEN_TTS_INSTRUCT,
+  qwenTtsCustomPresets: [],
   showGenMeta: true,
   reverseMaxTokens: 1500,
   l2First: false,
@@ -431,6 +434,9 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
     const qwenTtsInstruct = legacyUntouchedTts
       ? DEFAULT_QWEN_TTS_INSTRUCT
       : (rawTtsInstruct !== undefined ? String(rawTtsInstruct || "") : "");
+    const qwenTtsCustomPresets = normalizeCustomTtsPresets(
+      preferences.qwenTtsCustomPresets ?? parsed.qwenTtsCustomPresets
+    );
     return applyProfileToSettings({
       ...fallback,
       ...preferences,
@@ -445,6 +451,7 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
       qwenTtsVoice,
       qwenTtsPreset,
       qwenTtsInstruct,
+      qwenTtsCustomPresets,
       enableThinking: Boolean(selected?.enableThinking),
       thinkingBudget: Number(selected?.thinkingBudget) || 0,
       profiles: normalized.profiles,

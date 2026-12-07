@@ -230,7 +230,7 @@ js/prompts.js        与主题无关，主题不影响提示词
 两个引擎，在 **设置 → 阅读 → 朗读发音** 切换：
 
 - **系统原生**（默认）：`window.speechSynthesis`，离线、零下载，音色取决于设备。
-- **Qwen 语音**：复用 Qwen 模型渠道的 API key，浏览器直接请求 `POST /api/v1/services/audio/tts/SpeechSynthesizer`。默认 `qwen-audio-3.1-tts-flash` + `Cindy_v3.1`（美式女声），内置美式 / 英式 / 双语共 11 套整组场景预设（含音色与语气指令 `input.instruction`，且单词/短语自动叠加词典级清晰发音守卫；支持一键切换美音/英音，也保留折叠区微调模型、音色与自定义指令）；模型名以 `qwen3-tts` 开头时改走多模态生成接口，并把不兼容的音色换成 `Cherry`。
+- **Qwen 语音**：复用 Qwen 模型渠道的 API key，浏览器直接请求 `POST /api/v1/services/audio/tts/SpeechSynthesizer`。默认 `qwen-audio-3.1-tts-flash` + `Cindy_v3.1`（美式女声），内置美式 / 英式 / 双语共 11 套整组场景预设（含音色与语气指令 `input.instruction`，且单词/短语自动叠加词典级清晰发音守卫；支持一键切换美音/英音，也支持在折叠微调区将任意「模型 + 音色 + 语气指令」命名保存/更新/删除为个人配套方案）；模型名以 `qwen3-tts` 开头时改走多模态生成接口，并把不兼容的音色换成 `Cherry`。
 
 Qwen 音频写入 `talk.audio.v1`（缓存键包含模型、音色与生效指令指纹），同一个词在相同配置下第二次播放不联网；切换预设/指令会立即命中新配置合成。失败时提示原因并回退到系统语音。
 

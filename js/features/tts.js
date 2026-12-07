@@ -161,8 +161,58 @@ export const QWEN_TTS_PRESETS = [
 
 export const DEFAULT_QWEN_TTS_INSTRUCT = QWEN_TTS_PRESETS[0].instruction;
 
-export function qwenTtsPresetById(id) {
-  return QWEN_TTS_PRESETS.find((preset) => preset.id === id) || null;
+export function inferQwenVoiceAccent(voice = DEFAULT_QWEN_TTS_VOICE) {
+  const clean = String(voice || "").trim();
+  if (BRITISH_VOICE_RE.test(clean)) return "uk";
+  if (AMERICAN_VOICE_RE.test(clean)) return "us";
+  if (/^longan/i.test(clean)) return "bilingual";
+  return "custom";
+}
+
+export function normalizeCustomTtsPresets(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seenIds = new Set();
+  const list = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const name = String(item.name || "").trim().slice(0, 32);
+    const model = String(item.model || DEFAULT_QWEN_TTS_MODEL).trim() || DEFAULT_QWEN_TTS_MODEL;
+    const voice = normalizeQwenVoice(item.voice, model);
+    const instruction = String(item.instruction || "").trim().slice(0, 400);
+    if (!name) continue;
+    let id = String(item.id || "").trim();
+    if (!id || seenIds.has(id) || QWEN_TTS_PRESETS.some((p) => p.id === id)) {
+      id = `custom-${hashText(`${name}|${model}|${voice}|${list.length}`)}`;
+    }
+    seenIds.add(id);
+    const accent = inferQwenVoiceAccent(voice);
+    const accentTag = accent === "uk" ? "英音" : accent === "us" ? "美音" : accent === "bilingual" ? "双语" : "自定义";
+    const badge = `我的 · ${accentTag}`;
+    const summary = String(item.summary || "").trim()
+      || `${voice}${instruction ? ` · ${instruction.slice(0, 38)}${instruction.length > 38 ? "…" : ""}` : ""}`;
+    list.push({
+      id,
+      name,
+      accent,
+      badge,
+      summary,
+      model,
+      voice,
+      instruction,
+      custom: true
+    });
+    if (list.length >= 24) break;
+  }
+  return list;
+}
+
+export function allQwenTtsPresets(customPresets = []) {
+  return [...normalizeCustomTtsPresets(customPresets), ...QWEN_TTS_PRESETS];
+}
+
+export function qwenTtsPresetById(id, customPresets = []) {
+  if (!id) return null;
+  return allQwenTtsPresets(customPresets).find((preset) => preset.id === id) || null;
 }
 
 export function normalizeQwenVoice(voice, model = DEFAULT_QWEN_TTS_MODEL) {
@@ -499,7 +549,7 @@ export function createTtsController({ state, usableApiKey, toast }) {
     if (!endpoint) throw new Error("Qwen API 地址为空，无法定位语音接口。");
     const isQwen3 = /^qwen3-tts/i.test(model);
     const voice = normalizeQwenVoice(cfg.qwenTtsVoice, model);
-    const presetInstr = qwenTtsPresetById(cfg.qwenTtsPreset)?.instruction || "";
+    const presetInstr = qwenTtsPresetById(cfg.qwenTtsPreset, cfg.qwenTtsCustomPresets)?.instruction || "";
     const rawInstruct = cfg.qwenTtsInstruct !== undefined
       ? String(cfg.qwenTtsInstruct || "")
       : (presetInstr || (model === DEFAULT_QWEN_TTS_MODEL && voice === DEFAULT_QWEN_TTS_VOICE ? DEFAULT_QWEN_TTS_INSTRUCT : ""));

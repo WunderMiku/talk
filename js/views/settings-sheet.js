@@ -10,6 +10,9 @@ import {
   DEFAULT_QWEN_TTS_VOICE,
   QWEN_TTS_ACCENTS,
   QWEN_TTS_PRESETS,
+  allQwenTtsPresets,
+  normalizeCustomTtsPresets,
+  normalizeQwenVoice,
   qwenTtsPresetById,
   qwenTtsProfile,
   qwenTtsEndpoint
@@ -332,25 +335,41 @@ export function createSettingsSheet({
   let ttsAccentFilter = "all";
 
   function resolveQwenPreset(draft) {
-    const byId = qwenTtsPresetById(draft.qwenTtsPreset);
+    const customList = draft.qwenTtsCustomPresets;
+    const byId = qwenTtsPresetById(draft.qwenTtsPreset, customList);
     if (byId) return byId;
     const model = String(draft.qwenTtsModel || "").trim();
     const voice = String(draft.qwenTtsVoice || "").trim();
     const instr = String(draft.qwenTtsInstruct || "").trim();
-    return QWEN_TTS_PRESETS.find((p) => p.model === model && p.voice === voice && p.instruction === instr) || null;
+    return allQwenTtsPresets(customList).find((p) => p.model === model && p.voice === voice && p.instruction === instr) || null;
+  }
+
+  function refreshTtsCardBody({ keepAdvancedOpen = true } = {}) {
+    const body = $("#tts-card-body");
+    if (!body || !state.draft) return false;
+    const wasOpen = keepAdvancedOpen && Boolean($(".qwen-tts-advanced", body)?.open);
+    body.innerHTML = ttsCardBodyHtml(state.draft);
+    if (wasOpen) {
+      const adv = $(".qwen-tts-advanced", body);
+      if (adv) adv.open = true;
+    }
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(body);
+    requestAnimationFrame(refreshTtsError);
+    return true;
   }
 
   function ttsCardBodyHtml(draft) {
     const engine = draft.ttsEngine === "qwen" ? "qwen" : "native";
     if (engine === "qwen") {
       const qwen = qwenTtsProfile(draft);
+      const allPresets = allQwenTtsPresets(draft.qwenTtsCustomPresets);
       const activePreset = resolveQwenPreset(draft);
       const model = String(draft.qwenTtsModel || DEFAULT_QWEN_TTS_MODEL).trim();
       const voice = String(draft.qwenTtsVoice || DEFAULT_QWEN_TTS_VOICE).trim();
       const instruct = String(draft.qwenTtsInstruct ?? activePreset?.instruction ?? "");
       const visiblePresets = ttsAccentFilter === "all"
-        ? QWEN_TTS_PRESETS
-        : QWEN_TTS_PRESETS.filter((preset) => preset.accent === ttsAccentFilter);
+        ? allPresets
+        : allPresets.filter((preset) => preset.accent === ttsAccentFilter);
       const activeSummary = activePreset
         ? `${activePreset.name} · ${activePreset.voice}`
         : `自定义 · ${voice || DEFAULT_QWEN_TTS_VOICE}`;
@@ -370,8 +389,8 @@ export function createSettingsSheet({
         <div class="qwen-tts-preset-grid" role="group" aria-label="场景语音预设">
           ${visiblePresets.map((preset) => {
             const isSelected = activePreset?.id === preset.id;
-            return `
-              <button class="qwen-tts-preset${isSelected ? " active" : ""}" type="button"
+            const cardBtn = `
+              <button class="qwen-tts-preset${preset.custom ? " is-custom" : ""}${isSelected ? " active" : ""}" type="button"
                 data-action="qwen-tts-preset" data-preset="${attr(preset.id)}" aria-pressed="${isSelected}">
                 <span class="qwen-tts-preset-head">
                   <strong>${esc(preset.name)}</strong>
@@ -379,6 +398,11 @@ export function createSettingsSheet({
                 </span>
                 <span class="qwen-tts-preset-desc">${esc(preset.summary)}</span>
               </button>`;
+            if (!preset.custom) return cardBtn;
+            return `<div class="qwen-tts-preset-wrap">
+              ${cardBtn}
+              <button class="qwen-tts-preset-del" type="button" data-action="qwen-tts-delete-preset" data-preset="${attr(preset.id)}" aria-label="删除方案 ${attr(preset.name)}" title="删除这个自定义方案">×</button>
+            </div>`;
           }).join("")}
         </div>
         <p class="tts-line qwen-tts-guard-note">单词与短语会自动强化音节与重音准确度，不因场景风格而吞音。</p>
@@ -391,6 +415,10 @@ export function createSettingsSheet({
               <input id="qwen-tts-voice" type="text" data-setting="qwenTtsVoice" value="${attr(voice)}" placeholder="${attr(DEFAULT_QWEN_TTS_VOICE)}" spellcheck="false" aria-label="Qwen TTS 音色" />
             </div>
             <textarea id="qwen-tts-instruct" class="qwen-tts-instruct-input" rows="2" data-setting="qwenTtsInstruct" placeholder="例如：Speak clearly and warmly in American English..." spellcheck="false" aria-label="Qwen TTS 语气指令">${esc(instruct)}</textarea>
+            <div class="qwen-tts-save-row">
+              <input id="qwen-tts-preset-name" type="text" maxlength="32" value="${attr(activePreset?.custom ? activePreset.name : "")}" placeholder="起个名字，存为我的配套方案…" spellcheck="false" aria-label="自定义语音方案名称" />
+              <button class="btn btn-secondary tts-save-preset-btn" type="button" data-action="qwen-tts-save-preset">${activePreset?.custom ? "更新方案" : "存为我的方案"}</button>
+            </div>
             ${qwen ? `<p class="tts-line" id="qwen-tts-endpoint">使用「${esc(qwen.name)}」的 API 密钥 · ${esc(qwenTtsEndpoint(qwen, model))}</p>` : ""}
             <p class="tts-line tts-https-warning">密钥只保存在本机；语音请求由浏览器直接发往 Qwen。</p>
           </div>
@@ -1514,12 +1542,7 @@ export function createSettingsSheet({
         btn.classList.toggle("active", active);
         btn.setAttribute("aria-pressed", String(active));
       });
-      const body = $("#tts-card-body");
-      if (body) {
-        body.innerHTML = ttsCardBodyHtml(state.draft);
-        if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(body);
-        requestAnimationFrame(refreshTtsError);
-      } else {
+      if (!refreshTtsCardBody({ keepAdvancedOpen: false })) {
         renderSettingsContent();
       }
     },
@@ -1531,7 +1554,7 @@ export function createSettingsSheet({
       if (nextAccent !== "all") {
         const currentPreset = resolveQwenPreset(state.draft);
         if (!currentPreset || currentPreset.accent !== nextAccent) {
-          const firstMatch = QWEN_TTS_PRESETS.find((p) => p.accent === nextAccent);
+          const firstMatch = allQwenTtsPresets(state.draft.qwenTtsCustomPresets).find((p) => p.accent === nextAccent);
           if (firstMatch) {
             state.draft.qwenTtsPreset = firstMatch.id;
             state.draft.qwenTtsModel = firstMatch.model;
@@ -1541,37 +1564,73 @@ export function createSettingsSheet({
           }
         }
       }
-      const body = $("#tts-card-body");
-      if (body) {
-        const wasOpen = Boolean($(".qwen-tts-advanced", body)?.open);
-        body.innerHTML = ttsCardBodyHtml(state.draft);
-        if (wasOpen) {
-          const adv = $(".qwen-tts-advanced", body);
-          if (adv) adv.open = true;
-        }
-        if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(body);
-      }
+      refreshTtsCardBody();
     },
     "qwen-tts-preset"({ event, target }) {
       event.preventDefault();
       if (!state.draft) return;
-      const preset = qwenTtsPresetById(target.dataset.preset || "");
+      const preset = qwenTtsPresetById(target.dataset.preset || "", state.draft.qwenTtsCustomPresets);
       if (!preset) return;
       state.draft.qwenTtsPreset = preset.id;
       state.draft.qwenTtsModel = preset.model;
       state.draft.qwenTtsVoice = preset.voice;
       state.draft.qwenTtsInstruct = preset.instruction;
       scheduleSettingsCommit();
-      const body = $("#tts-card-body");
-      if (body) {
-        const wasOpen = Boolean($(".qwen-tts-advanced", body)?.open);
-        body.innerHTML = ttsCardBodyHtml(state.draft);
-        if (wasOpen) {
-          const adv = $(".qwen-tts-advanced", body);
-          if (adv) adv.open = true;
+      refreshTtsCardBody();
+    },
+    "qwen-tts-save-preset"({ event }) {
+      event.preventDefault();
+      if (!state.draft) return;
+      const model = String($("#qwen-tts-model")?.value ?? state.draft.qwenTtsModel ?? DEFAULT_QWEN_TTS_MODEL).trim() || DEFAULT_QWEN_TTS_MODEL;
+      const rawVoice = String($("#qwen-tts-voice")?.value ?? state.draft.qwenTtsVoice ?? DEFAULT_QWEN_TTS_VOICE).trim();
+      const voice = normalizeQwenVoice(rawVoice, model);
+      const instruction = String($("#qwen-tts-instruct")?.value ?? state.draft.qwenTtsInstruct ?? "").trim();
+      const existing = normalizeCustomTtsPresets(state.draft.qwenTtsCustomPresets);
+      let name = String($("#qwen-tts-preset-name")?.value || "").trim().slice(0, 32);
+      if (!name) {
+        const baseVoice = voice.replace(/_v3\.1$/i, "");
+        const candidate = `我的 ${baseVoice}`;
+        if (!existing.some((item) => item.name.toLowerCase() === candidate.toLowerCase())) {
+          name = candidate;
+        } else {
+          let seq = 2;
+          while (existing.some((item) => item.name.toLowerCase() === `${candidate} ${seq}`.toLowerCase())) seq += 1;
+          name = `${candidate} ${seq}`;
         }
-        if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(body);
       }
+      const matched = existing.find((item) => item.name.toLowerCase() === name.toLowerCase());
+      const nextId = matched?.id || `custom-${Date.now().toString(36)}`;
+      const entry = { id: nextId, name, model, voice, instruction };
+      const nextRaw = matched
+        ? existing.map((item) => (item.id === matched.id ? entry : item))
+        : [entry, ...existing];
+      const normalized = normalizeCustomTtsPresets(nextRaw);
+      const saved = normalized.find((item) => item.id === nextId) || normalized[0];
+      state.draft.qwenTtsCustomPresets = normalized;
+      state.draft.qwenTtsPreset = saved?.id || "custom";
+      state.draft.qwenTtsModel = model;
+      state.draft.qwenTtsVoice = voice;
+      state.draft.qwenTtsInstruct = instruction;
+      commitSettingsDraft();
+      refreshTtsCardBody({ keepAdvancedOpen: true });
+      toast(matched ? `已更新语音方案「${name}」` : `已保存语音方案「${name}」`);
+    },
+    "qwen-tts-delete-preset"({ event, target }) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!state.draft) return;
+      const presetId = target.dataset.preset || "";
+      if (!presetId) return;
+      const existing = normalizeCustomTtsPresets(state.draft.qwenTtsCustomPresets);
+      const removed = existing.find((item) => item.id === presetId);
+      if (!removed) return;
+      state.draft.qwenTtsCustomPresets = existing.filter((item) => item.id !== presetId);
+      if (state.draft.qwenTtsPreset === presetId) {
+        state.draft.qwenTtsPreset = "custom";
+      }
+      commitSettingsDraft();
+      refreshTtsCardBody({ keepAdvancedOpen: true });
+      toast(`已删除语音方案「${removed.name}」`);
     },
     "cache-display"({ event, target }) {
       event.preventDefault();

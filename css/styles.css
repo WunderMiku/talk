@@ -7362,6 +7362,62 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   overflow: hidden;
 }
 
+.qwen-tts-preset-wrap {
+  position: relative;
+  display: grid;
+}
+
+.qwen-tts-preset-wrap .qwen-tts-preset {
+  width: 100%;
+}
+
+.qwen-tts-preset.is-custom .qwen-tts-preset-head {
+  padding-right: 18px;
+}
+
+.qwen-tts-preset-del {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 2;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.qwen-tts-preset-del:hover {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink);
+}
+
+.qwen-tts-save-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qwen-tts-save-row input[type="text"] {
+  font-family: var(--font-ui, var(--sans));
+  font-size: 11px;
+}
+
+.tts-save-preset-btn {
+  flex: 0 0 auto;
+  height: 35px;
+  padding: 0 11px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .qwen-tts-guard-note {
   margin: 0;
   font-size: 9.5px;
