@@ -640,7 +640,9 @@ export function createLayerController({
         relation: record.relation,
         depth: record.depth
       }));
-      schedulePrefetch(data);
+      if (state.wordLayers[state.wordLayers.length - 1] === record) {
+        schedulePrefetch(data);
+      }
     } catch (error) {
       if (!record.el.isConnected || record.el.classList.contains("is-closing") || !state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
       const message = error?.name === "AbortError"
@@ -648,7 +650,9 @@ export function createLayerController({
         : String(error?.message || "模型请求失败。");
       record.loading = false;
       record.error = message;
-      updateCacheCorner(false, "本层词条未缓存");
+      if (state.wordLayers[state.wordLayers.length - 1] === record) {
+        updateCacheCorner(false, "本层词条未缓存");
+      }
       replaceLayerContent(record, layerErrorPage(record.word, record.origin, record.relation, record.depth, message));
     }
   }
@@ -1058,7 +1062,7 @@ export function createLayerController({
       if (!data) {
         const detail = state.settings?.detailLevel || "standard";
         const sKey = await sentenceKey(entry.text, sentenceLevelOf(state.settings?.sentenceLevel).id, detail);
-        if (!record.el.isConnected || record.deck?.token !== expectedToken) return;
+        if (!record.el.isConnected || record.el.classList.contains("is-closing") || !state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
         if (sKey) data = cacheGetSentence(sKey);
       }
       if (data) {

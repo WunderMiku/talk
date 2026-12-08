@@ -278,6 +278,12 @@ export function createHistorySheet({
         <div class="history-empty">「${esc(book.name)}」暂无词条</div>`}`;
   }
 
+  function isHistorySheetMounted() {
+    if (!state.sheetOpen) return false;
+    const holder = $("#sheet-scroll");
+    return Boolean(holder && $(".history-tabs", holder));
+  }
+
   function renderHistoryContent({ preserveScroll = true } = {}) {
     const holder = $("#sheet-scroll");
     if (!holder) return;
@@ -585,7 +591,7 @@ export function createHistorySheet({
         toast(err?.message || "AI 提取失败，请重试");
       } finally {
         wordbookExtracting = false;
-        renderHistoryContent();
+        if (isHistorySheetMounted()) renderHistoryContent({ preserveScroll: true });
       }
     },
     "wb-export-txt"({ event, target }) {
@@ -676,7 +682,7 @@ export function createHistorySheet({
           const batchWords = allWords.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
           if (totalBatches > 1) {
             wordbookAuditNote = `整理前 ${beforeTotal} 词 · 正在分批归类（${i + 1}/${totalBatches}，共 ${allWords.length} 词）…`;
-            renderHistoryContent();
+            if (isHistorySheetMounted()) renderHistoryContent({ preserveScroll: true });
           }
           const existingBooks = wb.listBooks().filter((b) => !b.system).map((b) => b.name);
           const aiRes = await callWordbookAi("classify", { existingBooks, words: batchWords });
@@ -697,7 +703,7 @@ export function createHistorySheet({
         wordbookAuditNote = `分册中断（已完成部分已保存，当前全库 ${afterTotal}/${beforeTotal} 词）：${err?.message || "请求失败"}`;
       } finally {
         wordbookSorting = false;
-        renderHistoryContent();
+        if (isHistorySheetMounted()) renderHistoryContent({ preserveScroll: true });
       }
     },
     "wb-batch-start"({ event, target }) {
@@ -831,13 +837,31 @@ export function createHistorySheet({
   };
 
   function refreshBatchProgress(bookId) {
-    if (!state.sheetOpen || historySheetTab !== "wordbooks") return;
-    const holder = $("#sheet-scroll");
-    // `#sheet-scroll` hosts every modal drawer (Settings, Word Quick Sheet, etc.), so verify
-    // the History/Wordbooks sheet is actually mounted before overwriting the active sheet.
-    if (!holder || !$(".history-tabs", holder)) return;
+    if (historySheetTab !== "wordbooks" || !isHistorySheetMounted()) return;
     // Update live if currently viewing this book or the shelf list, preserving scroll cleanly.
     if (!activeWordbookId || activeWordbookId === bookId) {
+      // Never nuke an active import textarea while the user is typing/pasting words.
+      if (activeWordbookId === bookId && wordbookImportOpen) {
+        const holder = $("#sheet-scroll");
+        const existingCard = holder ? $("#wb-batch-card", holder) : null;
+        const book = window.TALK_WORDBOOKS?.getBook?.(bookId);
+        const job = batchLoader?.getJob?.(bookId) || null;
+        if (existingCard && book) {
+          const nextMarkup = batchProgressCardHtml(book, job);
+          if (nextMarkup) {
+            const temp = document.createElement("div");
+            temp.innerHTML = nextMarkup;
+            const nextCard = temp.firstElementChild;
+            if (nextCard) {
+              existingCard.replaceWith(nextCard);
+              if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(nextCard);
+            }
+          } else {
+            existingCard.remove();
+          }
+          return;
+        }
+      }
       renderHistoryContent({ preserveScroll: true });
     }
   }

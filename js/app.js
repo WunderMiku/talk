@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "364"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "365"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -985,7 +985,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   let currentHistoryDepth = 0;
 
-  function navigate(route, { replace = false, instant = false, direction = "forward", moduleSwitch = false, restoreReturn = false, fromSearchToken = 0 } = {}) {
+  function navigate(route, { replace = false, instant = false, direction = "forward", moduleSwitch = false, restoreReturn = false, fromSearchToken = 0, preserveOverlays = false } = {}) {
     // External navigation away from a pending search cancels any in-flight runSearch hijack.
     if (route?.name !== "loading" && !fromSearchToken) {
       state.searchSeq += 1;
@@ -1002,7 +1002,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       /* History can fail in private frames. The screen still works. */
     }
     if (direction === "back" && route.name === "home") setRevealMode("instant-top");
-    renderRoute(route, direction, { instant, moduleSwitch, restoreReturn });
+    renderRoute(route, direction, { instant, moduleSwitch, restoreReturn, preserveOverlays });
   }
 
   function maybeSupplementRoute(kind, query, data, route) {
@@ -1145,6 +1145,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     nativePushRecord = null;
     app?.classList.remove("has-push-layer", "is-detail-page");
     if (state.route && state.route.name !== "home") {
+      state.searchSeq += 1;
+      clearLoadingTimer();
       state.route = { name: "home" };
       state.module = "dictionary";
       if (screen) screen.dataset.page = "home";
@@ -1491,7 +1493,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     });
   }
 
-  function renderRoute(route, direction = "forward", { instant = false, moduleSwitch = false, restoreReturn = false } = {}) {
+  function renderRoute(route, direction = "forward", { instant = false, moduleSwitch = false, restoreReturn = false, preserveOverlays = false } = {}) {
     if (route.name === "home" && revealMode === "normal") setRevealMode("instant-home");
     const prevRoute = state.route;
     const prevModule = state.module;
@@ -1543,8 +1545,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         state.route = route;
         state.module = "dictionary";
         suppressClickUntil = 0;
-        closeTranslationWorkspace({ immediate: true });
-        closeSheet({ immediate: true });
+        if (!preserveOverlays) {
+          closeTranslationWorkspace({ immediate: true });
+          closeSheet({ immediate: true });
+        }
         const html = pageHtml(route);
         const label = route.word || route.chunk || route.query || route.name;
         const entryData = route.name === "word" ? getWord(route) : route.name === "chunk" ? getChunk(route) : null;
@@ -1618,9 +1622,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       const moduleChanged = state.module !== nextModule;
       state.module = nextModule;
       if (moduleChanged || !app?.dataset?.modIndReady) updateModuleBar();
-      closeTranslationWorkspace({ immediate: true });
-      closeSheet({ immediate: true });
-      closeAllWordLayers({ immediate: true });
+      if (!preserveOverlays) {
+        closeTranslationWorkspace({ immediate: true });
+        closeSheet({ immediate: true });
+        closeAllWordLayers({ immediate: true });
+      }
       // Drop observed nodes from the outgoing page before it is discarded.
       revealObserver?.disconnect();
 
@@ -2298,10 +2304,18 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       const stillOnLoadingShell = result.type === "reverse"
         ? state.route?.name === "reverse"
         : state.route?.name === "loading";
-      const leftForWorkspace = Boolean(state.workspaceOpen || window.TALK_READER?.isDocOpen?.());
+      const hasOtherWordLayer = state.wordLayers.some((rec) => rec !== nativePushRecord && !rec.el?.classList?.contains("is-closing"));
+      const nativePushClosing = Boolean(nativePushRecord?.el?.classList?.contains("is-closing"));
+      const leftForWorkspace = Boolean(
+        state.workspaceOpen
+        || window.TALK_READER?.isDocOpen?.()
+        || hasOtherWordLayer
+        || nativePushClosing
+      );
       if (token !== state.searchSeq || !stillOnLoadingShell || leftForWorkspace) {
         return;
       }
+      const preserveOverlays = Boolean(state.sheetOpen);
       if (result.type !== "reverse") addHistory(result.type, query);
       const route = result.type === "word"
         ? { name: "word", word: result.data.word, query, result: result.data }
@@ -2321,28 +2335,36 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         try {
           history.replaceState({ route, depth: Number(history.state?.depth) || 1 }, "", routeHash(route));
         } catch (_) {}
-        renderRoute(route, "forward", { instant: true });
+        renderRoute(route, "forward", { instant: true, preserveOverlays });
       } else {
-        navigate(route, { replace: true, instant: true, direction: "forward", fromSearchToken: token });
+        navigate(route, { replace: true, instant: true, direction: "forward", fromSearchToken: token, preserveOverlays });
       }
       if (result.type !== "reverse") {
         maybeSupplementRoute(result.type, query, result.data, route);
       }
     } catch (error) {
       if (loadingTimerId && state.loadingTimer === loadingTimerId) clearLoadingTimer();
-      const leftForWorkspace = Boolean(state.workspaceOpen || window.TALK_READER?.isDocOpen?.());
+      const hasOtherWordLayer = state.wordLayers.some((rec) => rec !== nativePushRecord && !rec.el?.classList?.contains("is-closing"));
+      const nativePushClosing = Boolean(nativePushRecord?.el?.classList?.contains("is-closing"));
+      const leftForWorkspace = Boolean(
+        state.workspaceOpen
+        || window.TALK_READER?.isDocOpen?.()
+        || hasOtherWordLayer
+        || nativePushClosing
+      );
       if (token !== state.searchSeq || state.route?.name !== "loading" || leftForWorkspace) {
         return;
       }
+      const preserveOverlays = Boolean(state.sheetOpen);
       clearLoadingTimer();
       if (error instanceof DemoMiss) {
-        navigate({ name: "miss", type: error.type, query: error.query, suggestions: error.suggestions }, { replace: true, instant: true, fromSearchToken: token });
+        navigate({ name: "miss", type: error.type, query: error.query, suggestions: error.suggestions }, { replace: true, instant: true, fromSearchToken: token, preserveOverlays });
         return;
       }
       const message = error?.name === "AbortError"
         ? `${MODEL_TIMEOUT_TEXT}，已中断。`
         : String(error?.message || "模型返回了未知错误。");
-      navigate({ name: "error", query, type, message }, { replace: true, instant: true, fromSearchToken: token });
+      navigate({ name: "error", query, type, message }, { replace: true, instant: true, fromSearchToken: token, preserveOverlays });
     }
   }
 

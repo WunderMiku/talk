@@ -2788,6 +2788,18 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
         delayMs: 320
       }
     );
+    state.env.server.mock.on(
+      { task: "word", query: "halcyon" },
+      {
+        content: { word: "halcyon", phonetic: "/ˈhæl.si.ən/", pos: "adj.", translation: "宁静愉快的", short: "calm and peaceful", senses: [{ zh: "宁静愉快的", en: "calm and peaceful" }] }
+      }
+    );
+    state.env.server.mock.on(
+      { task: "word", query: "solstice" },
+      {
+        content: { word: "solstice", phonetic: "/ˈsɒl.stɪs/", pos: "n.", translation: "至日", short: "longest or shortest day", senses: [{ zh: "至日", en: "longest or shortest day" }] }
+      }
+    );
 
     // 1. Desktop: start batch loader, close wordbooks, open Settings -> Settings must NOT be overwritten when batch settles.
     const page = await state.env.newPage({ viewport: { width: 1200, height: 820 } });
@@ -2834,6 +2846,42 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     });
     t.expect(moduleAfterLoad.inTranslator).toBe(true);
     t.expect(moduleAfterLoad.hasWordTitle).toBe(false);
+
+    // 2b. Desktop: search uncached slow word, open Wordbooks sheet while loading -> settling word must NOT slam the sheet shut.
+    await page.click('[data-action="module"][data-module="dictionary"]');
+    await page.waitForPage("home");
+    await page.fill("#search-input", "halcyon");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("loading");
+    await page.evaluate(() => window.__TALK_BRIDGE__?.openWordbooksSheet?.());
+    await page.waitForSelector("#overlay-root .sheet.show .history-tabs");
+    await page.waitForTimeout(550);
+    const sheetStillOpen = await page.evaluate(() => ({
+      sheetOpen: document.querySelectorAll("#overlay-root .sheet.show").length === 1,
+      hasHistoryTabs: Boolean(document.querySelector("#sheet-scroll .history-tabs")),
+      underlyingWord: document.querySelector('.screen[data-page="word"] .word-title')?.textContent?.trim() || ""
+    }));
+    t.expect(sheetStillOpen).toEqual({ sheetOpen: true, hasHistoryTabs: true, underlyingWord: "halcyon" });
+    await page.click(".sheet-close");
+    await page.waitForFunction(() => document.querySelectorAll("#overlay-root .sheet.show").length === 0);
+
+    // 2c. Desktop: search uncached slow word, open Wordbook Deck layer while loading -> settling word must NOT close the Deck.
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    await page.fill("#search-input", "solstice");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("loading");
+    await page.evaluate(() => window.__TALK_BRIDGE__?.openWordbooksSheet?.());
+    await page.waitForSelector('[data-action="saved-item"]');
+    await page.click('[data-action="saved-item"]');
+    await page.waitForSelector(".word-layer.has-deck.is-open .word-title");
+    await page.waitForTimeout(550);
+    const deckStillAlive = await page.evaluate(() => ({
+      deckLayers: document.querySelectorAll(".word-layer.has-deck.is-open").length,
+      topTitle: document.querySelector(".word-layer.has-deck.is-open .word-title")?.textContent?.trim() || ""
+    }));
+    t.expect(deckStillAlive.deckLayers).toBe(1);
+    t.expect(deckStillAlive.topTitle === "sonder" || deckStillAlive.topTitle === "vellum").toBe(true);
     t.expect(page.errors).toEqual([]);
     await page.close();
 

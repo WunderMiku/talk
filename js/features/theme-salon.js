@@ -64,7 +64,7 @@ export function selectWordbookSalonCandidates({
       ? book.items
       : (Array.isArray(book?.terms) ? book.terms : []);
     for (const entry of rawList) {
-      const raw = typeof entry === "string" ? entry : entry?.term;
+      const raw = String(typeof entry === "string" ? entry : (entry?.term || "")).replace(/^word:/i, "").trim();
       if (!isEligibleSalonWord(raw)) continue;
       const w = String(raw).trim().toLowerCase();
       allWordbookSet.add(w);
@@ -646,10 +646,10 @@ export function createThemeSalon({
   async function requestThemeDeck(seed, exclude = [], { dailyDate = "", autoDaily = false } = {}) {
     const dir = englishDirective ? englishDirective() : "";
     const system = dir
-      ? `${window.TALK_PROMPTS.theme}${dir}\nFor Theme Salon: write title, subtitle, scene, every word's gloss (concise English definition), and every word's why (vivid editorial English note) 100% in English with ZERO Chinese characters. Naturally prioritize 2-4 fitting words from wordbookCandidates if provided and never reuse any word in avoidWords.`
+      ? `${window.TALK_PROMPTS.theme}${dir}\nFor Theme Salon: write title, subtitle, scene, every word's gloss (concise English definition), and every word's why (vivid editorial English note) 100% in English with ZERO Chinese characters. Mandatory wordbook priority: whenever wordbookCandidates contains at least 2 words, you MUST select 2-4 fitting words from wordbookCandidates as the core anchors (never select 0 when >= 2 candidates are given), and never reuse any word in avoidWords.`
       : window.TALK_PROMPTS.theme;
     const books = typeof getWordbookBooks === "function" ? (getWordbookBooks() || []) : [];
-    const usedWords = collectUsedSalonWords(state.themeDecks);
+    const usedWords = collectUsedSalonWords(activeDeckPool());
     const selection = selectWordbookSalonCandidates({ books, usedWords });
     const userPayload = {
       task: "theme",
