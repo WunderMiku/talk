@@ -2752,4 +2752,108 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(page.errors).toEqual([]);
     await page.close();
   });
+
+  s.test("background batch loading and in-flight word lookups never hijack active sheets, modules, or closed push layers", async (state, t) => {
+    const seededBooks = {
+      version: 1,
+      books: [
+        {
+          id: "book-bg-guard",
+          name: "后台防打断词册",
+          system: false,
+          createdAt: 1700000000000,
+          items: [
+            { term: "sonder", addedAt: 1700000000001 },
+            { term: "vellum", addedAt: 1700000000002 }
+          ]
+        }
+      ]
+    };
+    state.env.server.mock.on(
+      { task: "word", query: "sonder" },
+      { content: { word: "sonder", phonetic: "/ˈsɒn.dər/", pos: "n.", translation: "路人皆有故事感", short: "realization each passerby has a life", senses: [{ zh: "路人皆有故事感", en: "realization each passerby has a life" }] } }
+    );
+    state.env.server.mock.on(
+      { task: "word", query: "vellum" },
+      { content: { word: "vellum", phonetic: "/ˈvel.əm/", pos: "n.", translation: "小牛皮纸", short: "fine parchment", senses: [{ zh: "小牛皮纸", en: "fine parchment" }] } }
+    );
+    state.env.server.mock.on(
+      { task: "word", query: "zephyr" },
+      { content: { word: "zephyr", phonetic: "/ˈzef.ər/", pos: "n.", translation: "和风", short: "soft gentle breeze", senses: [{ zh: "和风", en: "soft gentle breeze" }] } }
+    );
+    state.env.server.mock.on(
+      { task: "word", query: "labyrinth" },
+      {
+        content: { word: "labyrinth", phonetic: "/ˈlæb.ə.rɪnθ/", pos: "n.", translation: "迷宫", short: "intricate maze", senses: [{ zh: "迷宫", en: "intricate maze" }] },
+        delayMs: 320
+      }
+    );
+
+    // 1. Desktop: start batch loader, close wordbooks, open Settings -> Settings must NOT be overwritten when batch settles.
+    const page = await state.env.newPage({ viewport: { width: 1200, height: 820 } });
+    await page.addInitScript((wb) => {
+      localStorage.setItem("talk.wordbooks.v1", JSON.stringify(wb));
+    }, seededBooks);
+    await page.open("/");
+    await page.route("**/v1/chat/completions", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+      await route.continue();
+    });
+
+    await page.click('[data-action="history"]');
+    await page.click('[data-action="history-tab"][data-tab="wordbooks"]');
+    await page.click('[data-action="wb-open-book"][data-book-id="book-bg-guard"]');
+    await page.waitForSelector('[data-action="wb-batch-start"]');
+    await page.click('[data-action="wb-batch-start"]');
+    await page.click(".sheet-close");
+    await page.waitForFunction(() => document.querySelectorAll("#overlay-root .sheet.show").length === 0);
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".settings-sheet");
+    await page.waitForTimeout(950);
+    const sheetCheck = await page.evaluate(() => ({
+      sheetOpen: document.querySelectorAll("#overlay-root .sheet.show").length === 1,
+      hasSettingsSheet: Boolean(document.querySelector("#sheet-scroll .settings-sheet")),
+      hasHistoryTabs: Boolean(document.querySelector("#sheet-scroll .history-tabs"))
+    }));
+    t.expect(sheetCheck).toEqual({ sheetOpen: true, hasSettingsSheet: true, hasHistoryTabs: false });
+    await page.click(".sheet-close");
+    await page.waitForFunction(() => document.querySelectorAll("#overlay-root .sheet.show").length === 0);
+
+    // 2. Desktop: search uncached slow word, switch to Translator while loading -> resolves silently into cache without pulling back to word page.
+    await page.fill("#search-input", "zephyr");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("loading");
+    await page.click('[data-action="module"][data-module="translator"]');
+    await page.waitForSelector(".translator-page #translator-input");
+    await page.waitForTimeout(550);
+    const moduleAfterLoad = await page.evaluate(async () => {
+      const routeHash = location.hash;
+      const inTranslator = Boolean(document.querySelector(".translator-page #translator-input"));
+      const hasWordTitle = Boolean(document.querySelector('.screen[data-page="word"] .word-title'));
+      return { routeHash, inTranslator, hasWordTitle };
+    });
+    t.expect(moduleAfterLoad.inTranslator).toBe(true);
+    t.expect(moduleAfterLoad.hasWordTitle).toBe(false);
+    t.expect(page.errors).toEqual([]);
+    await page.close();
+
+    // 3. Native L1 push layer: search uncached slow word -> tap back during loading -> stays closed on Home after network resolves.
+    const phone = await state.env.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "no-preference" });
+    await phone.addInitScript(() => {
+      window.Capacitor = { isNativePlatform: () => true };
+    });
+    await phone.open("/");
+    await phone.fill("#search-input", "labyrinth");
+    await phone.keyboard.press("Enter");
+    await phone.waitForSelector('.word-layer.is-push-layer[data-page="loading"]');
+    await phone.click('.word-layer [data-action="back"]');
+    await phone.waitForTimeout(750);
+    const phoneAfterClose = await phone.evaluate(() => ({
+      remainingLayers: document.querySelectorAll(".word-layer").length,
+      screenPage: document.querySelector(".screen")?.dataset.page || ""
+    }));
+    t.expect(phoneAfterClose).toEqual({ remainingLayers: 0, screenPage: "home" });
+    t.expect(phone.errors).toEqual([]);
+    await phone.close();
+  });
 });

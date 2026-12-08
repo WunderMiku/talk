@@ -56,8 +56,8 @@ suite("home · theme salon wordbook linkage, daily edition & home-return shuffle
           version: 1,
           activeBookId: "mood-custom",
           books: [
-            { id: "dense", name: "密集书库", terms: ["lantern", "take off"] },
-            { id: "mood-custom", name: "情绪与心境", terms: ["serene", "wistful", "candor", "reverie"] }
+            { id: "dense-stacks", name: "密集书库", system: true, items: [{ term: "lantern" }, { term: "take off" }] },
+            { id: "mood-custom", name: "情绪与心境", system: false, items: [{ term: "serene" }, { term: "wistful" }, { term: "candor" }, { term: "reverie" }] }
           ]
         }));
       }

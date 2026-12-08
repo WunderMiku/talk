@@ -60,7 +60,11 @@ export function selectWordbookSalonCandidates({
     const bookId = String(book?.id || "");
     const bookName = String(book?.name || "").trim();
     const freshTerms = [];
-    for (const raw of Array.isArray(book?.terms) ? book.terms : []) {
+    const rawList = Array.isArray(book?.items) && book.items.length
+      ? book.items
+      : (Array.isArray(book?.terms) ? book.terms : []);
+    for (const entry of rawList) {
+      const raw = typeof entry === "string" ? entry : entry?.term;
       if (!isEligibleSalonWord(raw)) continue;
       const w = String(raw).trim().toLowerCase();
       allWordbookSet.add(w);
@@ -72,7 +76,13 @@ export function selectWordbookSalonCandidates({
       byBook.push({
         id: bookId,
         name: bookName,
-        isCustomOrDomain: Boolean(bookName && bookId !== "dense" && bookName !== "密集书库"),
+        isCustomOrDomain: Boolean(
+          bookName
+          && !book?.system
+          && bookId !== "dense"
+          && bookId !== "dense-stacks"
+          && bookName !== "密集书库"
+        ),
         terms: freshTerms
       });
     }

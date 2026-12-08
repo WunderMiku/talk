@@ -556,8 +556,8 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(used.has("ephemeral")).toBe(true);
 
     const books = [
-      { id: "dense", name: "密集书库", terms: ["solace", "lucent", "take off", "ab", "lantern"] },
-      { id: "emotion", name: "情绪与心境", terms: ["ephemeral", "serene", "wistful", "candor", "reverie"] }
+      { id: "dense-stacks", system: true, name: "密集书库", items: [{ term: "solace" }, { term: "lucent" }, { term: "take off" }, { term: "ab" }, { term: "lantern" }] },
+      { id: "emotion", system: false, name: "情绪与心境", items: [{ term: "ephemeral" }, { term: "serene" }, { term: "wistful" }, { term: "candor" }, { term: "reverie" }] }
     ];
     const sel = selectWordbookSalonCandidates({ books, usedWords: used, maxCandidates: 8, rng: () => 0 });
     t.expect(sel.bookHint).toBe("情绪与心境");

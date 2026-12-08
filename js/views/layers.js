@@ -584,7 +584,7 @@ export function createLayerController({
     if (!missingCacheLang(kind, data, lang)) return;
     void supplementEntryLang(kind, query, data, lang)
       .then((enriched) => {
-        if (!enriched || !record.el?.isConnected) return;
+        if (!enriched || !record.el?.isConnected || record.el.classList.contains("is-closing") || !state.wordLayers.includes(record)) return;
         const next = kind === "word"
           ? { ...(ensureWord(enriched) || enriched), context: record.data?.context || data.context, related: (enriched.related?.length ? enriched.related : record.data?.related) }
           : kind === "chunk"
@@ -623,7 +623,7 @@ export function createLayerController({
     replaceLayerContent(record, layerLoadingPage(record.word, record.origin, record.relation, record.depth));
     try {
       const result = await lookupWordDeduped(record.word);
-      if (!record.el.isConnected || record.deck?.token !== expectedToken) return;
+      if (!record.el.isConnected || record.el.classList.contains("is-closing") || !state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
       let data = ensureWord(result.data);
       if (!data) throw new Error("模型返回的词条为空。");
       if (record.options?.context) data = { ...data, context: record.options.context };
@@ -642,7 +642,7 @@ export function createLayerController({
       }));
       schedulePrefetch(data);
     } catch (error) {
-      if (!record.el.isConnected || record.deck?.token !== expectedToken) return;
+      if (!record.el.isConnected || record.el.classList.contains("is-closing") || !state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
       const message = error?.name === "AbortError"
         ? `${modelTimeoutText}，已中断。`
         : String(error?.message || "模型请求失败。");
@@ -744,7 +744,7 @@ export function createLayerController({
     replaceLayerContent(record, layerLoadingPage(phrase, record.origin, record.relation, record.depth));
     try {
       const result = await modelLookup(phrase, "chunk", cfg);
-      if (!state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
+      if (!state.wordLayers.includes(record) || record.el?.classList.contains("is-closing") || record.deck?.token !== expectedToken) return;
       const chunkData = ensureChunk(result.data);
       if (!chunkData) throw new Error("模型返回的意群为空");
       record.data = chunkData;
@@ -753,7 +753,7 @@ export function createLayerController({
       addHistory("chunk", chunkData.chunk);
       replaceLayerContent(record, chunkPage(chunkData, { origin: record.origin, relation: record.relation, depth: record.depth }));
     } catch (error) {
-      if (!state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
+      if (!state.wordLayers.includes(record) || record.el?.classList.contains("is-closing") || record.deck?.token !== expectedToken) return;
       record.loading = false;
       replaceLayerContent(record, layerErrorPage(phrase, record.origin, record.relation, record.depth, error?.message || "意群加载失败"));
     }
@@ -827,7 +827,7 @@ export function createLayerController({
     replaceLayerContent(record, layerLoadingPage(titleShort, record.origin, record.relation, record.depth));
     try {
       const result = await modelLookup(clean, "sentence", cfg);
-      if (!state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
+      if (!state.wordLayers.includes(record) || record.el?.classList.contains("is-closing") || record.deck?.token !== expectedToken) return;
       const sentData = result.data;
       if (!sentData) throw new Error("模型返回的拆句为空");
       record.data = sentData;
@@ -836,7 +836,7 @@ export function createLayerController({
       addHistory("sentence", sentData?.text || clean);
       replaceLayerContent(record, sentencePage(sentData, { origin: record.origin, relation: record.relation, depth: record.depth }));
     } catch (error) {
-      if (!state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
+      if (!state.wordLayers.includes(record) || record.el?.classList.contains("is-closing") || record.deck?.token !== expectedToken) return;
       record.loading = false;
       replaceLayerContent(record, layerErrorPage(titleShort, record.origin, record.relation, record.depth, error?.message || "拆句加载失败"));
     }

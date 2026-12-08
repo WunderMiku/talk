@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "363"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "364"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -985,7 +985,12 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   let currentHistoryDepth = 0;
 
-  function navigate(route, { replace = false, instant = false, direction = "forward", moduleSwitch = false, restoreReturn = false } = {}) {
+  function navigate(route, { replace = false, instant = false, direction = "forward", moduleSwitch = false, restoreReturn = false, fromSearchToken = 0 } = {}) {
+    // External navigation away from a pending search cancels any in-flight runSearch hijack.
+    if (route?.name !== "loading" && !fromSearchToken) {
+      state.searchSeq += 1;
+      clearLoadingTimer();
+    }
     const currentDepth = Number(history.state?.depth) || 0;
     const depth = replace ? currentDepth : route.name === "home" ? 0 : currentDepth + 1;
     currentHistoryDepth = depth;
@@ -1006,7 +1011,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     if (!missingCacheLang(kind, data, lang)) return;
     void supplementEntryLang(kind, query, data, lang)
       .then((enriched) => {
-        if (!enriched || state.route !== route) return;
+        if (!enriched || state.route !== route || state.workspaceOpen || window.TALK_READER?.isDocOpen?.()) return;
         route.result = enriched;
         refreshThemedPage();
       })
@@ -2289,11 +2294,14 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         await wait(820);
         result = lookupDemo(query, type);
       }
-      if (token !== state.searchSeq) {
-        if (loadingTimerId && state.loadingTimer === loadingTimerId) clearLoadingTimer();
+      if (loadingTimerId && state.loadingTimer === loadingTimerId) clearLoadingTimer();
+      const stillOnLoadingShell = result.type === "reverse"
+        ? state.route?.name === "reverse"
+        : state.route?.name === "loading";
+      const leftForWorkspace = Boolean(state.workspaceOpen || window.TALK_READER?.isDocOpen?.());
+      if (token !== state.searchSeq || !stillOnLoadingShell || leftForWorkspace) {
         return;
       }
-      clearLoadingTimer();
       if (result.type !== "reverse") addHistory(result.type, query);
       const route = result.type === "word"
         ? { name: "word", word: result.data.word, query, result: result.data }
@@ -2315,25 +2323,26 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         } catch (_) {}
         renderRoute(route, "forward", { instant: true });
       } else {
-        navigate(route, { replace: true, instant: true, direction: "forward" });
+        navigate(route, { replace: true, instant: true, direction: "forward", fromSearchToken: token });
       }
       if (result.type !== "reverse") {
         maybeSupplementRoute(result.type, query, result.data, route);
       }
     } catch (error) {
-      if (token !== state.searchSeq) {
-        if (loadingTimerId && state.loadingTimer === loadingTimerId) clearLoadingTimer();
+      if (loadingTimerId && state.loadingTimer === loadingTimerId) clearLoadingTimer();
+      const leftForWorkspace = Boolean(state.workspaceOpen || window.TALK_READER?.isDocOpen?.());
+      if (token !== state.searchSeq || state.route?.name !== "loading" || leftForWorkspace) {
         return;
       }
       clearLoadingTimer();
       if (error instanceof DemoMiss) {
-        navigate({ name: "miss", type: error.type, query: error.query, suggestions: error.suggestions }, { replace: true, instant: true });
+        navigate({ name: "miss", type: error.type, query: error.query, suggestions: error.suggestions }, { replace: true, instant: true, fromSearchToken: token });
         return;
       }
       const message = error?.name === "AbortError"
         ? `${MODEL_TIMEOUT_TEXT}，已中断。`
         : String(error?.message || "模型返回了未知错误。");
-      navigate({ name: "error", query, type, message }, { replace: true, instant: true });
+      navigate({ name: "error", query, type, message }, { replace: true, instant: true, fromSearchToken: token });
     }
   }
 

@@ -833,7 +833,9 @@ export function createHistorySheet({
   function refreshBatchProgress(bookId) {
     if (!state.sheetOpen || historySheetTab !== "wordbooks") return;
     const holder = $("#sheet-scroll");
-    if (!holder) return;
+    // `#sheet-scroll` hosts every modal drawer (Settings, Word Quick Sheet, etc.), so verify
+    // the History/Wordbooks sheet is actually mounted before overwriting the active sheet.
+    if (!holder || !$(".history-tabs", holder)) return;
     // Update live if currently viewing this book or the shelf list, preserving scroll cleanly.
     if (!activeWordbookId || activeWordbookId === bookId) {
       renderHistoryContent({ preserveScroll: true });
