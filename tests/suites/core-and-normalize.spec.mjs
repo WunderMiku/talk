@@ -49,6 +49,7 @@ import {
   extractArticleFromHtml
 } from "../../js/features/rss.js";
 import { practiceGapRowHtml } from "../../js/features/practice.js";
+import { extractReverseFollowups, stripStreamingFollowups } from "../../js/views/reverse.js";
 
 suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s) => {
   s.test("detectParadigm, sanitizeQuery, posAbbr and slug helpers handle edge inputs", async (_state, t) => {
@@ -621,5 +622,28 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     });
     t.expect(gapHtml).toContain("is-gap");
     t.expect(gapHtml).toContain("语境缝隙");
+  });
+
+  s.test("extractReverseFollowups & stripStreamingFollowups parse >>> trailers while preserving normal blockquotes", async (_state, t) => {
+    const raw = `Try [[an intimate gathering]] or [[a get-together]].\n\n> [[We're having a small get-together this Saturday.]]\n\n>>> When does [[salon]] sound pretentious? | 1. What verbs pair naturally with gathering? | How to invite a friend casually?`;
+    const parsed = extractReverseFollowups(raw);
+    t.expect(parsed.content).toContain("> [[We're having a small get-together this Saturday.]]");
+    t.expect(parsed.content.includes(">>>")).toBe(false);
+    t.expect(parsed.followups).toEqual([
+      "When does salon sound pretentious?",
+      "What verbs pair naturally with gathering?",
+      "How to invite a friend casually?"
+    ]);
+
+    // Multi-line `>>>` + pureEn CJK filtering
+    const multi = `Main note.\n>>> 中文追问应该被过滤 | How would a host phrase the invite?`;
+    const pureParsed = extractReverseFollowups(multi, { pureEn: true });
+    t.expect(pureParsed.followups).toEqual(["How would a host phrase the invite?"]);
+
+    // Streaming hides partial `>` / `>>` / `>>>` trailing lines without hiding real blockquotes
+    t.expect(stripStreamingFollowups("Body line\n\n>")).toBe("Body line");
+    t.expect(stripStreamingFollowups("Body line\n\n>>")).toBe("Body line");
+    t.expect(stripStreamingFollowups("Body line\n\n>>> When does salon")).toBe("Body line");
+    t.expect(stripStreamingFollowups("Body line\n\n> [[A real blockquote.]]")).toBe("Body line\n\n> [[A real blockquote.]]");
   });
 });

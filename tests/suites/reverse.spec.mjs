@@ -529,4 +529,70 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     state.env.server.mock.setFallback("*", { content: NOTE });
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("renders model-generated contextual >>> follow-ups cleanly, hides trailer from body/history, and persists across reload", async (state, t) => {
+    const TURN_1 = `关于“沙龙”，英语里按氛围可以分三档：
+
+- [[a salon]] — 带文艺/思想沙龙质感
+- [[an intimate gathering]] — 小范围熟人聚会
+- [[a get-together]] — 最轻松随意的聚一聚
+
+> [[The author hosted a weekly salon where poets debated modernism.]]
+
+>>> 用 salon 邀请朋友来家里会不会太端着？ | 想表达“带点门槛的读书会”哪个词更准？ | gathering 和 reception 常用什么动词搭配？`;
+
+    const TURN_2 = `如果是熟人之间随口约来家里，直接说 [[salon]] 确实容易带一点复古沙龙腔；更自然的说法是 [[a small get-together]] 或 [[a book night]]。
+
+>>> 如果想发朋友圈或群聊邀请，怎么写一句自然又不做作的英文？ | book club 和 reading salon 听感差在哪？`;
+
+    state.env.server.mock.setFallback("*", { content: TURN_1 });
+    const page = await state.env.newPage();
+    await page.open("/");
+    await page.fill("#search-input", "关于沙龙英语怎么说");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("reverse");
+    await page.waitForSelector(".reverse-markdown");
+
+    // 1. Body must NOT leak `>>>` or follow-up text, while preserving the real blockquote.
+    const turn1Check = await page.evaluate(() => ({
+      bodyText: document.querySelector(".reverse-markdown")?.innerText || "",
+      hasBlockquote: Boolean(document.querySelector(".reverse-markdown blockquote")),
+      chips: [...document.querySelectorAll('[data-action="reverse-follow"]')].map((el) => el.textContent.trim())
+    }));
+    t.expect(turn1Check.bodyText.includes(">>>")).toBe(false);
+    t.expect(turn1Check.bodyText.includes("会不会太端着")).toBe(false);
+    t.expect(turn1Check.hasBlockquote).toBe(true);
+    t.expect(turn1Check.chips).toEqual([
+      "用 salon 邀请朋友来家里会不会太端着？",
+      "想表达“带点门槛的读书会”哪个词更准？",
+      "gathering 和 reception 常用什么动词搭配？"
+    ]);
+
+    // 2. Reload preserves the dynamic contextual follow-up chips from thread storage.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForPage("reverse");
+    await page.waitForSelector('[data-action="reverse-follow"]');
+    const chipsAfterReload = await page.locator('[data-action="reverse-follow"]').allInnerTexts();
+    t.expect(chipsAfterReload).toEqual(turn1Check.chips);
+
+    // 3. Clicking a dynamic chip sends clean assistant history (without `>>>`) and updates to turn 2 follow-ups.
+    state.env.server.mock.setFallback("*", { content: TURN_2 });
+    state.env.server.mock.requests = [];
+    await page.locator('[data-action="reverse-follow"]').first().click();
+    await page.waitForFunction(() => document.querySelectorAll(".reverse-markdown").length === 2, null, { timeout: 10_000 });
+
+    const followMsgs = state.env.server.mock.requests.at(-1)?.body?.messages || [];
+    const assistantMsg = followMsgs.find((m) => m.role === "assistant")?.content || "";
+    t.expect(assistantMsg.includes(">>>")).toBe(false);
+    t.expect(followMsgs.at(-1)).toEqual({ role: "user", content: "用 salon 邀请朋友来家里会不会太端着？" });
+
+    const chipsTurn2 = await page.locator('[data-action="reverse-follow"]').allInnerTexts();
+    t.expect(chipsTurn2).toEqual([
+      "如果想发朋友圈或群聊邀请，怎么写一句自然又不做作的英文？",
+      "book club 和 reading salon 听感差在哪？"
+    ]);
+
+    state.env.server.mock.setFallback("*", { content: NOTE });
+    t.expect(page.errors).toEqual([]);
+  });
 });
