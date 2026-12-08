@@ -476,10 +476,15 @@ textarea:focus-visible,
   border-color: var(--ink);
 }
 
-.icon-btn.is-saved {
+.icon-btn.is-saved,
+[data-theme] .icon-btn.is-saved {
   background: var(--lime);
   border-color: rgba(23, 24, 19, 0.16);
   color: var(--ink);
+}
+
+.icon-btn.is-saved svg path {
+  fill: currentColor;
 }
 
 /* ============================================================

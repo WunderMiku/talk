@@ -137,6 +137,12 @@
   color: var(--ink);
 }
 
+[data-theme="folio-press"] .icon-btn.is-saved {
+  background: var(--fp-green);
+  border-color: var(--fp-green);
+  color: #fbf8f1;
+}
+
 @media (hover: hover) and (pointer: fine) {
   [data-theme="folio-press"] .icon-btn:hover {
     background: var(--fp-green-soft);

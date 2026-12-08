@@ -45,7 +45,7 @@ export function createChunkView({
     const copy = copyFor("chunk");
     const sections = copy.sections || {};
     const formLabel = copy.forms?.[chunk.form] || "固定搭配";
-    const bookmark = `chunk:${chunkSlug(chunk.chunk)}`;
+    const bookmark = `chunk:${String(chunk.chunk || "").trim().replace(/\s+/g, " ")}`;
     const noteRaw = bilingualText(chunk.note, chunk.noteEn, mode);
     const note = noteRaw ? rich(noteRaw) : "";
     const l2First = !pureEn && Boolean(state.settings?.l2First);

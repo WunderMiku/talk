@@ -62,13 +62,27 @@
   function cleanTerm(raw) {
     let s = String(raw || "").trim();
     if (!s) return "";
-    if (s.startsWith("word:")) s = s.slice(5).trim();
-    else if (s.startsWith("chunk:")) s = s.slice(6).replace(/-/g, " ").trim();
-    return s.replace(/\s+/g, " ");
+    if (/^word:/i.test(s)) s = s.slice(5).trim();
+    else if (/^chunk:/i.test(s)) {
+      s = s.slice(6).trim();
+      try { s = decodeURIComponent(s); } catch (_) { /* keep raw */ }
+      if (s.includes("+")) s = s.replace(/\+/g, " ");
+    }
+    return s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
   }
 
   function normKey(raw) {
-    return cleanTerm(raw).toLowerCase();
+    const cleaned = cleanTerm(raw);
+    if (!cleaned) return "";
+    if (/^sentence:/i.test(cleaned)) {
+      return `sentence:${cleaned.slice(9).trim().replace(/\s+/g, " ").toLowerCase()}`;
+    }
+    return cleaned
+      .toLowerCase()
+      .replace(/^["']+|["']+$/g, "")
+      .replace(/[.,!?;:]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
   }
 
   function slugId(name) {

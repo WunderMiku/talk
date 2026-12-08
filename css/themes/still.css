@@ -408,6 +408,12 @@
   border-color: var(--ink);
 }
 
+[data-theme="still"] .icon-btn.is-saved {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--card);
+}
+
 [data-theme="still"] .hero-ornament .ho-mark::before {
   width: 5px;
   height: 5px;

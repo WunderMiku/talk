@@ -255,6 +255,15 @@ export function createWordView({
     let blockNo = 0;
     const nextNo = () => String(++blockNo).padStart(2, "0");
     const bookmark = `word:${normalizeWord(word.word)}`;
+    const aliasSet = new Set();
+    const queried = layer ? layer.query : (state.route?.name === "word" ? state.route.query : "");
+    if (queried && normalizeWord(queried) && normalizeWord(queried) !== normalizeWord(word.word)) {
+      aliasSet.add(`word:${normalizeWord(queried)}`);
+    }
+    if (word.spelling?.input && normalizeWord(word.spelling.input) && normalizeWord(word.spelling.input) !== normalizeWord(word.word)) {
+      aliasSet.add(`word:${normalizeWord(word.spelling.input)}`);
+    }
+    const bookmarkAliases = [...aliasSet];
     const heroNoteRaw = bilingualText(word.note, word.noteEn, mode);
     const heroNote = heroNoteRaw ? rich(heroNoteRaw) : "";
     const leadPure = pureEn ? (pureEnText(word.short) || pureEnText(word.translation)) : "";
@@ -280,12 +289,13 @@ export function createWordView({
           label: "词义探索",
           title: word.word,
           bookmark,
+          bookmarkAliases,
           origin: layer.origin,
           relation: layer.relation,
           depth: layer.depth,
           askAi: { kind: "word", subject: word.word }
         })
-      : backTopbar({ label: `单词 · ${word.level}`, title: word.word, bookmark, share: true, askAi: { kind: "word", subject: word.word } });
+      : backTopbar({ label: `单词 · ${word.level}`, title: word.word, bookmark, bookmarkAliases, share: true, askAi: { kind: "word", subject: word.word } });
     return `
       ${header}
       <main class="result-page">

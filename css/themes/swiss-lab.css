@@ -144,6 +144,12 @@
   color: #111110;
 }
 
+[data-theme="swiss-lab"] .icon-btn.is-saved {
+  background: var(--lime);
+  border-color: #111110;
+  color: #fbf9f3;
+}
+
 @media (hover: hover) and (pointer: fine) {
 [data-theme="swiss-lab"] .icon-btn:hover,
 [data-theme="swiss-lab"] .speak-btn:hover {

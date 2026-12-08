@@ -239,6 +239,115 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
     });
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("bookmark button reflects saved state across chunks, inflected lemmas, punctuation, themes, and live wordbook edits", async (state, t) => {
+    state.env.server.mock.on(
+      { task: "word", query: "persisted" },
+      {
+        content: {
+          word: "persist",
+          phonetic: "/pəˈsɪst/",
+          pos: "v.",
+          translation: "坚持；持续存在",
+          short: "continue firmly",
+          senses: [{ zh: "持续存在", en: "continue to exist" }]
+        }
+      }
+    );
+    state.env.server.mock.on(
+      { task: "chunk", query: "take off" },
+      {
+        content: {
+          chunk: "take off",
+          form: "phrasal verb",
+          translation: "起飞；脱下",
+          short: "leave the ground or rise rapidly",
+          senses: [{ zh: "起飞；突然成功", en: "become airborne or rapidly successful" }],
+          examples: [{ en: "Her career really took off.", zh: "她的事业真正起飞了。" }]
+        }
+      }
+    );
+
+    const seededBooks = {
+      version: 1,
+      books: [
+        {
+          id: "dense-stacks",
+          name: "密集书库",
+          system: true,
+          createdAt: 1700000000000,
+          items: [
+            { term: "persisted", addedAt: 1700000001000 },
+            { term: "take off", addedAt: 1700000002000 }
+          ]
+        },
+        {
+          id: "book-custom-save",
+          name: "精读摘录",
+          system: false,
+          createdAt: 1700000003000,
+          items: [{ term: "Serene.", addedAt: 1700000004000 }]
+        }
+      ]
+    };
+
+    const page = await state.env.newPage();
+    await page.addInitScript((wb) => {
+      localStorage.setItem("talk.wordbooks.v1", JSON.stringify(wb));
+      localStorage.setItem("talk.theme.v1", "folio-press");
+    }, seededBooks);
+    await page.open("/");
+
+    // 1. Word saved in custom book with uppercase + trailing period ("Serene.") shows as saved & visually distinct in folio-press.
+    await page.fill("#search-input", "serene");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("word");
+
+    const sereneState = await page.evaluate(() => {
+      const saveBtn = document.querySelector('[data-action="save"]');
+      const shareBtn = document.querySelector('[data-action="share-page"]');
+      const path = saveBtn?.querySelector("svg path");
+      const saveBg = saveBtn ? getComputedStyle(saveBtn).backgroundColor : "";
+      const shareBg = shareBtn ? getComputedStyle(shareBtn).backgroundColor : "";
+      const pathFill = path ? getComputedStyle(path).fill : "";
+      return {
+        isSaved: Boolean(saveBtn?.classList.contains("is-saved")),
+        pressed: saveBtn?.getAttribute("aria-pressed"),
+        distinctBg: Boolean(saveBg && shareBg && saveBg !== shareBg),
+        filledIcon: Boolean(pathFill && pathFill !== "none")
+      };
+    });
+    t.expect(sereneState).toEqual({
+      isSaved: true,
+      pressed: "true",
+      distinctBg: true,
+      filledIcon: true
+    });
+
+    // 2. Multi-word chunk ("take off") shows as saved (regression for chunkSlug '+' mismatch).
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    await page.fill("#search-input", "take off");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("chunk");
+    const chunkSaved = await page.evaluate(() => ({
+      isSaved: Boolean(document.querySelector('[data-action="save"]')?.classList.contains("is-saved")),
+      pressed: document.querySelector('[data-action="save"]')?.getAttribute("aria-pressed")
+    }));
+    t.expect(chunkSaved).toEqual({ isSaved: true, pressed: "true" });
+
+    // 3. Inflected wordbook entry ("persisted") shows as saved when model returns lemma ("persist"), and tapping unsave removes it cleanly.
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    await page.fill("#search-input", "persisted");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("word");
+    t.expect(await page.locator('[data-action="save"].is-saved').count()).toBe(1);
+    await page.click('[data-action="save"]');
+    t.expect(await page.locator('[data-action="save"].is-saved').count()).toBe(0);
+    t.expect(await page.evaluate(() => window.TALK_WORDBOOKS.hasTerm("persisted"))).toBe(false);
+    t.expect(page.errors).toEqual([]);
+  });
 });
 
 suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {

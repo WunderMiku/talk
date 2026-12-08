@@ -183,6 +183,12 @@
   box-shadow: 3px 3px 0 rgba(23, 21, 18, 0.16);
 }
 
+[data-theme="constructivist"] .icon-btn.is-saved {
+  background: var(--lime);
+  border-color: #171512;
+  color: #fbf9f3;
+}
+
 [data-theme="constructivist"] .btn-primary {
   background: #d23b2f;
   color: #fff6e7;

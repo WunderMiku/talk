@@ -580,19 +580,24 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
     window.TALK_WORDBOOKS.loadStore(state.saved);
     state.saved = window.TALK_WORDBOOKS.allTermsFlat();
     persistSaved();
+    if (typeof window !== "undefined") {
+      try { window.dispatchEvent(new CustomEvent("talk:saved-changed")); } catch (_) { /* no-op */ }
+    }
   }
 
   function parseSavedEntry(raw) {
     const str = String(raw || "").trim();
-    if (str.startsWith("word:")) {
+    if (/^word:/i.test(str)) {
       const text = str.slice(5).trim();
       return { kind: "word", text, label: text };
     }
-    if (str.startsWith("chunk:")) {
-      const text = str.slice(6).replace(/-/g, " ").trim();
+    if (/^chunk:/i.test(str)) {
+      let rest = str.slice(6).trim();
+      try { rest = decodeURIComponent(rest); } catch (_) { /* keep raw */ }
+      const text = (rest.includes("+") ? rest.replace(/\+/g, " ") : rest).replace(/\s+/g, " ").trim();
       return { kind: "chunk", text, label: text };
     }
-    if (str.startsWith("sentence:")) {
+    if (/^sentence:/i.test(str)) {
       const rest = str.slice(9).trim();
       const hit = DATA.sentences?.find((item) => item.id === rest);
       const text = hit?.text || rest;
@@ -605,8 +610,17 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
   function normalizeSavedKey(raw) {
     const entry = parseSavedEntry(raw);
     if (!entry.text) return "";
-    if (entry.kind === "sentence") return `sentence:${entry.text.toLowerCase()}`;
-    return entry.text.toLowerCase();
+    const unified = entry.text
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+    if (entry.kind === "sentence") return `sentence:${unified}`;
+    return unified
+      .replace(/^["']+|["']+$/g, "")
+      .replace(/[.,!?;:]+$/g, "")
+      .trim();
   }
 
   function findSavedIndex(key) {
@@ -616,7 +630,13 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
   }
 
   function isSavedKey(key) {
-    return findSavedIndex(key) >= 0;
+    if (findSavedIndex(key) >= 0) return true;
+    const wb = window.TALK_WORDBOOKS;
+    if (!wb?.hasTerm) return false;
+    const entry = parseSavedEntry(key);
+    if (!entry.text) return false;
+    const lookup = entry.kind === "sentence" ? `sentence:${entry.text}` : entry.text;
+    return Boolean(wb.hasTerm(lookup));
   }
 
   return {

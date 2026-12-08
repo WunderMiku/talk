@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "365"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "366"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -2093,8 +2093,20 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       </header>`;
   }
 
-  function backTopbar({ label, title, bookmark = null, share = false, askAi = null, actions: extraActions = "" }) {
-    const saved = bookmark ? isSavedKey(bookmark) : false;
+  function isAnyBookmarkSaved(bookmark, aliases = []) {
+    const keys = [bookmark, ...(Array.isArray(aliases) ? aliases : [])].filter(Boolean);
+    return keys.some((k) => isSavedKey(k));
+  }
+
+  function bookmarkButtonHtml(bookmark, aliases = []) {
+    if (!bookmark) return "";
+    const cleanAliases = [...new Set((Array.isArray(aliases) ? aliases : []).filter((k) => k && k !== bookmark))];
+    const saved = isAnyBookmarkSaved(bookmark, cleanAliases);
+    const aliasAttr = cleanAliases.length ? ` data-bookmark-aliases="${attr(cleanAliases.join("\n"))}"` : "";
+    return `<button class="icon-btn ${saved ? "is-saved" : ""}" type="button" data-action="save" data-bookmark="${attr(bookmark)}"${aliasAttr} aria-label="${saved ? "取消收藏" : "收藏"}" aria-pressed="${saved}" title="${saved ? "已收藏" : "收藏"}">${icon("bookmark")}</button>`;
+  }
+
+  function backTopbar({ label, title, bookmark = null, bookmarkAliases = [], share = false, askAi = null, actions: extraActions = "" }) {
     const askBtn = askAi && hasModelConfig()
       ? `<button class="icon-btn" type="button" data-action="ask-ai-about" data-kind="${attr(askAi.kind || "word")}" data-subject="${attr(askAi.subject || "")}" aria-label="向 AI 提问" title="向 AI 提问">${icon("sparkle")}</button>`
       : "";
@@ -2107,15 +2119,14 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         </div>
         <div class="top-actions">
           ${askBtn}
-          ${bookmark ? `<button class="icon-btn ${saved ? "is-saved" : ""}" type="button" data-action="save" aria-label="${saved ? "取消收藏" : "收藏"}" aria-pressed="${saved}" title="${saved ? "已收藏" : "收藏"}">${icon("bookmark")}</button>` : ""}
+          ${bookmarkButtonHtml(bookmark, bookmarkAliases)}
           ${share ? `<button class="icon-btn" type="button" data-action="share-page" aria-label="分享这一页" title="分享这一页">${icon("share")}</button>` : ""}
           ${extraActions}
         </div>
       </header>`;
   }
 
-  function layerTopbar({ title, bookmark = null, origin = "", relation = "", depth = 1, askAi = null }) {
-    const saved = bookmark ? isSavedKey(bookmark) : false;
+  function layerTopbar({ title, bookmark = null, bookmarkAliases = [], origin = "", relation = "", depth = 1, askAi = null }) {
     const askBtn = askAi && hasModelConfig()
       ? `<button class="icon-btn" type="button" data-action="ask-ai-about" data-kind="${attr(askAi.kind || "word")}" data-subject="${attr(askAi.subject || "")}" aria-label="向 AI 提问" title="向 AI 提问">${icon("sparkle")}</button>`
       : "";
@@ -2128,7 +2139,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         </div>
         <div class="top-actions">
           ${askBtn}
-          ${bookmark ? `<button class="icon-btn ${saved ? "is-saved" : ""}" type="button" data-action="save" aria-label="${saved ? "取消收藏" : "收藏"}" aria-pressed="${saved}" title="${saved ? "已收藏" : "收藏"}">${icon("bookmark")}</button>` : ""}
+          ${bookmarkButtonHtml(bookmark, bookmarkAliases)}
           <button class="icon-btn" type="button" data-action="share-page" aria-label="分享这一页" title="分享这一页">${icon("share")}</button>
         </div>
       </header>`;
@@ -2703,27 +2714,42 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }
   }
 
+  function syncAllSaveButtons() {
+    $$('[data-action="save"][data-bookmark]').forEach((item) => {
+      const bm = item.dataset.bookmark || "";
+      const aliases = item.dataset.bookmarkAliases ? item.dataset.bookmarkAliases.split("\n").filter(Boolean) : [];
+      syncSaveButton(item, isAnyBookmarkSaved(bm, aliases));
+    });
+  }
+
   function toggleSaved(button) {
-    const key = bookmarkKey();
-    if (!key) return;
+    const btnBookmark = button?.dataset?.bookmark || "";
+    const btnAliases = button?.dataset?.bookmarkAliases
+      ? button.dataset.bookmarkAliases.split("\n").filter(Boolean)
+      : [];
+    const primary = bookmarkKey() || (btnBookmark ? parseSavedEntry(btnBookmark).text : "");
+    if (!primary) return;
     const wb = window.TALK_WORDBOOKS;
     if (wb) wb.loadStore(state.saved);
-    const index = findSavedIndex(key);
-    if (index >= 0) {
-      if (wb) wb.removeTerm(key);
-      state.saved.splice(index, 1);
+    const candidates = [...new Set([primary, btnBookmark, ...btnAliases].filter(Boolean))];
+    const matched = candidates.filter((k) => isSavedKey(k));
+    if (matched.length) {
+      for (const mk of matched) {
+        if (wb) wb.removeTerm(mk);
+        const idx = findSavedIndex(mk);
+        if (idx >= 0) state.saved.splice(idx, 1);
+      }
       toast("已移出词汇书库");
     } else {
-      if (wb) wb.addTerm(key, wb.DEFAULT_BOOK_ID);
-      state.saved.unshift(key);
+      if (wb) wb.addTerm(primary, wb.DEFAULT_BOOK_ID);
+      state.saved.unshift(primary);
       toast("已收入「密集书库」");
     }
     if (wb) state.saved = wb.allTermsFlat();
     persistSaved();
-    const saved = isSavedKey(key);
+    const saved = isAnyBookmarkSaved(primary, candidates);
     syncSaveButton(button, saved);
-    const scope = state.wordLayers.length ? state.wordLayers[state.wordLayers.length - 1].el : screen;
-    $$('[data-action="save"]', scope).forEach((item) => syncSaveButton(item, saved));
+    syncAllSaveButtons();
   }
 
   async function copyCurrentPage() {
@@ -3001,6 +3027,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     await initKvStore(KV_LEGACY_KEYS);
     rssService.init();
     await window.TALK_WORDBOOKS?.initStore?.(state.saved);
+    window.addEventListener("talk:saved-changed", syncAllSaveButtons);
     syncSavedFromWordbooks();
     await initThemeStore();
     applyCacheDisplay();
@@ -3386,12 +3413,14 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         state.saved.splice(idx, 1);
         if (wb) state.saved = wb.allTermsFlat();
         persistSaved();
+        syncAllSaveButtons();
         return false;
       }
       if (wb) wb.addTerm(clean, bookId || wb.DEFAULT_BOOK_ID);
       state.saved.unshift(clean);
       if (wb) state.saved = wb.allTermsFlat();
       persistSaved();
+      syncAllSaveButtons();
       return true;
     },
     openWord: (word, opts = {}) => openWordLayer(word, { relation: "精读词眼", origin: "精读本", ...opts }),

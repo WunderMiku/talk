@@ -591,7 +591,7 @@ export function createLayerController({
             ? (ensureChunk(enriched) || enriched)
             : enriched;
         record.data = next;
-        const meta = { origin: record.origin, relation: record.relation, depth: record.depth };
+        const meta = { origin: record.origin, relation: record.relation, depth: record.depth, query: record.query };
         const html = kind === "word"
           ? wordPage(next, meta)
           : kind === "chunk"
@@ -638,7 +638,8 @@ export function createLayerController({
       replaceLayerContent(record, wordPage(data, {
         origin: record.origin,
         relation: record.relation,
-        depth: record.depth
+        depth: record.depth,
+        query: record.query
       }));
       if (state.wordLayers[state.wordLayers.length - 1] === record) {
         schedulePrefetch(data);
@@ -689,7 +690,7 @@ export function createLayerController({
         relation,
         depth,
         options: layerOptions,
-        content: wordPage(data, { origin, relation, depth })
+        content: wordPage(data, { origin, relation, depth, query: key })
       });
       maybeSupplementLayer(rec, "word", data.word, data);
       return;
@@ -1095,7 +1096,7 @@ export function createLayerController({
       addHistory("word", data.word);
       mountResultSurface($(".layer-scroll", record.el), {
         kind: "word",
-        content: wordPage(data, { origin, relation, depth }),
+        content: wordPage(data, { origin, relation, depth, query: entry.text }),
         animate
       });
       record.content = $(".layer-scroll", record.el)?.innerHTML || "";
@@ -1268,7 +1269,7 @@ export function createLayerController({
     for (let i = 0; i < snapshots.length; i += 1) {
       const snap = snapshots[i];
       const depth = i + 1;
-      const meta = { origin: snap.origin, relation: snap.relation, depth };
+      const meta = { origin: snap.origin, relation: snap.relation, depth, query: snap.query };
       let html = snap.content || "";
       if (snap.data) {
         if (snap.kind === "chunk") html = chunkPage(snap.data, meta);
