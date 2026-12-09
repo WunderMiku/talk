@@ -16,7 +16,6 @@ import { stripReverseAnchors, markdownLite, classifyAnchorType } from "../../js/
 import {
   collectUsedSalonWords,
   selectWordbookSalonCandidates,
-  pickRandomOtherIndex,
   normalizeThemeDeck
 } from "../../js/features/theme-salon.js";
 import {
@@ -593,15 +592,6 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(normalized.wordbookCount).toBe(2);
     t.expect(normalized.dailyDate).toBe("2026-12-07");
     t.expect(normalized.autoDaily).toBe(true);
-
-    for (let cur = 0; cur < 4; cur += 1) {
-      for (const r of [0, 0.25, 0.5, 0.99]) {
-        const next = pickRandomOtherIndex(4, cur, () => r);
-        t.expect(next !== cur).toBe(true);
-        t.expect(next >= 0 && next < 4).toBe(true);
-      }
-    }
-    t.expect(pickRandomOtherIndex(1, 0)).toBe(0);
   });
 
   s.test("practiceGapRowHtml softens or hides the gap tag when verdict is natural", async (_state, t) => {

@@ -149,13 +149,8 @@ export function createHomeView({
     const recent = dictionaryHistory.length ? dictionaryHistory.slice(0, 3) : sanitizeHistory(DATA.recent);
     const daily = dailyEntry();
     const copy = copyFor("home");
-    const registerLabels = { common: "日常", formal: "正式", literary: "文学", informal: "口语", technical: "技术" };
-    const dailyKickerTag = daily?.dailyKickerLabel || (daily && registerLabels[daily.register]) || "每日";
-    const dailyKicker = daily ? `${String(dayNumber()).padStart(3, "0")} · ${dailyKickerTag}` : "每日";
-    const dailyBadge = daily?.dailyBadge || "今日词条";
     const dailyMeta = daily
-      ? ([daily.phonetic || "", daily.pos ? posLabel(daily.pos) : ""].filter(Boolean).join(" · ")
-        || (daily.dailySource === "wordbook" ? "词册收藏" : ""))
+      ? [daily.phonetic || "", daily.pos ? posLabel(daily.pos) : ""].filter(Boolean).join(" · ")
       : "";
     const pureEn = Boolean(window.TALK_I18N?.isPureEnglish);
     const hasCjk = (s) => /[\u3400-\u9fff]/.test(String(s || ""));
@@ -165,7 +160,7 @@ export function createHomeView({
               ? daily.short
               : (!hasCjk(daily.translation) && daily.translation)
                 ? daily.translation
-                : "From your wordbook · Tap to explore")
+                : "Tap to explore")
           : (daily.translation || daily.short || ""))
       : "";
     return `
@@ -224,13 +219,9 @@ export function createHomeView({
           <span class="side-note">N° ${String(dayNumber()).padStart(3, "0")}</span>
         </div>
         ${daily ? `<button class="daily${daily.isFestival ? " is-festival" : ""}" type="button" data-action="word" data-word="${attr(daily.word)}" data-initial="${attr(String(daily.word || "T").trim().charAt(0).toUpperCase())}" aria-label="打开 ${attr(daily.word)}">
-          <div class="daily-top">
-            <span class="mono">${esc(dailyKicker)}</span>
-            <span class="daily-badge"><i></i>${esc(dailyBadge)}</span>
-          </div>
           <div class="daily-main">
             <p class="daily-word">${esc(daily.word)}</p>
-            <div class="daily-phonetic">${esc(dailyMeta)}</div>
+            ${dailyMeta ? `<div class="daily-phonetic">${esc(dailyMeta)}</div>` : ""}
           </div>
           <div class="daily-bottom">
             <p class="daily-meaning">${esc(dailyMeaning)}</p>

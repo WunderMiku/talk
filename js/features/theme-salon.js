@@ -1,7 +1,6 @@
 /* ============================================================
    talk. — Theme Salon (AI-curated word exhibitions + IndexedDB store,
-   wordbook-prioritized deduplicated curation, daily auto-edition &
-   home-return random rotation)
+   wordbook-prioritized deduplicated curation & daily auto-edition)
    ============================================================ */
 
 import { $, esc, attr, posLabel } from "../core/utils.js";
@@ -132,15 +131,6 @@ export function selectWordbookSalonCandidates({
     wordbookSet: allWordbookSet,
     unusedCount: globalSeen.size
   };
-}
-
-/** Pick a random index in [0, length - 1] strictly different from currentIndex when length >= 2. */
-export function pickRandomOtherIndex(length, currentIndex, rng = Math.random) {
-  const n = Math.floor(Number(length) || 0);
-  if (n <= 1) return 0;
-  const cur = ((Math.floor(Number(currentIndex) || 0) % n) + n) % n;
-  const step = 1 + Math.floor(rng() * (n - 1));
-  return (cur + step) % n;
 }
 
 function themeDbOpen() {
@@ -517,9 +507,6 @@ export function createThemeSalon({
     const totalLabel = total ? String(total).padStart(2, "0") : "01";
     const libraryLabel = libraryTotal ? String(libraryTotal).padStart(2, "0") : "00";
     const canCycle = total > 1;
-    const todayKey = localDateKey();
-    const isTodayDaily = Boolean(deck.dailyDate && deck.dailyDate === todayKey);
-    const hasWordbookLinks = words.some((item) => item?.fromWordbook);
     return `<div class="theme-poster">
       <div class="poster-masthead">
         <div class="poster-brand">
@@ -537,14 +524,14 @@ export function createThemeSalon({
       <div class="poster-rule"></div>
       <div class="poster-head">
         <div>
-          <div class="eyebrow poster-kicker"><span class="spark"></span><span>${esc(copy.kicker)}</span>${isTodayDaily ? `<span class="poster-daily-pill">今日特刊</span>` : ""}${hasWordbookLinks ? `<span class="poster-wb-pill">词册联动</span>` : ""}</div>
+          <div class="eyebrow poster-kicker"><span class="spark"></span><span>${esc(copy.kicker)}</span></div>
           <h2 class="poster-title">${esc(deck.title)}</h2>
           <p class="poster-subtitle">${esc(deck.subtitle || "")}</p>
         </div>
       </div>
       <div class="poster-body">
         ${lead ? `<button class="poster-lead" type="button" data-action="word" data-word="${attr(lead.word)}" aria-label="查看 ${attr(lead.word)}" style="--i:0">
-          <span class="poster-lead-label">01 / ${esc(copy.leadLabel)}${lead.fromWordbook ? `<em class="poster-wb-tag">词册</em>` : ""}</span>
+          <span class="poster-lead-label">01 / ${esc(copy.leadLabel)}</span>
           <span class="poster-lead-word">${esc(lead.word)}</span>
           <span class="poster-lead-pos">${esc(posLabel(lead.pos))}</span>
           <span class="poster-lead-gloss">${esc(lead.gloss)}</span>
@@ -552,7 +539,7 @@ export function createThemeSalon({
         </button>` : ""}
         <div class="poster-columns">
           ${columns.map((item, index) => `<button class="poster-col" type="button" data-action="word" data-word="${attr(item.word)}" aria-label="查看 ${attr(item.word)}" style="--i:${index + 1}">
-            <span class="poster-col-index">${String(index + 2).padStart(2, "0")}${item.fromWordbook ? `<em class="poster-wb-tag">词册</em>` : ""}</span>
+            <span class="poster-col-index">${String(index + 2).padStart(2, "0")}</span>
             <span class="poster-col-word">${esc(item.word)}</span>
             <span class="poster-col-pos">${esc(posLabel(item.pos))}</span>
             <span class="poster-col-gloss">${esc(item.gloss)}</span>
@@ -614,34 +601,14 @@ export function createThemeSalon({
   }
 
   /**
-   * Randomly switch to a different existing Salon edition whenever the user
-   * returns to Home (never mutating the exhibition queue or interrupting a print).
+   * Paint a newly finished background daily edition when returning to Home,
+   * without ever auto-shuffling the edition the user is currently viewing.
    */
-  function rotateRandomOnHomeReturn({ animate = false } = {}) {
-    if (state.themeGenerating) return false;
-    if (justPrintedDaily) {
-      justPrintedDaily = false;
-      renderThemeSalon({ animate });
-      return true;
-    }
-    ensureThemeDecks();
-    const displayTitles = activeDisplayTitles();
-    if (displayTitles.length >= 2) {
-      const nextIndex = pickRandomOtherIndex(displayTitles.length, state.themeIndex);
-      state.themeIndex = nextIndex;
-      state.themeDeck = themeDeckByTitle(displayTitles[nextIndex]) || state.themeDeck;
-      renderThemeSalon({ animate });
-      return true;
-    }
-    if (!displayTitles.length) {
-      const fallbacks = fallbackDeckList();
-      if (fallbacks.length >= 2) {
-        state.themeSeq = pickRandomOtherIndex(fallbacks.length, state.themeSeq);
-        renderThemeSalon({ animate });
-        return true;
-      }
-    }
-    return false;
+  function syncPendingDailySalon({ animate = false } = {}) {
+    if (state.themeGenerating || !justPrintedDaily) return false;
+    justPrintedDaily = false;
+    renderThemeSalon({ animate });
+    return true;
   }
 
   async function requestThemeDeck(seed, exclude = [], { dailyDate = "", autoDaily = false } = {}) {
@@ -724,7 +691,7 @@ export function createThemeSalon({
         if (!silent) toast("今日主题特刊已印好");
       } else {
         showThemeDeck(deck, { animate: true });
-        toast(deck.wordbookCount ? `已印好一版（联动 ${deck.wordbookCount} 个词册词）` : "已印好一版，存入主题库");
+        toast("已印好一版，存入主题库");
       }
       return deck;
     } catch (error) {
@@ -842,7 +809,7 @@ export function createThemeSalon({
     currentThemeDeck,
     themeSalonMarkup,
     renderThemeSalon,
-    rotateRandomOnHomeReturn,
+    syncPendingDailySalon,
     ensureDailyEdition,
     scheduleDailyEdition,
     renderThemeCacheStats,

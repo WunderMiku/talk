@@ -31,7 +31,7 @@ js/
 │   └── lookup.js          modelLookup 编排、去重、关联词预加载与主题例句补全
 ├── features/
 │   ├── tts.js             系统原生 + Qwen 语音合成与音频缓存（talk.audio.v1）
-│   ├── theme-salon.js     首页主题沙龙策展与版本库（talk.themeDecks.v1，词册联动去重 / 每日自动一印 / 回主页随机换版）
+│   ├── theme-salon.js     首页主题沙龙策展与版本库（talk.themeDecks.v1，词册去重 / 每日自动一印 / 仅手动切换版本）
 │   ├── practice.js        词条/意群「试写一句」微输出诊脉与持久化（talk.practice.v1）
 │   ├── daily-word.js      每日一词个人词册/缓存筛选（单词/长度/屏蔽贬义词）及东西方节日彩蛋日历
 │   ├── rss.js             RSS / Atom 订阅管理、XML 解析、网页正文自动抓取（Readability / BBC / JSON-LD）、首页来信与精读文章聚合（talk.rss.v1）

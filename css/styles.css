@@ -974,6 +974,10 @@ textarea:focus-visible,
   margin-top: 32px;
 }
 
+.daily-main:first-child {
+  margin-top: 2px;
+}
+
 .daily-word {
   margin: 0;
   font-family: var(--sans);

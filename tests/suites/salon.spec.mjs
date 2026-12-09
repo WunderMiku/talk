@@ -27,7 +27,7 @@ const DECK_B = {
   ]
 };
 
-suite("home · theme salon wordbook linkage, daily edition & home-return shuffle", { timeout: 45_000 }, (s) => {
+suite("home · theme salon wordbook linkage, daily edition & manual-only cycling", { timeout: 45_000 }, (s) => {
   s.beforeAll(async (state) => {
     state.env = await startEnv();
     state.env.server.mock.setFallback("word", { fixture: "word-min" });
@@ -42,7 +42,7 @@ suite("home · theme salon wordbook linkage, daily edition & home-return shuffle
     if (state.env) await state.env.close();
   });
 
-  s.test("daily auto-print links wordbook words, deduplicates on manual print, avoids double-printing today, and shuffles on return to Home", async (state, t) => {
+  s.test("daily auto-print links wordbook words, deduplicates on manual print, omits redundant tags, and only switches manually", async (state, t) => {
     state.env.server.mock.queue({ task: "theme" }, [
       { content: DECK_A },
       { content: DECK_B }
@@ -85,13 +85,19 @@ suite("home · theme salon wordbook linkage, daily edition & home-return shuffle
     t.expect(Boolean(firstPayload.editionDate)).toBe(true);
 
     const firstUi = await page.evaluate(() => ({
-      dailyPill: document.querySelector("#theme-salon .poster-daily-pill")?.textContent?.trim() || "",
-      wbPill: document.querySelector("#theme-salon .poster-wb-pill")?.textContent?.trim() || "",
-      wbTags: document.querySelectorAll("#theme-salon .poster-wb-tag").length
+      dailyPill: document.querySelectorAll("#theme-salon .poster-daily-pill").length,
+      wbPill: document.querySelectorAll("#theme-salon .poster-wb-pill").length,
+      wbTags: document.querySelectorAll("#theme-salon .poster-wb-tag").length,
+      dailyTop: document.querySelectorAll(".daily .daily-top").length,
+      dailyBadge: document.querySelectorAll(".daily .daily-badge").length,
+      dailyWord: document.querySelector(".daily .daily-word")?.textContent?.trim() || ""
     }));
-    t.expect(firstUi.dailyPill).toBe("今日特刊");
-    t.expect(firstUi.wbPill).toBe("词册联动");
-    t.expect(firstUi.wbTags).toBe(3); // serene, wistful, lantern
+    t.expect(firstUi.dailyPill).toBe(0);
+    t.expect(firstUi.wbPill).toBe(0);
+    t.expect(firstUi.wbTags).toBe(0);
+    t.expect(firstUi.dailyTop).toBe(0);
+    t.expect(firstUi.dailyBadge).toBe(0);
+    t.expect(firstUi.dailyWord.length).toBeGreaterThan(0);
 
     // 2. Reloading the same day does NOT trigger another automatic daily print.
     await page.reload();
@@ -116,26 +122,25 @@ suite("home · theme salon wordbook linkage, daily edition & home-return shuffle
     t.expect(secondPayload.wordbookCandidates.includes("candor")).toBe(true);
     t.expect(secondPayload.wordbookCandidates.includes("reverie")).toBe(true);
 
-    // 4. Leaving Home and returning automatically shuffles to a different existing edition.
+    // 4. Leaving Home (clicking a word or switching tabs) and returning MUST keep the same Salon edition.
     const titleBeforeLeave = await page.locator("#theme-salon .poster-title").innerText();
     t.expect(titleBeforeLeave.trim()).toBe("暴雨后的屋顶花园");
 
+    await page.locator("#theme-salon .poster-lead").click();
+    await page.waitForPage("word");
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    t.expect((await page.locator("#theme-salon .poster-title").innerText()).trim()).toBe("暴雨后的屋顶花园");
+
     await page.click('[data-action="module"][data-module="translator"]');
     await page.waitForPage("translator");
     await page.click('[data-action="module"][data-module="dictionary"]');
     await page.waitForPage("home");
+    t.expect((await page.locator("#theme-salon .poster-title").innerText()).trim()).toBe("暴雨后的屋顶花园");
 
-    const titleAfterReturn = await page.locator("#theme-salon .poster-title").innerText();
-    t.expect(titleAfterReturn.trim()).toBe("晨雾中的旧电车");
-
-    // Returning again shuffles back to the other existing edition (strictly !== current).
-    await page.click('[data-action="module"][data-module="translator"]');
-    await page.waitForPage("translator");
-    await page.click('[data-action="module"][data-module="dictionary"]');
-    await page.waitForPage("home");
-
-    const titleAfterSecondReturn = await page.locator("#theme-salon .poster-title").innerText();
-    t.expect(titleAfterSecondReturn.trim()).toBe("暴雨后的屋顶花园");
+    // 5. Only manual cycling switches editions.
+    await page.click('#theme-salon [data-action="theme-cycle"][data-delta="1"]');
+    t.expect((await page.locator("#theme-salon .poster-title").innerText()).trim()).toBe("晨雾中的旧电车");
     t.expect(page.errors).toEqual([]);
   });
 });
