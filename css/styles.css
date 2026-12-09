@@ -477,7 +477,9 @@ textarea:focus-visible,
 }
 
 .icon-btn.is-saved,
-[data-theme] .icon-btn.is-saved {
+[data-theme] .icon-btn.is-saved,
+.icon-btn.is-search-on,
+[data-theme] .icon-btn.is-search-on {
   background: var(--lime);
   border-color: rgba(23, 24, 19, 0.16);
   color: var(--ink);

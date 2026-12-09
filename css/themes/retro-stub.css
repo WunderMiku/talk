@@ -118,7 +118,8 @@
   color: var(--ink);
 }
 
-[data-theme="retro-stub"] .icon-btn.is-saved {
+[data-theme="retro-stub"] .icon-btn.is-saved,
+[data-theme="retro-stub"] .icon-btn.is-search-on {
   background: var(--lime);
   border-color: var(--ink);
   color: var(--paper-2);

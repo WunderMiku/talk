@@ -408,7 +408,8 @@
   border-color: var(--ink);
 }
 
-[data-theme="still"] .icon-btn.is-saved {
+[data-theme="still"] .icon-btn.is-saved,
+[data-theme="still"] .icon-btn.is-search-on {
   background: var(--ink);
   border-color: var(--ink);
   color: var(--card);

@@ -636,6 +636,23 @@ export function createSettingsSheet({
           </div>
         </div>
         <div class="settings-card-divider"></div>
+        ${(() => {
+          const searchSpec = window.TALK_LLM?.webSearchSpec?.(draft) || { supported: false, label: "" };
+          const searchHint = searchSpec.supported
+            ? `当前模型已支持（${searchSpec.label}）· 仅在语境寻词生效，会产生额外搜索费用，默认关闭`
+            : "当前模型暂不支持内置联网 · 仅适用于 Qwen（3.7/3.8-flash 等）、DeepSeek（deepseek-flash / v4）、Gemini 与 Claude";
+          return `<label class="pref-toggle inline-toggle">
+          <span class="pref-copy">
+            <strong>语境寻词联网搜索</strong>
+            <span id="reverse-web-search-hint">${esc(searchHint)}</span>
+          </span>
+          <span class="pref-switch">
+            <input type="checkbox" data-setting="reverseWebSearch" ${draft.reverseWebSearch ? "checked" : ""} />
+            <span class="pref-slider" aria-hidden="true"></span>
+          </span>
+        </label>`;
+        })()}
+        <div class="settings-card-divider"></div>
         <label class="pref-toggle inline-toggle">
           <span class="pref-copy">
             <strong>先英后中 · 概念直连</strong>

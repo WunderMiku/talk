@@ -144,7 +144,8 @@
   color: #111110;
 }
 
-[data-theme="swiss-lab"] .icon-btn.is-saved {
+[data-theme="swiss-lab"] .icon-btn.is-saved,
+[data-theme="swiss-lab"] .icon-btn.is-search-on {
   background: var(--lime);
   border-color: #111110;
   color: #fbf9f3;

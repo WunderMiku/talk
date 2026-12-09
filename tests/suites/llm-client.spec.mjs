@@ -400,4 +400,77 @@ suite("llm-client · unified transport & profile resolution (unit)", { timeout: 
     t.expect(ping.ok).toBe(true);
     t.expect(ping.text.includes("liminal")).toBe(true);
   });
+
+  s.test("webSearchSpec detects Qwen 3.7/3.8-flash, DeepSeek flash/v4, Gemini & Claude, attaches provider params, and falls back on HTTP 400", async (_state, t) => {
+    const seenBodies = [];
+    const llm = loadLlmClient(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      seenBodies.push(body);
+      if (body.enable_search) {
+        return {
+          ok: false,
+          status: 400,
+          headers: new Headers({ "content-type": "application/json" }),
+          text: async () => JSON.stringify({ error: { message: "enable_search unsupported on proxy" } })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        text: async () => JSON.stringify({ choices: [{ message: { content: "Fallback answer" } }] })
+      };
+    });
+
+    const qwen37 = llm.webSearchSpec({ baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen3.7-flash" });
+    t.expect(qwen37.supported).toBe(true);
+    t.expect(qwen37.provider).toBe("qwen");
+    t.expect(qwen37.params).toEqual({ enable_search: true });
+
+    const qwen38 = llm.webSearchSpec({ baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen3.8-flash" });
+    t.expect(qwen38.supported).toBe(true);
+    t.expect(qwen38.provider).toBe("qwen");
+    t.expect(qwen38.params).toEqual({ enable_search: true });
+
+    const dsFlash = llm.webSearchSpec({ baseUrl: "https://api.deepseek.com/v1", model: "deepseek-flash" });
+    t.expect(dsFlash.supported).toBe(true);
+    t.expect(dsFlash.provider).toBe("deepseek");
+    t.expect(dsFlash.params).toEqual({ tools: [{ type: "deepseek_web_search" }] });
+
+    const dsLegacy = llm.webSearchSpec({ baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" });
+    t.expect(dsLegacy.supported).toBe(false);
+
+    const gem = llm.webSearchSpec({ protocol: "google", baseUrl: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash" });
+    t.expect(gem.supported).toBe(true);
+    t.expect(gem.params).toEqual({ tools: [{ google_search: {} }] });
+
+    const claude = llm.webSearchSpec({ protocol: "anthropic", baseUrl: "https://api.anthropic.com", model: "claude-sonnet-4-5" });
+    t.expect(claude.supported).toBe(true);
+    t.expect(claude.params.tools[0].type).toBe("web_search_20250305");
+
+    const gpt = llm.webSearchSpec({ baseUrl: "https://api.openai.com/v1", model: "gpt-4o" });
+    t.expect(gpt.supported).toBe(false);
+
+    // Payload builders attach tools only when webSearch=true
+    const gOff = llm.googlePayload([{ role: "user", content: "hi" }], 800, false, { protocol: "google", model: "gemini-2.5-flash" }, 0.3, { webSearch: false });
+    const gOn = llm.googlePayload([{ role: "user", content: "hi" }], 800, false, { protocol: "google", model: "gemini-2.5-flash" }, 0.3, { webSearch: true });
+    t.expect(gOff.tools).toBe(undefined);
+    t.expect(gOn.tools).toEqual([{ google_search: {} }]);
+
+    const aOff = llm.anthropicPayload([{ role: "user", content: "hi" }], 800, { protocol: "anthropic", model: "claude-sonnet-4-5" }, 0.3, true, { webSearch: false });
+    const aOn = llm.anthropicPayload([{ role: "user", content: "hi" }], 800, { protocol: "anthropic", model: "claude-sonnet-4-5" }, 0.3, true, { webSearch: true });
+    t.expect(aOff.tools).toBe(undefined);
+    t.expect(aOn.tools[0].type).toBe("web_search_20250305");
+
+    // OpenAI-compatible stream sends enable_search for qwen3.8-flash, and retries cleanly without it on HTTP 400
+    const out = await llm.sendChatStream(
+      { baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", apiKey: "sk-qwen", model: "qwen3.8-flash" },
+      [{ role: "user", content: "slang check" }],
+      { webSearch: true }
+    );
+    t.expect(out).toBe("Fallback answer");
+    t.expect(seenBodies[0].enable_search).toBe(true);
+    t.expect(seenBodies[0].search_options).toBe(undefined);
+    t.expect(seenBodies.at(-1).enable_search).toBe(undefined);
+  });
 });

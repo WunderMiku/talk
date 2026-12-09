@@ -166,7 +166,72 @@
     return params;
   }
 
-  function anthropicPayload(messages, maxTokens, cfg = {}, temperature = 0.3, stream = false) {
+  /**
+   * Built-in server-side web search capability matrix (opt-in, low complexity, zero client tool loops).
+   * - Qwen (DashScope OpenAI-compatible): qwen3.7-*, qwen3.8-*, qwen3.5/3.6-*, qwen4*, qwen3-max*, qwen-plus/max/turbo -> `{ enable_search: true }`
+   *   (omits `search_strategy` so both qwen3.7-flash and qwen3.8-flash work cleanly without agent-mode errors)
+   * - DeepSeek (OpenAI-compatible): deepseek-flash*, deepseek-v4* -> `{ tools: [{ type: "deepseek_web_search" }] }`
+   * - Google Gemini (native): gemini-* text models -> `{ tools: [{ google_search: {} }] }`
+   * - Anthropic Claude (native): claude-* -> `{ tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }] }`
+   */
+  function webSearchSpec(cfg) {
+    const resolved = resolveConfig(cfg);
+    const model = String(resolved.model || "").trim();
+    const lower = model.toLowerCase();
+    const base = String(resolved.baseUrl || "").toLowerCase();
+    if (!model) return { supported: false, provider: "", label: "", params: null };
+
+    if (isGoogleProvider(resolved)) {
+      if (/^gemini-/i.test(lower) && !/(embedding|tts|imagen|veo)/i.test(lower)) {
+        return {
+          supported: true,
+          provider: "google",
+          label: "Gemini 联网搜索 (google_search)",
+          params: { tools: [{ google_search: {} }] }
+        };
+      }
+      return { supported: false, provider: "", label: "", params: null };
+    }
+
+    if (isAnthropicProvider(resolved)) {
+      if (/^claude-/i.test(lower)) {
+        return {
+          supported: true,
+          provider: "anthropic",
+          label: "Claude 联网搜索 (web_search)",
+          params: { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }] }
+        };
+      }
+      return { supported: false, provider: "", label: "", params: null };
+    }
+
+    // Qwen / DashScope OpenAI-compatible models supporting `enable_search: true`
+    const isQwenSearchModel = /^(?:qwen3\.[5-9]|qwen4|qwen3-max|qwen-(?:plus|max|turbo))/i.test(lower)
+      && !/(tts|asr|audio|embedding|rerank|wanx|paraformer|vl-embedding|mt)/i.test(lower);
+    const isOtherOfficialHost = /api\.openai\.com|api\.deepseek\.com|openrouter\.ai|generativelanguage\.googleapis\.com|api\.anthropic\.com/i.test(base);
+    if (isQwenSearchModel && !isOtherOfficialHost) {
+      return {
+        supported: true,
+        provider: "qwen",
+        label: "千问联网搜索 (enable_search)",
+        params: { enable_search: true }
+      };
+    }
+
+    // DeepSeek built-in server tool (`deepseek_web_search`, supported on deepseek-flash / deepseek-v4)
+    if (/^deepseek-(?:flash|v4)/i.test(lower)) {
+      return {
+        supported: true,
+        provider: "deepseek",
+        label: "DeepSeek 联网搜索 (deepseek_web_search)",
+        params: { tools: [{ type: "deepseek_web_search" }] }
+      };
+    }
+
+    return { supported: false, provider: "", label: "", params: null };
+  }
+
+  function anthropicPayload(messages, maxTokens, cfg = {}, temperature = 0.3, stream = false, { webSearch = false } = {}) {
     const list = Array.isArray(messages) ? messages : [];
     const system = list
       .filter((m) => m?.role === "system")
@@ -204,10 +269,16 @@
     } else if (typeof temperature === "number" && Number.isFinite(temperature)) {
       payload.temperature = Math.min(1, Math.max(0, temperature));
     }
+    if (webSearch) {
+      const spec = webSearchSpec(cfg);
+      if (spec.supported && spec.provider === "anthropic" && spec.params) {
+        Object.assign(payload, spec.params);
+      }
+    }
     return payload;
   }
 
-  function googlePayload(messages, maxTokens, jsonMode, cfg = {}, temperature = 0.3) {
+  function googlePayload(messages, maxTokens, jsonMode, cfg = {}, temperature = 0.3, { webSearch = false } = {}) {
     const system = messages.filter((m) => m.role === "system").map((m) => String(m.content || "")).join("\n\n");
     const turns = messages
       .filter((m) => m.role !== "system")
@@ -226,6 +297,12 @@
     if (/gemini-3/.test(model)) payload.generationConfig.thinkingConfig = { thinkingLevel: "LOW" };
     else if (/gemini-2\.5/.test(model)) payload.generationConfig.thinkingConfig = { thinkingBudget: 0 };
     if (system) payload.systemInstruction = { parts: [{ text: system }] };
+    if (webSearch) {
+      const spec = webSearchSpec(cfg);
+      if (spec.supported && spec.provider === "google" && spec.params) {
+        Object.assign(payload, spec.params);
+      }
+    }
     return payload;
   }
 
@@ -306,36 +383,45 @@
   async function sendChat(
     cfg,
     messages,
-    { signal, allowJsonMode = true, maxTokens = 2600, temperature = 0.3, googleBusyDelayMs = 1200 } = {}
+    { signal, allowJsonMode = true, maxTokens = 2600, temperature = 0.3, googleBusyDelayMs = 1200, webSearch = false } = {}
   ) {
+    const searchSpec = webSearch ? webSearchSpec(cfg) : { supported: false, params: null };
+    const useSearch = Boolean(webSearch && searchSpec.supported && searchSpec.params);
+
     if (isGoogleProvider(cfg)) {
       const url = googleModelUrl(cfg, false);
-      const post = () => fetch(url, {
+      const post = (withSearch) => fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify(googlePayload(messages, maxTokens, allowJsonMode, cfg, temperature)),
+        body: JSON.stringify(googlePayload(messages, maxTokens, allowJsonMode, cfg, temperature, { webSearch: withSearch })),
         signal
       });
-      let response = await post();
+      let response = await post(useSearch);
+      if (!response.ok && useSearch && [400, 422].includes(response.status)) {
+        response = await post(false);
+      }
       if ((response.status === 503 || response.status === 429) && googleBusyDelayMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, googleBusyDelayMs));
-        response = await post();
+        response = await post(useSearch);
       }
       return response;
     }
 
     if (isAnthropicProvider(cfg)) {
       const url = anthropicMessagesUrl(cfg);
-      const post = () => fetch(url, {
+      const post = (withSearch) => fetch(url, {
         method: "POST",
         headers: anthropicHeaders(cfg, "application/json"),
-        body: JSON.stringify(anthropicPayload(messages, maxTokens, cfg, temperature, false)),
+        body: JSON.stringify(anthropicPayload(messages, maxTokens, cfg, temperature, false, { webSearch: withSearch })),
         signal
       });
-      let response = await post();
+      let response = await post(useSearch);
+      if (!response.ok && useSearch && [400, 422].includes(response.status)) {
+        response = await post(false);
+      }
       if ((response.status === 529 || response.status === 429) && googleBusyDelayMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, googleBusyDelayMs));
-        response = await post();
+        response = await post(useSearch);
       }
       return response;
     }
@@ -351,9 +437,10 @@
     };
     if (allowJsonMode) body.response_format = { type: "json_object" };
 
-    const send = async (withJsonMode) => {
+    const send = async (withJsonMode, withSearch = useSearch) => {
       const payload = { ...body };
       if (!withJsonMode) delete payload.response_format;
+      if (withSearch && searchSpec.params) Object.assign(payload, searchSpec.params);
       return fetch(endpoint, {
         method: "POST",
         headers: {
@@ -366,9 +453,12 @@
       });
     };
 
-    let response = await send(allowJsonMode);
+    let response = await send(allowJsonMode, useSearch);
     if (!response.ok && allowJsonMode && [400, 422].includes(response.status)) {
-      response = await send(false);
+      response = await send(false, useSearch);
+    }
+    if (!response.ok && useSearch && [400, 422].includes(response.status)) {
+      response = await send(false, false);
     }
     return response;
   }
@@ -376,19 +466,22 @@
   async function sendAnthropicChatStream(
     cfg,
     messages,
-    { signal, maxTokens = 2600, temperature = 0.3, googleBusyDelayMs = 1200, onDelta, onReasoning, onUsage, onBuffered } = {}
+    { signal, maxTokens = 2600, temperature = 0.3, googleBusyDelayMs = 1200, webSearch = false, onDelta, onReasoning, onUsage, onBuffered } = {}
   ) {
     const url = anthropicMessagesUrl(cfg);
-    const post = () => fetch(url, {
+    const post = (withSearch) => fetch(url, {
       method: "POST",
       headers: anthropicHeaders(cfg, "text/event-stream"),
-      body: JSON.stringify(anthropicPayload(messages, maxTokens, cfg, temperature, true)),
+      body: JSON.stringify(anthropicPayload(messages, maxTokens, cfg, temperature, true, { webSearch: withSearch })),
       signal
     });
-    let response = await post();
+    let response = await post(webSearch);
+    if (!response.ok && webSearch && [400, 422].includes(response.status)) {
+      response = await post(false);
+    }
     if ((response.status === 529 || response.status === 429) && googleBusyDelayMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, googleBusyDelayMs));
-      response = await post();
+      response = await post(webSearch);
     }
     if (!response.ok) {
       throw new Error(await readHttpError(response, 260));
@@ -480,19 +573,22 @@
   async function sendGoogleChatStream(
     cfg,
     messages,
-    { signal, googleJsonMode = true, maxTokens = 2600, temperature = 0.3, googleBusyDelayMs = 1200, onDelta, onUsage } = {}
+    { signal, googleJsonMode = true, maxTokens = 2600, temperature = 0.3, googleBusyDelayMs = 1200, webSearch = false, onDelta, onUsage } = {}
   ) {
     const url = googleModelUrl(cfg, true);
-    const post = () => fetch(url, {
+    const post = (withSearch) => fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Accept": "text/event-stream" },
-      body: JSON.stringify(googlePayload(messages, maxTokens, googleJsonMode, cfg, temperature)),
+      body: JSON.stringify(googlePayload(messages, maxTokens, googleJsonMode, cfg, temperature, { webSearch: withSearch })),
       signal
     });
-    let response = await post();
+    let response = await post(webSearch);
+    if (!response.ok && webSearch && [400, 422].includes(response.status)) {
+      response = await post(false);
+    }
     if ((response.status === 503 || response.status === 429) && googleBusyDelayMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, googleBusyDelayMs));
-      response = await post();
+      response = await post(webSearch);
     }
     if (!response.ok) {
       throw new Error(await readHttpError(response, 260));
@@ -554,12 +650,16 @@
       maxTokens = 2600,
       temperature = 0.3,
       googleBusyDelayMs = 1200,
+      webSearch = false,
       onDelta,
       onReasoning,
       onUsage,
       onBuffered
     } = {}
   ) {
+    const searchSpec = webSearch ? webSearchSpec(cfg) : { supported: false, params: null };
+    const useSearch = Boolean(webSearch && searchSpec.supported && searchSpec.params);
+
     if (isGoogleProvider(cfg)) {
       return sendGoogleChatStream(cfg, messages, {
         signal,
@@ -567,6 +667,7 @@
         maxTokens,
         temperature,
         googleBusyDelayMs,
+        webSearch: useSearch,
         onDelta,
         onUsage
       });
@@ -577,6 +678,7 @@
         maxTokens,
         temperature,
         googleBusyDelayMs,
+        webSearch: useSearch,
         onDelta,
         onReasoning,
         onUsage,
@@ -596,10 +698,11 @@
     };
     if (allowJsonMode) body.response_format = { type: "json_object" };
 
-    const send = async (withJsonMode, withUsage = true) => {
+    const send = async (withJsonMode, withUsage = true, withSearch = useSearch) => {
       const payload = { ...body };
       if (!withJsonMode) delete payload.response_format;
       if (!withUsage) delete payload.stream_options;
+      if (withSearch && searchSpec.params) Object.assign(payload, searchSpec.params);
       return fetch(endpoint, {
         method: "POST",
         headers: {
@@ -612,13 +715,17 @@
       });
     };
 
-    let response = await send(allowJsonMode, true);
+    let response = await send(allowJsonMode, true, useSearch);
     if (!response.ok && allowJsonMode && [400, 422].includes(response.status)) {
-      response = await send(false, true);
+      response = await send(false, true, useSearch);
     }
     if (!response.ok && [400, 422].includes(response.status)) {
       // Gateways that do not know stream_options reject the whole request.
-      response = await send(false, false);
+      response = await send(false, false, useSearch);
+    }
+    if (!response.ok && useSearch && [400, 422].includes(response.status)) {
+      // Third-party proxies may reject provider-specific web search fields; fall back cleanly.
+      response = await send(false, false, false);
     }
     if (!response.ok) {
       throw new Error(await readHttpError(response, 260));
@@ -842,6 +949,7 @@
     endpointFor,
     modelsUrlFor,
     thinkingParams,
+    webSearchSpec,
     streamDeltaText,
     extractContent,
     readHttpError,

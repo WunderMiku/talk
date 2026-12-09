@@ -135,6 +135,7 @@ export function createReverseView({
   runSearch,
   openHistorySheet,
   renderHistoryContent,
+  persistSettings = () => {},
   toast
 }) {
   function reverseLangSuffix() {
@@ -335,11 +336,24 @@ export function createReverseView({
     }
   }
 
+  function reverseWebSearchSpec() {
+    return window.TALK_LLM?.webSearchSpec?.(state.settings) || { supported: false, provider: "", label: "", params: null };
+  }
+
+  function isReverseWebSearchActive() {
+    return Boolean(state.settings?.reverseWebSearch && reverseWebSearchSpec().supported);
+  }
+
   function reverseThreadHtml() {
     const copy = copyFor("reverse");
     const thread = currentReverseThread();
     const heading = shorten(state.reverseTitle || reverseThreadTitle(thread) || copy.title || "语境寻词", 26);
     const busy = isReverseBusy();
+    const searchSpec = reverseWebSearchSpec();
+    const searchOn = Boolean(searchSpec.supported && state.settings?.reverseWebSearch);
+    const searchBtnHtml = searchSpec.supported
+      ? `<button class="icon-btn reverse-search-btn${searchOn ? " is-search-on" : ""}" type="button" data-action="reverse-toggle-search" aria-pressed="${searchOn}" aria-label="${searchOn ? "关闭联网搜索" : "开启联网搜索"}" title="${searchOn ? `已开启：${searchSpec.label}` : `开启联网搜索（${searchSpec.label}）`}">${icon("globe")}</button>`
+      : "";
     return `
       <header class="reverse-topbar">
         <button class="icon-btn" type="button" data-action="back" aria-label="返回">${icon("arrowLeft")}</button>
@@ -348,6 +362,7 @@ export function createReverseView({
           <strong>${esc(heading)}</strong>
         </div>
         <div class="reverse-topbar-actions">
+          ${searchBtnHtml}
           <button class="icon-btn reverse-hist-btn" type="button" data-action="reverse-history" aria-label="历史对话" title="历史对话">${icon("clock")}${(() => { const n = listReverseThreads().length; return n ? `<span class="reverse-hist-badge">${n}</span>` : ""; })()}</button>
           <button class="icon-btn reverse-new" type="button" data-action="reverse-new" aria-label="新对话" title="新对话"><span aria-hidden="true">+</span></button>
         </div>
@@ -545,7 +560,8 @@ export function createReverseView({
     const text = String(query || "").trim();
     if (!text) return;
     abortActiveReverse();
-    const cached = cacheGetReverseFirst(text);
+    const useWebSearch = isReverseWebSearchActive();
+    const cached = useWebSearch ? null : cacheGetReverseFirst(text);
     const id = `rv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     state.reverseBudget = reverseBudget();
     state.reverseStyle = reverseStyleName(state.reverseBudget);
@@ -838,6 +854,29 @@ export function createReverseView({
     },
     "reverse-regen"() {
       void regenerateReverse();
+    },
+    "reverse-toggle-search"({ event, target }) {
+      event.preventDefault();
+      const spec = reverseWebSearchSpec();
+      if (!spec.supported) {
+        toast("当前模型暂不支持内置联网搜索");
+        return;
+      }
+      const next = !Boolean(state.settings?.reverseWebSearch);
+      state.settings = { ...(state.settings || {}), reverseWebSearch: next };
+      if (state.draft) state.draft.reverseWebSearch = next;
+      persistSettings(state.settings);
+      tapFeedback();
+      const scope = activeReverseHost() || document;
+      const btn = target?.closest?.('[data-action="reverse-toggle-search"]') || $('[data-action="reverse-toggle-search"]', scope);
+      if (btn) {
+        btn.classList.toggle("is-search-on", next);
+        btn.setAttribute("aria-pressed", String(next));
+        btn.setAttribute("aria-label", next ? "关闭联网搜索" : "开启联网搜索");
+        btn.setAttribute("title", next ? `已开启：${spec.label}` : `开启联网搜索（${spec.label}）`);
+        if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(btn);
+      }
+      toast(next ? `已开启联网搜索（${spec.label}）` : "已关闭联网搜索");
     },
     "ask-ai-about"({ event, target }) {
       event.preventDefault();

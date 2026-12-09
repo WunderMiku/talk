@@ -160,7 +160,12 @@ export function createLookupService({
       const cached = cacheGetChunk(query);
       if (cached) return { type: "chunk", data: cached };
     }
-    if (type === "reverse" && !options.skipCache && !(options.history || []).length) {
+    const useWebSearch = Boolean(
+      type === "reverse"
+      && (options.webSearch ?? resolvedCfg.reverseWebSearch)
+      && LLM.webSearchSpec?.(resolvedCfg)?.supported
+    );
+    if (type === "reverse" && !options.skipCache && !useWebSearch && !(options.history || []).length) {
       const cached = cacheGetReverseFirst(query);
       if (cached?.content) {
         return { type: "reverse", data: { id: reverseIdFor(query), text: query, narrative: cached.content, reasoning: cached.reasoning || "" } };
@@ -270,6 +275,7 @@ export function createLookupService({
       googleJsonMode: isJsonTask,
       maxTokens,
       temperature,
+      webSearch: useWebSearch,
       onDelta: (partial) => {
         if (typeof options.onPreview === "function") {
           try { options.onPreview(streamPreviewFromJson(partial, type, query)); } catch (_) { /* best-effort */ }
@@ -316,7 +322,8 @@ export function createLookupService({
           signal: controller.signal,
           allowJsonMode: isJsonTask,
           maxTokens,
-          temperature
+          temperature,
+          webSearch: useWebSearch
         });
         if (!response.ok) {
           throw new Error(await LLM.readHttpError(response, 260));

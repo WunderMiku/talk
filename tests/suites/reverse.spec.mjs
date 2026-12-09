@@ -593,4 +593,79 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     state.env.server.mock.setFallback("*", { content: NOTE });
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("opt-in web search stays off by default, toggles cleanly for qwen3.8-flash & deepseek-flash, and hides on unsupported models", async (state, t) => {
+    // 1. Default mock-model is unsupported -> topbar web search button stays hidden and no search params sent.
+    const pageUnsupported = await state.env.newPage();
+    await pageUnsupported.open("/");
+    await pageUnsupported.fill("#search-input", "美式咖啡地道说法");
+    await pageUnsupported.keyboard.press("Enter");
+    await pageUnsupported.waitForPage("reverse");
+    await pageUnsupported.waitForSelector(".reverse-markdown");
+    t.expect(await pageUnsupported.locator('[data-action="reverse-toggle-search"]').count()).toBe(0);
+    const mockReq = state.env.server.mock.requests.at(-1)?.body || {};
+    t.expect(mockReq.enable_search).toBe(undefined);
+    t.expect(mockReq.tools).toBe(undefined);
+    t.expect(pageUnsupported.errors).toEqual([]);
+
+    const profileConfig = (model) => ({
+      model,
+      profiles: [{
+        id: "mock",
+        name: "Mock",
+        provider: "custom",
+        protocol: "openai",
+        baseUrl: `${state.env.server.origin}/__mock`,
+        model,
+        apiKey: "test-key"
+      }],
+      activeProfileId: "mock"
+    });
+
+    // 2. qwen3.8-flash -> button appears OFF by default; enabling sends enable_search: true (no search_options) and persists across reload.
+    const pageQwen = await state.env.newPage({ config: profileConfig("qwen3.8-flash") });
+    await pageQwen.open("/");
+    await pageQwen.fill("#search-input", "美式咖啡地道说法");
+    await pageQwen.keyboard.press("Enter");
+    await pageQwen.waitForPage("reverse");
+    await pageQwen.waitForSelector(".reverse-markdown");
+
+    const qwenBtn = pageQwen.locator('[data-action="reverse-toggle-search"]');
+    t.expect(await qwenBtn.count()).toBe(1);
+    t.expect(await qwenBtn.getAttribute("aria-pressed")).toBe("false");
+    const firstQwenReq = state.env.server.mock.requests.at(-1)?.body || {};
+    t.expect(firstQwenReq.enable_search).toBe(undefined);
+
+    await qwenBtn.click();
+    t.expect(await qwenBtn.getAttribute("aria-pressed")).toBe("true");
+    state.env.server.mock.requests = [];
+    await pageQwen.fill("#reverse-input", "2026年最近流行的咖啡梗怎么说");
+    await pageQwen.keyboard.press("Enter");
+    await pageQwen.waitForFunction(() => document.querySelectorAll(".reverse-markdown").length === 2, null, { timeout: 10_000 });
+    const qwenReq = state.env.server.mock.requests.at(-1)?.body || {};
+    t.expect(qwenReq.enable_search).toBe(true);
+    t.expect(qwenReq.search_options).toBe(undefined);
+
+    await pageQwen.reload({ waitUntil: "domcontentloaded" });
+    await pageQwen.waitForPage("reverse");
+    t.expect(await pageQwen.locator('[data-action="reverse-toggle-search"]').getAttribute("aria-pressed")).toBe("true");
+    t.expect(pageQwen.errors).toEqual([]);
+
+    // 3. deepseek-flash -> enabling sends tools: [{ type: "deepseek_web_search" }] without enable_search.
+    const pageDs = await state.env.newPage({ config: profileConfig("deepseek-flash") });
+    await pageDs.open("/");
+    await pageDs.fill("#search-input", "关于沙龙");
+    await pageDs.keyboard.press("Enter");
+    await pageDs.waitForPage("reverse");
+    await pageDs.waitForSelector('[data-action="reverse-toggle-search"]');
+    await pageDs.click('[data-action="reverse-toggle-search"]');
+    state.env.server.mock.requests = [];
+    await pageDs.fill("#reverse-input", "再用更口语的表达举一例");
+    await pageDs.keyboard.press("Enter");
+    await pageDs.waitForFunction(() => document.querySelectorAll(".reverse-markdown").length === 2, null, { timeout: 10_000 });
+    const dsReq = state.env.server.mock.requests.at(-1)?.body || {};
+    t.expect(dsReq.tools).toEqual([{ type: "deepseek_web_search" }]);
+    t.expect(dsReq.enable_search).toBe(undefined);
+    t.expect(pageDs.errors).toEqual([]);
+  });
 });

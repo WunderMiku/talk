@@ -137,7 +137,8 @@
   color: var(--ink);
 }
 
-[data-theme="folio-press"] .icon-btn.is-saved {
+[data-theme="folio-press"] .icon-btn.is-saved,
+[data-theme="folio-press"] .icon-btn.is-search-on {
   background: var(--fp-green);
   border-color: var(--fp-green);
   color: #fbf8f1;

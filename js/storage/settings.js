@@ -31,6 +31,7 @@ export const PREFERENCE_FIELDS = [
   "foldMode",
   "showGenMeta",
   "reverseMaxTokens",
+  "reverseWebSearch",
   "l2First",
   "deckAutoSpeak",
   "salonAutoDaily"
@@ -72,6 +73,7 @@ export const DEFAULT_SETTINGS = {
   qwenTtsCustomPresets: [],
   showGenMeta: true,
   reverseMaxTokens: 1500,
+  reverseWebSearch: false,
   l2First: false,
   deckAutoSpeak: false,
   salonAutoDaily: true
