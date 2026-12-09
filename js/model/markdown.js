@@ -182,7 +182,7 @@ export function ensureMarkdownAnchors(source) {
     const line = normalizeAnchorLine(rawLine);
     if (/^\s*#{1,4}\s/.test(line)) return line;
     // Sentence (list item, blockquote, or standalone line) followed by Chinese gloss in parentheses.
-    const sentenceWithZhGloss = line.match(/^(\s*(?:(?:[-*•]|\d+[.)、]|>)\s+)?)(?!\[\[)([A-Za-z*"“'`][^\n|]{5,140}?[.!?]["”']?)(\s*[（(][^()\n]*[\u4e00-\u9fff][^()\n]*[）)])\s*$/);
+    const sentenceWithZhGloss = line.match(/^(\s*(?:(?:[-*•]|\d+[.)、])\s+|(?:>\s*)+)?)(?!\[\[)([A-Za-z*"“'`][^\n|]{5,140}?[.!?]["”']?)(\s*[（(][^()\n]*[\u4e00-\u9fff][^()\n]*[）)])\s*$/);
     if (sentenceWithZhGloss && !sentenceWithZhGloss[2].includes("[[")) {
       const valid = englishSentence(sentenceWithZhGloss[2]);
       if (valid) return `${sentenceWithZhGloss[1]}[[${valid}]]${sentenceWithZhGloss[3]}`;
@@ -219,7 +219,7 @@ export function ensureMarkdownAnchors(source) {
         const valid = englishSentence(solo[2]);
         if (valid) return `${solo[1]}[[${valid}]]`;
       }
-      const quote = line.match(/^(\s*>\s*)(.+)$/);
+      const quote = line.match(/^(\s*(?:>\s*)+)(.+)$/);
       if (quote) {
         const inner = quote[2].trim().replace(/^\[([^\[\]\n]+)\]$/, "$1");
         const body = englishSentence(inner);
@@ -400,10 +400,10 @@ export function markdownLite(source, final = true) {
       out.push(`<h${level}>${inlineMarkup(heading[2])}</h${level}>`);
       continue;
     }
-    const quoted = line.match(/^>\s?(.*)$/);
+    const quoted = line.match(/^\s*(?:>\s*)+(.*)$/);
     if (quoted) {
       flushParagraph(); flushList();
-      quote.push(inlineMarkup(quoted[1]));
+      if (quoted[1].trim()) quote.push(inlineMarkup(quoted[1]));
       continue;
     }
     const bullets = line.match(/^\s*[-*•]\s+(.*)$/);

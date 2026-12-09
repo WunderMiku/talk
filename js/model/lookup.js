@@ -455,7 +455,7 @@ export function createLookupService({
       data.model = resolvedCfg.model;
       data.gen = { ms: Math.max(0, Date.now() - startedAt), model: resolvedCfg.model || "", tokens: usage?.total ?? null, at: Date.now() };
       cachePutWord(normalizeWord(data.word), data, detail, data.gen);
-      if (normalizeWord(query) !== normalizeWord(data.word)) cachePutWord(query, data, detail, data.gen);
+      if (normalizeWord(query) !== normalizeWord(data.word)) cachePutWord(normalizeWord(query), data, detail, data.gen);
       return { type: "word", data };
     }
     const data = normalizeModelSentence(parsed, query);
@@ -483,7 +483,8 @@ export function createLookupService({
     }
     if (wordRequests.has(key)) return wordRequests.get(key);
     const listeners = wordPreviewListeners.get(key) || new Set();
-    const request = modelLookup(key, "word", state.settings, {
+    const displayQuery = String(word || "").trim() || key;
+    const request = modelLookup(displayQuery, "word", state.settings, {
       onPreview: (preview) => listeners.forEach((listener) => {
         try { listener(preview); } catch (_) { /* preview is best-effort */ }
       })

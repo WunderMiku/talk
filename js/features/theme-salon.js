@@ -66,11 +66,11 @@ export function selectWordbookSalonCandidates({
     for (const entry of rawList) {
       const raw = String(typeof entry === "string" ? entry : (entry?.term || "")).replace(/^word:/i, "").trim();
       if (!isEligibleSalonWord(raw)) continue;
-      const w = String(raw).trim().toLowerCase();
-      allWordbookSet.add(w);
-      if (used.has(w) || globalSeen.has(w)) continue;
-      globalSeen.add(w);
-      freshTerms.push(w);
+      const key = raw.toLowerCase();
+      allWordbookSet.add(key);
+      if (used.has(key) || globalSeen.has(key)) continue;
+      globalSeen.add(key);
+      freshTerms.push(raw);
     }
     if (freshTerms.length) {
       byBook.push({
@@ -196,11 +196,12 @@ export function normalizeThemeDeck(raw, { wordbookSet = null, dailyDate = "", au
   const seen = new Set();
   const words = [];
   for (const item of Array.isArray(base.words) ? base.words : []) {
-    const word = String(item?.word || "").trim().toLowerCase();
+    const word = String(item?.word || "").trim().replace(/\s+/g, " ");
+    const key = word.toLowerCase();
     const gloss = String(item?.gloss || "").trim();
-    if (!word || !gloss || seen.has(word)) continue;
-    seen.add(word);
-    const fromWordbook = wordbookSet instanceof Set ? wordbookSet.has(word) : Boolean(item?.fromWordbook);
+    if (!key || !gloss || seen.has(key)) continue;
+    seen.add(key);
+    const fromWordbook = wordbookSet instanceof Set ? wordbookSet.has(key) : Boolean(item?.fromWordbook);
     words.push({
       word,
       pos: String(item?.pos || "").trim(),

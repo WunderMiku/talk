@@ -67,7 +67,7 @@ window.TALK_PROMPTS = {
 输出结构（字段名和嵌套结构必须保持不变）：
 {
   "kind": "word",
-  "word": "词头，小写",
+  "word": "标准英文词头拼写（普通词用自然小写，专有名词/人名/地名/缩写/品牌保留真实大小写，如 Shakespeare、Kafkaesque、NASA、iPhone）",
   "phonetic": "/IPA/",
   "level": "A1-C2",
   "register": "common | formal | literary | informal | technical",
@@ -213,7 +213,7 @@ Few-shot（只示意字段与双语对齐，不要照抄内容）：
   "scene": "2–3 句中文场景描写，具体、克制，不要空泛抒情",
   "words": [
     {
-      "word": "小写英文单词",
+      "word": "标准英文单词拼写（普通词小写，专有名词/派生专名/缩写保留自然大小写，如 Kafkaesque、Renaissance）",
       "pos": "英文词性缩写，如 n. / v. / adj.",
       "gloss": "简洁中文释义",
       "why": "为什么这个词属于这个场景，一句中文"
@@ -236,7 +236,7 @@ Few-shot（只示意字段与双语对齐，不要照抄内容）：
 输出结构（字段名与嵌套保持不变）：
 {
   "kind": "chunk",
-  "chunk": "用户输入的表达，小写、保持原词序",
+  "chunk": "标准英文短语拼写（保持原词序；普通词小写，含专有名词/人名/缩写时保留真实大小写，如 Achilles' heel、Freudian slip）",
   "form": "idiom | phrasal-verb | collocation | chunk-skeleton",
   "phonetic": "/IPA/，不确定留空字符串",
   "translation": "最贴切的一句简体中文整体意思",

@@ -3,7 +3,7 @@
    Keeps schema normalization deterministic and directly unit-testable.
    ============================================================ */
 
-import { asArray, hasCJK, normalizeChunk, normalizeStrings, normalizeWord, posAbbr } from "../core/utils.js";
+import { asArray, cleanDisplayChunk, cleanDisplayWord, hasCJK, normalizeChunk, normalizeStrings, normalizeWord, posAbbr } from "../core/utils.js";
 
 // Model sometimes echoes a parameter value (e.g. "standard") instead of the requested word.
 // Only that narrow mistake is treated as a hallucination; inflections and irregular forms
@@ -477,7 +477,7 @@ export function normalizeModelWord(raw, fallbackWord, detail = "standard") {
   const mainGroup = posGroups[0] || { pos: "", senses };
   const mainSenses = mainGroup.senses.length ? mainGroup.senses : senses;
   const first = mainSenses[0] || {};
-  const word = String(base.word || base.headword || fallbackWord || "").trim().toLowerCase();
+  const word = cleanDisplayWord(base.word || base.headword || fallbackWord || "");
   if (!word) throw new Error("模型返回的内容里没有词头。");
   const rawTrans = String(base.translation || first.zh || "").trim();
   const rawShort = String(base.short || base.definition || first.en || "").trim();
@@ -507,7 +507,7 @@ export function normalizeModelWord(raw, fallbackWord, detail = "standard") {
     origin: normalizeOrigin(base.origin || base.etymology),
     spelling: normalizeSpelling(base.spelling || base.correction, base.word || fallbackWord)
   };
-  if (result.spelling?.corrected) result.word = normalizeWord(result.spelling.corrected);
+  if (result.spelling?.corrected) result.word = cleanDisplayWord(result.spelling.corrected) || result.word;
   if (!result.short) result.short = "";
   return result;
 }
@@ -576,7 +576,7 @@ export function normalizeModelSentence(raw, fallbackSentence) {
 
 export function ensureChunk(raw) {
   if (!raw) return null;
-  const chunk = normalizeChunk(raw.chunk || raw.query || raw.word || "");
+  const chunk = cleanDisplayChunk(raw.chunk || raw.query || raw.word || "");
   if (!chunk) return null;
   const form = CHUNK_FORMS.includes(raw.form) ? raw.form : "collocation";
   const senses = (Array.isArray(raw.senses) ? raw.senses : [])
@@ -605,7 +605,7 @@ export function ensureChunk(raw) {
         whyEn: whyPair.en
       };
     })
-    .filter((item) => item.word && chunk.includes(item.word.toLowerCase()))
+    .filter((item) => item.word && chunk.toLowerCase().includes(item.word.toLowerCase()))
     .slice(0, 2);
   const example = (value) => {
     if (!value || (!value.en && !value.zh)) return null;

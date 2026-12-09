@@ -580,14 +580,15 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
         { word: "Serene", pos: "adj.", gloss: "宁静的", why: "廊下的安静。" },
         { word: "serene", pos: "adj.", gloss: "重复词", why: "应被去重。" },
         { word: "wistful", pos: "adj.", gloss: "惆怅的", why: "黄昏的余味。" },
-        { word: "corridor", pos: "n.", gloss: "走廊", why: "空间的纵深。" }
+        { word: "Kafkaesque", pos: "adj.", gloss: "卡夫卡式的", why: "荒诞而疏离的长廊。" }
       ]
     }, { wordbookSet: sel.wordbookSet, dailyDate: "2026-12-07", autoDaily: true, bookHint: sel.bookHint });
 
     t.expect(normalized.words.length).toBe(3);
-    t.expect(normalized.words[0].word).toBe("serene");
+    t.expect(normalized.words[0].word).toBe("Serene");
     t.expect(normalized.words[0].fromWordbook).toBe(true);
     t.expect(normalized.words[1].fromWordbook).toBe(true);
+    t.expect(normalized.words[2].word).toBe("Kafkaesque");
     t.expect(normalized.words[2].fromWordbook).toBe(undefined);
     t.expect(normalized.wordbookCount).toBe(2);
     t.expect(normalized.dailyDate).toBe("2026-12-07");
@@ -645,5 +646,32 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(stripStreamingFollowups("Body line\n\n>>")).toBe("Body line");
     t.expect(stripStreamingFollowups("Body line\n\n>>> When does salon")).toBe("Body line");
     t.expect(stripStreamingFollowups("Body line\n\n> [[A real blockquote.]]")).toBe("Body line\n\n> [[A real blockquote.]]");
+
+    // Natural model casing is preserved for proper nouns, acronyms, and proper-noun chunks
+    const properWord = normalizeModelWord({
+      word: "Kafkaesque",
+      pos: "adj.",
+      translation: "卡夫卡式的",
+      short: "nightmarishly complex and absurd",
+      senses: [{ en: "nightmarishly complex and absurd", zh: "卡夫卡式的" }]
+    }, "kafkaesque");
+    t.expect(properWord.word).toBe("Kafkaesque");
+
+    const properChunk = ensureChunk({
+      chunk: "Achilles' heel",
+      form: "idiom",
+      translation: "致命弱点",
+      short: "a fatal vulnerability",
+      keyWords: [{ word: "Achilles", pos: "n.", gloss: "阿喀琉斯" }]
+    });
+    t.expect(properChunk.chunk).toBe("Achilles' heel");
+    t.expect(properChunk.keyWords.length).toBe(1);
+
+    // Nested or indented Markdown blockquotes (`> > ...`, `>> ...`, `  > ...`) never leak literal `>` inside <blockquote>.
+    const nestedQuoteHtml = markdownLite('> > "I\'ll have a large [[Americano]], please."\n  > "Indented quote."', true);
+    t.expect(nestedQuoteHtml).toContain("<blockquote>");
+    t.expect(nestedQuoteHtml.includes("&gt;")).toBe(false);
+    t.expect(nestedQuoteHtml).toContain("Americano");
+    t.expect(nestedQuoteHtml).toContain("Indented quote.");
   });
 });

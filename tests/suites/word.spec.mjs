@@ -346,6 +346,35 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
     await page.click('[data-action="save"]');
     t.expect(await page.locator('[data-action="save"].is-saved').count()).toBe(0);
     t.expect(await page.evaluate(() => window.TALK_WORDBOOKS.hasTerm("persisted"))).toBe(false);
+
+    // 4. Constructivist theme must preserve natural model casing (never force ALL-CAPS on headwords).
+    state.env.server.mock.on(
+      { task: "word", query: "Kafkaesque" },
+      {
+        content: {
+          word: "Kafkaesque",
+          phonetic: "/ˌkæf.kəˈesk/",
+          pos: "adj.",
+          translation: "卡夫卡式的；荒诞压抑的",
+          short: "nightmarishly complex and surreal",
+          senses: [{ zh: "卡夫卡式的", en: "marked by surreal bureaucracy" }]
+        }
+      }
+    );
+    await page.evaluate(() => window.TALK_THEME.apply("constructivist"));
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    await page.fill("#search-input", "Kafkaesque");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("word");
+    const casingCheck = await page.evaluate(() => {
+      const h1 = document.querySelector(".word-title");
+      return {
+        text: h1?.textContent?.trim() || "",
+        transform: h1 ? getComputedStyle(h1).textTransform : ""
+      };
+    });
+    t.expect(casingCheck).toEqual({ text: "Kafkaesque", transform: "none" });
     t.expect(page.errors).toEqual([]);
   });
 });

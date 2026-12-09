@@ -122,12 +122,18 @@
 }
 
 [data-theme="constructivist"] .home-title,
-[data-theme="constructivist"] .translator-title,
-[data-theme="constructivist"] .word-title {
+[data-theme="constructivist"] .translator-title {
   font-family: var(--display);
   font-weight: 900;
   letter-spacing: -0.03em;
   text-transform: uppercase;
+}
+
+[data-theme="constructivist"] .word-title {
+  font-family: var(--display);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  text-transform: none;
 }
 
 [data-theme="constructivist"] .home-title em,
@@ -212,7 +218,7 @@
   font-weight: 900;
   font-size: clamp(20px, 7.6vw, 34px);
   letter-spacing: -0.045em;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 [data-theme="constructivist"] .daily-badge {
@@ -1230,7 +1236,7 @@
 [data-theme="constructivist"] .poster-lead-word {
   color: #efe4d0;
   font-size: clamp(44px, 13vw, 64px);
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 [data-theme="constructivist"] .poster-lead-pos {
@@ -1268,7 +1274,7 @@
 [data-theme="constructivist"] .poster-col-word {
   color: #171512;
   font-family: var(--display);
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 [data-theme="constructivist"] .poster-col-pos {

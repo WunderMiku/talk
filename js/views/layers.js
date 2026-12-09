@@ -660,6 +660,7 @@ export function createLayerController({
 
   async function openWordLayer(word, options = {}) {
     const key = normalizeWord(word);
+    const displayWord = String(word || "").trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").replace(/[.,!?;:]+$/g, "").trim() || key;
     if (!key) return;
     if (state.sheetOpen) closeSheet({ immediate: true });
 
@@ -726,13 +727,14 @@ export function createLayerController({
     }
 
     const record = mountWordLayer({
-      word: key,
+      word: displayWord,
+      query: displayWord,
       data: null,
       origin,
       relation,
       depth,
       options: layerOptions,
-      content: layerLoadingPage(key, origin, relation, depth)
+      content: layerLoadingPage(displayWord, origin, relation, depth)
     });
     await hydrateLayerWithModel(record);
   }

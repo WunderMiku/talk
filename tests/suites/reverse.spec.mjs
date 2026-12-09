@@ -100,7 +100,7 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     t.expect(await page.locator(".rev-anchor").count()).toBeGreaterThanOrEqual(3);
   });
 
-  s.test("follow-up preserves [[...]] in history, never truncates chips mid-word, and regenerate avoids duplicate user turns", async (state, t) => {
+  s.test("follow-up preserves [[...]] in history, hides follow-up chips when model omits >>>, and regenerate avoids duplicate user turns", async (state, t) => {
     const LONG_NOTE = `核心表达可以用 [[a surreal reality underpinned by subtle clues]] 整句收束，或者拆分用 [[in the nick of time]] 与 [[faint traces of]]。`;
     state.env.server.mock.setFallback("*", { content: LONG_NOTE });
     const page = await state.env.newPage();
@@ -108,13 +108,11 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     await page.fill("#search-input", "想表达千钧一发里的荒诞线索");
     await page.keyboard.press("Enter");
     await page.waitForPage("reverse");
-    await page.waitForSelector(".reverse-chip");
+    await page.waitForSelector('[data-action="reverse-regen"]');
 
-    // Chips must NOT chop long phrases mid-word (old .slice(0, 16) produced "a surreal realit").
+    // When the model provides no `>>>` follow-ups, render ZERO fallback follow-up chips.
     const chips = await page.locator('[data-action="reverse-follow"]').allInnerTexts();
-    t.expect(chips.length).toBeGreaterThanOrEqual(1);
-    t.expect(chips.some((c) => c.includes("a surreal realit"))).toBe(false);
-    t.expect(chips.some((c) => c.includes("in the nick of time"))).toBe(true);
+    t.expect(chips).toEqual([]);
 
     // Send a follow-up and inspect the actual request payload sent to the model.
     await page.fill("#reverse-input", "换成发给老板的正式邮件怎么改");

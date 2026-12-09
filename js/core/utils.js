@@ -54,13 +54,31 @@ export function sanitizeQuery(value) {
   return query;
 }
 
-export function normalizeWord(value) {
+export function cleanDisplayWord(value) {
   return String(value ?? "")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
     .trim()
-    .toLowerCase()
-    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "")
+    .replace(/^["']+|["']+$/g, "")
     .replace(/[.,!?;:]+$/g, "")
-    .replace(/\s+/g, " ");
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function cleanDisplayChunk(value) {
+  let query = String(value ?? "")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+  query = query.replace(/^["']+|["']+$/g, "").trim();
+  return query;
+}
+
+export function normalizeWord(value) {
+  return cleanDisplayWord(value).toLowerCase();
 }
 
 export function normalizeSentence(value) {
@@ -73,14 +91,7 @@ export function normalizeSentence(value) {
 }
 
 export function normalizeChunk(value) {
-  let query = String(value ?? "")
-    .replace(/[\u200B-\u200D\uFEFF]/g, "")
-    .replace(/[“”]/g, '"')
-    .replace(/[‘’]/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
-  query = query.replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
-  return query.toLowerCase();
+  return cleanDisplayChunk(value).toLowerCase();
 }
 
 export function chunkSlug(value) {
