@@ -1615,70 +1615,8 @@
 }
 
 
-/* Unified Saved Wordbook tab inside the clock (history) sheet */
-.history-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-.history-tab {
-  height: 34px;
-  font-size: 12.5px;
-  font-weight: 600;
-  border-radius: var(--radius-sm, 8px);
-  border: 1.2px solid var(--border-soft, var(--line));
-  background: var(--surface-page, var(--paper));
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
-}
-
-.history-tab.active {
-  background: var(--text-primary);
-  border-color: var(--text-primary);
-  color: var(--surface-page, var(--paper));
-}
-
-[data-theme="retro-stub"] .history-tab,
-[data-theme="constructivist"] .history-tab,
-[data-theme="retro-stub"] .saved-remove-btn,
-[data-theme="constructivist"] .saved-remove-btn {
-  border-radius: 0 !important;
-}
-
-.saved-row {
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
-}
-
-.saved-item-btn {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.saved-remove-btn {
-  flex: 0 0 38px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  border-radius: var(--radius-sm, 10px);
-  border: 1px solid var(--border-soft, var(--line));
-  background: var(--surface-raised, var(--card));
-  color: var(--text-tertiary, var(--muted));
-  cursor: pointer;
-}
-
-@media (hover: hover) and (pointer: fine) {
-.saved-remove-btn:hover {
-  border-color: var(--accent-ink, var(--border-strong));
-  color: var(--accent-ink, var(--text-primary));
-  background: var(--accent-wash, rgba(0, 0, 0, 0.05));
-}
-}
+/* History & saved-row sheet styles moved to css/styles.css so they always apply
+   before css/print-reader.css is unlocked by opening the Intensive Reader. */
 
 .pdf-print-running-foot {
   display: none;
@@ -3035,14 +2973,6 @@
   opacity: 0.85;
 }
 }
-
-.wb-import-hint {
-  margin: 6px 2px 0;
-  font: 500 11px/1.5 var(--font-mono);
-  color: var(--muted);
-  letter-spacing: 0.01em;
-}
-.wb-import-hint[hidden] { display: none; }
 
 /* ============================================================
    Intensive Reader: RSS Subscribed Articles Drawer

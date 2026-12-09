@@ -3159,6 +3159,85 @@ html.is-native-app .sheet {
 
 /* History */
 
+.history-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.history-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 7px 10px;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: var(--radius-sm, 10px);
+  border: 1.2px solid var(--border-soft, var(--line));
+  background: var(--surface-page, var(--paper));
+  color: var(--text-secondary, var(--muted));
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.history-tab.active {
+  background: var(--text-primary, var(--ink));
+  border-color: var(--text-primary, var(--ink));
+  color: var(--surface-page, var(--paper));
+}
+
+[data-theme="retro-stub"] .history-tab,
+[data-theme="constructivist"] .history-tab,
+[data-theme="retro-stub"] .saved-remove-btn,
+[data-theme="constructivist"] .saved-remove-btn {
+  border-radius: 0 !important;
+}
+
+.saved-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.saved-item-btn {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.saved-remove-btn {
+  flex: 0 0 40px;
+  min-width: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--sans);
+  font-size: 17px;
+  line-height: 1;
+  border-radius: 13px;
+  border: 1px solid var(--border-soft, var(--line));
+  background: var(--surface-raised, var(--card));
+  color: var(--text-tertiary, var(--muted));
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+.saved-remove-btn:hover {
+  border-color: var(--accent-ink, var(--border-strong));
+  color: var(--accent-ink, var(--text-primary));
+  background: var(--accent-wash, rgba(0, 0, 0, 0.05));
+}
+}
+
 .history-list {
   display: flex;
   flex-direction: column;
@@ -3178,6 +3257,11 @@ html.is-native-app .sheet {
   transition:
     background 0.25s ease,
     transform 0.3s var(--ease-spring);
+}
+
+.history-item.is-current {
+  border-color: var(--border-strong, var(--line-strong));
+  background: var(--surface-raised, var(--card));
 }
 
 @media (hover: hover) and (pointer: fine) {

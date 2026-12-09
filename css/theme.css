@@ -440,19 +440,7 @@ html.is-native-app .toast {
   border-radius: 0;
 }
 
-/* Three history tabs (queries / reverse threads / saved) share one row. */
-.history-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-.history-tabs .history-tab {
-  padding: 8px 6px;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+/* History tabs (2 columns) live in styles.css so they work before Reader CSS loads. */
 
 /* ============================================================
    Restrained Parabolic Toss for Discarded Wrong-Word Preview
@@ -952,6 +940,14 @@ html.is-native-app .toast {
   resize: vertical;
   margin-bottom: 8px;
 }
+
+.wb-import-hint {
+  margin: -2px 2px 8px;
+  font: 500 11px/1.5 var(--mono, ui-monospace, monospace);
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+.wb-import-hint[hidden] { display: none; }
 
 .wb-import-actions {
   display: flex;

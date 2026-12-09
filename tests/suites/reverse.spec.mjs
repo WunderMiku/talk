@@ -683,4 +683,57 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     t.expect(dsReq.enable_search).toBe(undefined);
     t.expect(pageDs.errors).toEqual([]);
   });
+
+  s.test("history sheet tabs (2-col) and reverse-thread rows stay fully styled before Reader CSS loads", async (state, t) => {
+    const page = await state.env.newPage();
+    await page.open("/");
+    await page.fill("#search-input", "形容铲子的地道表达");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("reverse");
+    await page.waitForSelector(".reverse-markdown");
+
+    await page.click('[data-action="reverse-history"]');
+    await page.waitForSelector(".history-tabs .history-tab.active");
+    await page.waitForSelector(".saved-row .saved-remove-btn");
+
+    const layout = await page.evaluate(() => {
+      const readerLink = document.querySelector('link[href^="css/print-reader.css"]');
+      const tabsEl = document.querySelector(".history-tabs");
+      const tabs = [...document.querySelectorAll(".history-tabs .history-tab")];
+      const activeTab = document.querySelector(".history-tabs .history-tab.active");
+      const row = document.querySelector(".saved-row");
+      const item = row?.querySelector(".saved-item-btn");
+      const del = row?.querySelector(".saved-remove-btn");
+      const tabsRect = tabsEl?.getBoundingClientRect();
+      const tab1Rect = tabs[0]?.getBoundingClientRect();
+      const tab2Rect = tabs[1]?.getBoundingClientRect();
+      const itemRect = item?.getBoundingClientRect();
+      const delRect = del?.getBoundingClientRect();
+      const activeStyle = activeTab ? getComputedStyle(activeTab) : null;
+      const rowStyle = row ? getComputedStyle(row) : null;
+      return {
+        readerMedia: readerLink?.media || "",
+        tabCount: tabs.length,
+        tabsRightGap: tabsRect && tab2Rect ? Math.abs(tabsRect.right - tab2Rect.right) : 999,
+        tabsEqualWidth: tab1Rect && tab2Rect ? Math.abs(tab1Rect.width - tab2Rect.width) : 999,
+        activeBg: activeStyle?.backgroundColor || "",
+        activeColor: activeStyle?.color || "",
+        rowDisplay: rowStyle?.display || "",
+        sameTop: itemRect && delRect ? Math.abs(itemRect.top - delRect.top) : 999,
+        delToRight: itemRect && delRect ? delRect.left >= itemRect.right - 1 : false,
+        sameHeight: itemRect && delRect ? Math.abs(itemRect.height - delRect.height) : 999
+      };
+    });
+
+    t.expect(layout.readerMedia).toBe("not all");
+    t.expect(layout.tabCount).toBe(2);
+    t.expect(layout.tabsRightGap).toBeLessThan(4);
+    t.expect(layout.tabsEqualWidth).toBeLessThan(4);
+    t.expect(layout.activeBg !== layout.activeColor).toBe(true);
+    t.expect(layout.rowDisplay).toBe("flex");
+    t.expect(layout.sameTop).toBeLessThan(4);
+    t.expect(layout.delToRight).toBe(true);
+    t.expect(layout.sameHeight).toBeLessThan(4);
+    t.expect(page.errors).toEqual([]);
+  });
 });
