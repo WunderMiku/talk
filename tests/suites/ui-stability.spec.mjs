@@ -2904,4 +2904,156 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(phone.errors).toEqual([]);
     await phone.close();
   });
+
+  s.test("browsing-flow audit: native push stack, sheet origin restore, layered back unwind, reader modal back, active tab reset, undo delete, and inline wordbooks", async (state, t) => {
+    state.env.server.mock.setFallback("*", {
+      content: "可以用 [[serendipity]] 来表达那种意外之喜，也可以搭配 [[take off]]。"
+    });
+    const phone = await state.env.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "no-preference" });
+    await phone.addInitScript(() => {
+      window.__nativeBackHandlers = [];
+      window.__promptCalls = 0;
+      window.__confirmCalls = 0;
+      window.prompt = () => { window.__promptCalls += 1; return "unexpected"; };
+      window.confirm = () => { window.__confirmCalls += 1; return true; };
+      window.Capacitor = {
+        isNativePlatform: () => true,
+        Plugins: {
+          App: {
+            addListener(ev, fn) {
+              if (ev === "backButton") window.__nativeBackHandlers.push(fn);
+            },
+            exitApp() {}
+          }
+        }
+      };
+    });
+
+    await phone.open("/");
+
+    // 1. Native multi-step push stack: Home -> Reverse -> click [[serendipity]] -> Back returns to Reverse (NOT Home!).
+    await phone.fill("#search-input", "意外之喜怎么表达");
+    await phone.keyboard.press("Enter");
+    await phone.waitForSelector('.word-layer.is-push-layer[data-page="reverse"] .rev-anchor');
+    await phone.locator('.word-layer.is-push-layer[data-page="reverse"] .rev-anchor').first().click();
+    await phone.waitForSelector('.word-layer.is-push-layer[data-page="word"] .word-title');
+    t.expect(await phone.locator(".word-layer.is-push-layer:not(.is-closing)").count()).toBe(2);
+
+    // Save word for wordbook tests below, then press Back -> must reveal Reverse thread!
+    await phone.click('.word-layer.is-push-layer[data-page="word"] [data-action="save"]');
+    await phone.evaluate(() => window.__nativeBackHandlers.forEach((fn) => fn()));
+    await phone.waitForFunction(() => document.querySelectorAll(".word-layer.is-push-layer:not(.is-closing)").length === 1);
+    t.expect(await phone.evaluate(() => document.querySelector(".word-layer.is-push-layer:not(.is-closing)")?.dataset?.page)).toBe("reverse");
+
+    // 2nd Back returns cleanly to Home.
+    await phone.evaluate(() => window.__nativeBackHandlers.forEach((fn) => fn()));
+    await phone.waitForFunction(() => document.querySelectorAll(".word-layer:not(.is-closing)").length === 0);
+    t.expect(await phone.evaluate(() => document.querySelector(".screen")?.dataset?.page)).toBe("home");
+
+    // 2. Sheet origin restore: Home -> History (寻词记录) -> open thread -> Back returns right into 寻词记录!
+    await phone.click('[data-action="history"]');
+    await phone.waitForSelector(".sheet.show");
+    await phone.click('[data-action="history-subtab"][data-subtab="reverse"]');
+    await phone.waitForSelector('[data-action="reverse-open-thread"]');
+    await phone.locator('[data-action="reverse-open-thread"]').first().click();
+    await phone.waitForSelector('.word-layer.is-push-layer[data-page="reverse"] .reverse-markdown');
+    await phone.evaluate(() => window.__nativeBackHandlers.forEach((fn) => fn()));
+    await phone.waitForSelector('.sheet.show [data-action="reverse-open-thread"]');
+
+    // 3. Reverse thread delete with 5-second Undo toast.
+    t.expect(await phone.locator('[data-action="reverse-open-thread"]').count()).toBe(1);
+    await phone.locator('[data-action="reverse-delete-thread"]').first().click();
+    await phone.waitForSelector("#toast.show.has-action .toast-action-btn");
+    t.expect(await phone.locator('[data-action="reverse-open-thread"]').count()).toBe(0);
+    await phone.click("#toast .toast-action-btn");
+    await phone.waitForSelector('[data-action="reverse-open-thread"]');
+    t.expect(await phone.locator('[data-action="reverse-open-thread"]').count()).toBe(1);
+
+    // 4. Inline wordbook create/move/delete (zero window.prompt / window.confirm) + layered back + deck return-to-book!
+    await phone.click('[data-action="history-tab"][data-tab="wordbooks"]');
+    await phone.waitForSelector('[data-action="wb-create-book"]');
+    await phone.click('[data-action="wb-create-book"]');
+    await phone.waitForSelector("#wb-inline-name");
+    await phone.fill("#wb-inline-name", "阅读精选");
+    await phone.click('[data-action="wb-inline-submit"]');
+    await phone.waitForSelector('[data-action="wb-back-shelf"]');
+
+    // Back inside Wordbook detail steps back to Wordbook shelf (does NOT close the whole sheet!).
+    await phone.evaluate(() => window.__nativeBackHandlers.forEach((fn) => fn()));
+    await phone.waitForSelector('[data-action="wb-open-book"]');
+    t.expect(await phone.locator(".sheet.show").count()).toBe(1);
+
+    // Open dense book, move word via inline chip picker (no prompt!), then open wordbook deck and return to book!
+    await phone.locator('[data-action="wb-open-book"]').first().click();
+    await phone.waitForSelector('[data-action="wb-move-term"]');
+    await phone.locator('[data-action="wb-move-term"]').first().click();
+    await phone.waitForSelector('[data-action="wb-move-confirm"]');
+    await phone.locator('[data-action="wb-move-confirm"]').first().click();
+    await phone.waitForTimeout(80);
+    // Back to shelf, open custom book, verify word arrived, open deck -> Back restores that book!
+    await phone.click('[data-action="wb-back-shelf"]');
+    await phone.locator('[data-action="wb-open-book"]', { hasText: "阅读精选" }).click();
+    await phone.waitForSelector('[data-action="saved-item"]');
+    await phone.locator('[data-action="saved-item"]').first().click();
+    await phone.waitForSelector(".word-layer.has-deck.is-open .word-title");
+    await phone.evaluate(() => window.__nativeBackHandlers.forEach((fn) => fn()));
+    await phone.waitForSelector('.sheet.show [data-action="wb-back-shelf"]');
+    t.expect(await phone.textContent('[data-action="wb-back-shelf"]')).toContain("阅读精选");
+
+    // Delete custom book via inline confirm strip (zero window.confirm).
+    await phone.click('[data-action="wb-toggle-menu"]');
+    await phone.click('[data-action="wb-delete-book"]');
+    await phone.waitForSelector('[data-action="wb-delete-confirm"]');
+    await phone.click('[data-action="wb-delete-confirm"]');
+    await phone.waitForSelector('[data-action="wb-open-book"]');
+
+    // Close sheet, reopen History -> remembers "词汇书库" top tab!
+    await phone.evaluate(() => window.__nativeBackHandlers.forEach((fn) => fn()));
+    await phone.waitForTimeout(340);
+    await phone.click('[data-action="history"]');
+    await phone.waitForSelector('.sheet.show [data-action="history-tab"][data-tab="wordbooks"].active');
+    await phone.evaluate(() => window.__nativeBackHandlers.forEach((fn) => fn()));
+    await phone.waitForTimeout(340);
+
+    // 5. Settings sub-sheet layered back (Cache -> Settings -> close).
+    await phone.click('[data-action="settings"]');
+    await phone.waitForSelector(".settings-sheet");
+    await phone.click('[data-action="settings-tab"][data-tab="data"]');
+    await phone.waitForSelector('[data-action="open-cache"]');
+    await phone.click('[data-action="open-cache"]');
+    await phone.waitForSelector("#cache-dashboard");
+    await phone.evaluate(() => window.__nativeBackHandlers.forEach((fn) => fn()));
+    await phone.waitForSelector(".settings-sheet");
+    await phone.evaluate(() => window.__nativeBackHandlers.forEach((fn) => fn()));
+    await phone.waitForTimeout(340);
+    t.expect(await phone.locator(".sheet.show").count()).toBe(0);
+
+    // 6. Reader modal unwinds on Android back without leaving Reader.
+    await phone.click('[data-action="module"][data-module="reader"]');
+    await phone.waitForSelector(".reader-page");
+    await phone.click('[data-reader-action="wb-open-modal"]');
+    await phone.waitForSelector(".reader-wb-sheet");
+    await phone.evaluate(() => window.__nativeBackHandlers.forEach((fn) => fn()));
+    await phone.waitForFunction(() => !document.querySelector(".reader-wb-sheet"));
+    t.expect(await phone.evaluate(() => document.querySelector(".screen")?.dataset?.page)).toBe("reader");
+
+    // 7. On Web (where the module bar remains visible on detail pages), tapping the active Dictionary tab returns cleanly to Home.
+    const web = await state.env.newPage();
+    await web.open("/");
+    await web.waitForSelector(".daily");
+    await web.click(".daily");
+    await web.waitForPage("word");
+    await web.click('.module-bar [data-action="module"][data-module="dictionary"]');
+    await web.waitForPage("home");
+    t.expect(web.errors).toEqual([]);
+    await web.close();
+
+    const promptCheck = await phone.evaluate(() => ({
+      prompts: window.__promptCalls,
+      confirms: window.__confirmCalls
+    }));
+    t.expect(promptCheck).toEqual({ prompts: 0, confirms: 0 });
+    t.expect(phone.errors).toEqual([]);
+    await phone.close();
+  });
 });

@@ -12,7 +12,7 @@
 js/
 ├── app.js                 入口装配、路由、平滑滚动/入场、输入调度与 __TALK_BRIDGE__
 ├── llm-client.js          统一模型传输层（OpenAI / Anthropic Claude / Gemini 流式 SSE、JSON 重试、模型列表、连通性测试）
-├── native-bridge.js       Capacitor Android 原生返回键、状态栏与恢复重绘桥接（普通浏览器 no-op）
+├── native-bridge.js       Capacitor Android 原生返回键（接入统一逐层回退 `window.__TALK_UNWIND_BACK__`）、状态栏与恢复重绘桥接（普通浏览器 no-op）
 ├── core/
 │   ├── utils.js           DOM 快捷函数、转义、文本归一与语言/颗粒度判定
 │   ├── icons.js           内联 SVG 图标集
@@ -49,7 +49,7 @@ js/
     ├── layers.js          词/意群/句子多层嵌套探索栈与后台挂起恢复
     ├── sheets.js          通用底部抽屉（支持同壳复用与返回头）、词义速览与缓存仪表盘
     ├── settings-sheet.js  四页签设置（模型 / 阅读 / 外观 / 数据）、幂等保护与渠道编辑器
-    └── history-sheet.js   历史记录、寻词记录与词汇书库管理抽屉
+    └── history-sheet.js   历史记录、寻词记录（含删除撤销）与词汇书库管理抽屉（支持来源恢复、Tab 记忆与内联新建/换册/删册）
 ```
 
 各功能与视图模块通过工厂函数注入依赖，并导出自己的 `actions` 映射表，在 `js/app.js` 启动时统一注册到 `actions` 分发器。

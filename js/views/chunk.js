@@ -19,6 +19,7 @@ export function createChunkView({
   chunkCacheKey,
   removeWordRecord,
   hydrateChunkLayer,
+  openSentenceLayer,
   runSearch,
   practiceBlockHtml,
   refreshCacheBorders,
@@ -247,7 +248,14 @@ export function createChunkView({
     "example-lookup"({ event, target }) {
       event.preventDefault();
       const text = String(target.dataset.text || "").trim();
-      if (text) void runSearch(text, "sentence");
+      if (!text) return;
+      const inNestedLayer = Boolean(target?.closest?.(".word-layer:not(.is-push-layer)"));
+      if (inNestedLayer && typeof openSentenceLayer === "function") {
+        const origin = getActiveSurface?.()?.query || "意群";
+        void openSentenceLayer(text, { relation: "例句拆解", origin });
+        return;
+      }
+      void runSearch(text, "sentence");
     }
   };
 

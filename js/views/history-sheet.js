@@ -46,13 +46,16 @@ export function createHistorySheet({
   navigate,
   runSearch,
   openWordLayer,
+  restoreSheetOrigin,
   toast
 }) {
   let historySheetTab = "history"; // "history" | "wordbooks"
+  let historyTabRemembered = false;
   let historySubTab = "recent";    // "recent" | "reverse"
   let activeWordbookId = null;     // null = shelf list, string = book detail
   let wordbookImportOpen = false;
   let wordbookMenuOpen = false;
+  let wbInlinePanel = null;        // { type: "create"|"rename"|"move"|"delete-book"|"reset-dense", ... }
   let wordbookAuditNote = "";
   let wordbookSorting = false;
   let wordbookExtracting = false;
@@ -170,6 +173,78 @@ export function createHistorySheet({
         <button class="wb-text-btn" type="button" data-action="wb-dismiss-audit">知道了</button>
       </div>` : "";
 
+    const inlinePanel = (() => {
+      if (!wbInlinePanel) return "";
+      if (wbInlinePanel.type === "create") {
+        return `
+          <div class="wb-inline-panel" data-surface="inset" data-inline-type="create">
+            <div class="wb-import-head">
+              <span>新建主题词汇书</span>
+              <button class="wb-text-btn" type="button" data-action="wb-inline-cancel">取消</button>
+            </div>
+            <input id="wb-inline-name" class="wb-inline-input" type="text" maxlength="40" placeholder="例如：科技与产品、外刊高频" value="" />
+            <div class="wb-inline-actions">
+              <button class="wb-text-btn is-accent" type="button" data-action="wb-inline-submit">创建分册</button>
+            </div>
+          </div>`;
+      }
+      if (wbInlinePanel.type === "rename") {
+        const targetBook = wb.getBook(wbInlinePanel.bookId);
+        if (!targetBook || targetBook.system) return "";
+        return `
+          <div class="wb-inline-panel" data-surface="inset" data-inline-type="rename">
+            <div class="wb-import-head">
+              <span>重命名分册</span>
+              <button class="wb-text-btn" type="button" data-action="wb-inline-cancel">取消</button>
+            </div>
+            <input id="wb-inline-name" class="wb-inline-input" type="text" maxlength="40" value="${attr(targetBook.name)}" />
+            <div class="wb-inline-actions">
+              <button class="wb-text-btn is-accent" type="button" data-action="wb-inline-submit">保存名称</button>
+            </div>
+          </div>`;
+      }
+      if (wbInlinePanel.type === "move") {
+        const targets = books.filter((b) => b.id !== wbInlinePanel.fromBookId);
+        if (!targets.length) return "";
+        const entry = parseSavedEntry(wbInlinePanel.term);
+        return `
+          <div class="wb-inline-panel" data-surface="inset" data-inline-type="move">
+            <div class="wb-import-head">
+              <span>将「<strong class="notranslate" translate="no" lang="en">${esc(shorten(entry.label || wbInlinePanel.term, 24))}</strong>」移至</span>
+              <button class="wb-text-btn" type="button" data-action="wb-inline-cancel">取消</button>
+            </div>
+            <div class="wb-move-grid">
+              ${targets.map((b) => `<button class="wb-move-chip" type="button" data-action="wb-move-confirm" data-to-book-id="${attr(b.id)}">${esc(wb.displayBookName ? wb.displayBookName(b) : b.name)} <small>${b.items.length}</small></button>`).join("")}
+            </div>
+          </div>`;
+      }
+      if (wbInlinePanel.type === "delete-book") {
+        const targetBook = wb.getBook(wbInlinePanel.bookId);
+        if (!targetBook || targetBook.system) return "";
+        return `
+          <div class="wb-inline-panel is-danger" data-surface="inset" data-inline-type="delete-book">
+            <p class="wb-inline-copy">删除「${esc(targetBook.name)}」？里面的 ${targetBook.items.length} 个词会自动退回「密集书库」，不会丢失。</p>
+            <div class="wb-inline-actions">
+              <button class="wb-text-btn" type="button" data-action="wb-inline-cancel">取消</button>
+              <button class="wb-text-btn wb-inline-danger-btn" type="button" data-action="wb-delete-confirm" data-book-id="${attr(targetBook.id)}">确认删除</button>
+            </div>
+          </div>`;
+      }
+      if (wbInlinePanel.type === "reset-dense") {
+        const customCount = books.filter((b) => !b.system).length;
+        if (!customCount) return "";
+        return `
+          <div class="wb-inline-panel is-danger" data-surface="inset" data-inline-type="reset-dense">
+            <p class="wb-inline-copy">将 ${customCount} 本分册中的所有词条无损归回「密集书库」并移除旧分册？（0 丢失，方便重新整理）</p>
+            <div class="wb-inline-actions">
+              <button class="wb-text-btn" type="button" data-action="wb-inline-cancel">取消</button>
+              <button class="wb-text-btn wb-inline-danger-btn" type="button" data-action="wb-reset-confirm">确认归回</button>
+            </div>
+          </div>`;
+      }
+      return "";
+    })();
+
     // View A: Quiet editorial vertical list of books
     if (!activeWordbookId) {
       return `
@@ -189,6 +264,7 @@ export function createHistorySheet({
             </div>
           </div>
         </div>
+        ${inlinePanel}
         ${importBox}
         <div class="wb-editorial-list">
           ${books.slice(0, listLimit).map((book) => {
@@ -256,6 +332,7 @@ export function createHistorySheet({
         </div>
       </div>
       ${batchProgressCardHtml(book, job)}
+      ${inlinePanel}
       ${importBox}
       ${book.items.length ? `
         <div class="wb-editorial-list">
@@ -363,6 +440,24 @@ export function createHistorySheet({
     holder.innerHTML = `<div class="sheet-content">${topTabsHtml}${bodyHtml}</div>`;
     holder.scrollTop = prevScroll;
     window.TALK_I18N?.apply(holder);
+    const inlineInput = $("#wb-inline-name", holder);
+    if (inlineInput) {
+      inlineInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const btn = $('[data-action="wb-inline-submit"]', holder);
+          btn?.click();
+        }
+      });
+      if (window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) {
+        window.requestAnimationFrame(() => {
+          if (inlineInput.isConnected) {
+            inlineInput.focus({ preventScroll: true });
+            inlineInput.select?.();
+          }
+        });
+      }
+    }
     const fileInput = $("#wb-import-file", holder);
     if (fileInput) {
       fileInput.addEventListener("change", async () => {
@@ -388,23 +483,83 @@ export function createHistorySheet({
     const translating = state.module === "translator";
     if (defaultTab === "saved" || defaultTab === "wordbooks") {
       historySheetTab = "wordbooks";
+      historyTabRemembered = true;
     } else if (defaultTab === "reverse") {
       historySheetTab = "history";
       historySubTab = "reverse";
+      historyTabRemembered = true;
     } else if (defaultTab === "recent" || defaultTab === "history") {
       historySheetTab = "history";
       historySubTab = "recent";
-    } else if (state.module === "reader" && state.saved.length) {
-      historySheetTab = "wordbooks";
-    } else {
+      historyTabRemembered = true;
+    } else if (translating) {
       historySheetTab = "history";
+    } else if (!historyTabRemembered) {
+      historySheetTab = (state.module === "reader" && state.saved.length) ? "wordbooks" : "history";
     }
     wordbookImportOpen = false;
+    wordbookMenuOpen = false;
+    wbInlinePanel = null;
     openSheetShell({
       kicker: translating ? "TRANSLATION" : "ARCHIVE",
       title: translating ? "最近翻译" : "历史与书库"
     });
     renderHistoryContent();
+  }
+
+  function captureSheetOrigin() {
+    if (!isHistorySheetMounted()) return null;
+    const holder = $("#sheet-scroll");
+    return {
+      type: "history",
+      tab: historySheetTab,
+      subTab: historySubTab,
+      bookId: activeWordbookId,
+      scrollTop: holder ? holder.scrollTop : 0,
+      listLimit
+    };
+  }
+
+  function restoreSheetOrigin(origin) {
+    if (!origin || origin.type !== "history") return;
+    syncSavedFromWordbooks();
+    const translating = state.module === "translator";
+    historySheetTab = origin.tab === "wordbooks" ? "wordbooks" : "history";
+    historyTabRemembered = true;
+    historySubTab = origin.subTab === "reverse" ? "reverse" : "recent";
+    activeWordbookId = origin.bookId || null;
+    if (Number.isFinite(origin.listLimit) && origin.listLimit > LIST_PAGE) {
+      listLimit = origin.listLimit;
+    }
+    wordbookImportOpen = false;
+    wordbookMenuOpen = false;
+    wbInlinePanel = null;
+    openSheetShell({
+      kicker: translating ? "TRANSLATION" : "ARCHIVE",
+      title: translating ? "最近翻译" : "历史与书库"
+    });
+    renderHistoryContent({ preserveScroll: false });
+    if (Number.isFinite(origin.scrollTop) && origin.scrollTop > 0) {
+      window.requestAnimationFrame(() => {
+        const holder = $("#sheet-scroll");
+        if (holder) holder.scrollTop = origin.scrollTop;
+      });
+    }
+  }
+
+  function closeInlinePanel() {
+    if (!isHistorySheetMounted()) return false;
+    if (wbInlinePanel) {
+      wbInlinePanel = null;
+      renderHistoryContent({ preserveScroll: true });
+      return true;
+    }
+    if (wordbookImportOpen) {
+      wordbookImportOpen = false;
+      renderHistoryContent({ preserveScroll: true });
+      return true;
+    }
+    return false;
   }
 
   function updateWordbookImportHint() {
@@ -429,13 +584,14 @@ export function createHistorySheet({
     },
     "history-item"({ event, target }) {
       event.preventDefault();
+      const returnSheet = captureSheetOrigin();
       closeSheet({ immediate: true });
       if (target.dataset.type === "translation") {
         const text = String(target.dataset.query || "").trim();
         navigate({ name: "translator", text });
         return;
       }
-      runSearch(target.dataset.query || "", target.dataset.type || "auto");
+      runSearch(target.dataset.query || "", target.dataset.type || "auto", returnSheet ? { returnSheet } : {});
     },
     "history-more"({ event }) {
       event.preventDefault();
@@ -445,7 +601,10 @@ export function createHistorySheet({
     "history-tab"({ event, target }) {
       event.preventDefault();
       historySheetTab = target.dataset.tab === "wordbooks" ? "wordbooks" : "history";
+      historyTabRemembered = true;
       wordbookAuditNote = "";
+      wordbookMenuOpen = false;
+      wbInlinePanel = null;
       renderHistoryContent({ preserveScroll: false });
     },
     "history-subtab"({ event, target }) {
@@ -468,6 +627,7 @@ export function createHistorySheet({
       activeWordbookId = target.dataset.bookId || window.TALK_WORDBOOKS?.DEFAULT_BOOK_ID || null;
       wordbookMenuOpen = false;
       wordbookImportOpen = false;
+      wbInlinePanel = null;
       wordbookAuditNote = "";
       renderHistoryContent({ preserveScroll: false });
     },
@@ -476,48 +636,82 @@ export function createHistorySheet({
       activeWordbookId = null;
       wordbookImportOpen = false;
       wordbookMenuOpen = false;
+      wbInlinePanel = null;
       wordbookAuditNote = "";
       renderHistoryContent({ preserveScroll: false });
     },
+    "wb-inline-cancel"({ event }) {
+      event.preventDefault();
+      wbInlinePanel = null;
+      renderHistoryContent({ preserveScroll: true });
+    },
+    "wb-inline-submit"({ event }) {
+      event.preventDefault();
+      const wb = window.TALK_WORDBOOKS;
+      if (!wb || !wbInlinePanel) return;
+      const input = $("#wb-inline-name");
+      const val = String(input?.value || "").trim();
+      if (!val) {
+        toast("请输入分册名称");
+        input?.focus?.();
+        return;
+      }
+      if (wbInlinePanel.type === "create") {
+        const created = wb.createBook(val);
+        if (created) {
+          wbInlinePanel = null;
+          activeWordbookId = created.id;
+          renderHistoryContent({ preserveScroll: false });
+          toast(`已新建「${created.name}」`);
+        }
+      } else if (wbInlinePanel.type === "rename") {
+        const bid = wbInlinePanel.bookId;
+        if (wb.renameBook(bid, val)) {
+          wbInlinePanel = null;
+          renderHistoryContent({ preserveScroll: true });
+          toast("已重命名");
+        }
+      }
+    },
     "wb-create-book"({ event }) {
       event.preventDefault();
-      const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
-      const name = window.prompt(i18nT("新建主题词汇书名称（如：科技与产品、外刊高频）"));
-      if (!name || !name.trim() || !window.TALK_WORDBOOKS) return;
-      const created = window.TALK_WORDBOOKS.createBook(name.trim());
-      if (created) {
-        activeWordbookId = created.id;
-        renderHistoryContent();
-        toast(`已新建「${created.name}」`);
-      }
+      wordbookMenuOpen = false;
+      wordbookImportOpen = false;
+      wbInlinePanel = wbInlinePanel?.type === "create" ? null : { type: "create" };
+      renderHistoryContent({ preserveScroll: false });
     },
     "wb-rename-book"({ event, target }) {
       event.preventDefault();
       wordbookMenuOpen = false;
+      wordbookImportOpen = false;
       const bid = target.dataset.bookId;
       const book = window.TALK_WORDBOOKS?.getBook(bid);
       if (!book || book.system) return;
-      const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
-      const next = window.prompt(i18nT("重命名词汇书"), book.name);
-      if (next && next.trim() && window.TALK_WORDBOOKS.renameBook(bid, next.trim())) {
-        renderHistoryContent();
-        toast("已重命名");
-      }
+      wbInlinePanel = { type: "rename", bookId: bid };
+      renderHistoryContent({ preserveScroll: false });
     },
     "wb-delete-book"({ event, target }) {
       event.preventDefault();
       wordbookMenuOpen = false;
+      wordbookImportOpen = false;
       const bid = target.dataset.bookId;
       const book = window.TALK_WORDBOOKS?.getBook(bid);
       if (!book || book.system) return;
-      const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
-      if (!window.confirm(i18nT(`删除「${book.name}」？里面的 ${book.items.length} 个词会自动退回「密集书库」，不会丢失。`))) return;
+      wbInlinePanel = { type: "delete-book", bookId: bid };
+      renderHistoryContent({ preserveScroll: false });
+    },
+    "wb-delete-confirm"({ event, target }) {
+      event.preventDefault();
+      const bid = target.dataset.bookId || wbInlinePanel?.bookId;
+      const book = window.TALK_WORDBOOKS?.getBook(bid);
+      if (!book || book.system) return;
       const res = window.TALK_WORDBOOKS.deleteBook(bid, { rescueToDense: true });
       if (res.ok) {
         syncSavedFromWordbooks();
+        wbInlinePanel = null;
         activeWordbookId = null;
         wordbookAuditNote = `已删除分册，${res.rescued} 个词已安全退回「密集书库」（0 丢失）`;
-        renderHistoryContent();
+        renderHistoryContent({ preserveScroll: false });
       }
     },
     "wb-import-open"({ event }) {
@@ -630,35 +824,45 @@ export function createHistorySheet({
       if (!term || !fromId || !wb) return;
       const others = wb.listBooks().filter((b) => b.id !== fromId);
       if (!others.length) return;
-      const menu = others.map((b, i) => `${i + 1}. ${b.name}`).join("\n");
-      const pick = window.prompt(`把「${term}」移到哪本分册？请输入序号：\n${menu}`, "1");
-      const idx = Number(pick) - 1;
-      if (!Number.isInteger(idx) || !others[idx]) return;
-      wb.moveTerm(term, fromId, others[idx].id);
+      wordbookMenuOpen = false;
+      wordbookImportOpen = false;
+      wbInlinePanel = { type: "move", term, fromBookId: fromId };
+      renderHistoryContent({ preserveScroll: false });
+    },
+    "wb-move-confirm"({ event, target }) {
+      event.preventDefault();
+      const wb = window.TALK_WORDBOOKS;
+      const toId = target.dataset.toBookId || "";
+      if (!wb || !toId || wbInlinePanel?.type !== "move") return;
+      const dest = wb.getBook(toId);
+      if (!dest) return;
+      wb.moveTerm(wbInlinePanel.term, wbInlinePanel.fromBookId, toId);
+      wbInlinePanel = null;
       syncSavedFromWordbooks();
-      renderHistoryContent();
-      toast(`已移至「${others[idx].name}」`);
+      renderHistoryContent({ preserveScroll: true });
+      toast(`已移至「${dest.name}」`);
     },
     "wb-reset-all-dense"({ event }) {
       event.preventDefault();
       wordbookMenuOpen = false;
+      wordbookImportOpen = false;
       const wb = window.TALK_WORDBOOKS;
       if (!wb?.resetAllToDense) return;
       const customBooks = wb.listBooks().filter((b) => !b.system);
       if (!customBooks.length) return;
-      const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
-      const ok = window.confirm(
-        i18nT(`将 ${customBooks.length} 本分册中的所有词条无损归回「密集书库」并移除旧分册？（不丢词，方便按标准分组重新整理）`)
-      );
-      if (!ok) {
-        renderHistoryContent();
-        return;
-      }
+      wbInlinePanel = { type: "reset-dense" };
+      renderHistoryContent({ preserveScroll: false });
+    },
+    "wb-reset-confirm"({ event }) {
+      event.preventDefault();
+      const wb = window.TALK_WORDBOOKS;
+      if (!wb?.resetAllToDense) return;
       const res = wb.resetAllToDense({ removeEmptyBooks: true });
       syncSavedFromWordbooks();
+      wbInlinePanel = null;
       activeWordbookId = null;
       wordbookAuditNote = `已归回密集书库：${res.before.uniqueWords} 词 → ${res.after.uniqueWords} 词（归回 ${res.moved} 词，清理 ${res.removedBooks} 本旧册，丢失 ${res.lost}）`;
-      renderHistoryContent();
+      renderHistoryContent({ preserveScroll: false });
       toast("已全部归回密集书库 · 0 丢失");
     },
     async "wb-ai-sort"({ event, target }) {
@@ -756,6 +960,14 @@ export function createHistorySheet({
       event.preventDefault();
       const raw = String(target.dataset.term || "").trim();
       if (!raw) return;
+      const returnSheet = captureSheetOrigin();
+      const onPopRestore = returnSheet
+        ? () => {
+            window.setTimeout(() => {
+              if (!state.sheetOpen) restoreSheetOrigin?.(returnSheet);
+            }, 40);
+          }
+        : null;
       const bid = String(target.dataset.bookId || "").trim();
       const book = bid ? window.TALK_WORDBOOKS?.getBook(bid) : null;
       if (book && Array.isArray(book.items) && book.items.length && openWordbookDeck) {
@@ -768,16 +980,17 @@ export function createHistorySheet({
           bookId: book.id,
           bookName: window.TALK_WORDBOOKS?.displayBookName ? window.TALK_WORDBOOKS.displayBookName(book) : book.name,
           items: book.items.map((it) => it.term),
-          index
+          index,
+          onPop: onPopRestore
         });
         return;
       }
       const entry = parseSavedEntry(raw);
       if (!entry.text) return;
       closeSheet({ immediate: true });
-      if (entry.kind === "sentence") runSearch(entry.text, "sentence");
-      else if (entry.kind === "chunk") runSearch(entry.text, "chunk");
-      else openWordLayer(entry.text, { relation: "收藏词册", origin: "收藏" });
+      if (entry.kind === "sentence") runSearch(entry.text, "sentence", returnSheet ? { returnSheet } : {});
+      else if (entry.kind === "chunk") runSearch(entry.text, "chunk", returnSheet ? { returnSheet } : {});
+      else openWordLayer(entry.text, { relation: "收藏词册", origin: "收藏", ...(onPopRestore ? { onPop: onPopRestore } : {}) });
     },
     "remove-saved"({ event, target }) {
       event.preventDefault();
@@ -868,6 +1081,9 @@ export function createHistorySheet({
 
   return {
     openHistorySheet,
+    captureSheetOrigin,
+    restoreSheetOrigin,
+    closeInlinePanel,
     renderHistoryContent,
     refreshBatchProgress,
     isTermLocallyCached,

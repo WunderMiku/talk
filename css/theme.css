@@ -949,6 +949,93 @@ html.is-native-app .toast {
 }
 .wb-import-hint[hidden] { display: none; }
 
+.wb-inline-panel {
+  margin: 0 0 12px;
+  padding: 11px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--border-soft, var(--line));
+  background: var(--surface-raised, var(--card));
+}
+
+.wb-inline-panel.is-danger {
+  border-color: color-mix(in srgb, var(--coral, #c64538) 42%, var(--line));
+}
+
+.wb-inline-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft, var(--line));
+  background: var(--surface-page, var(--paper));
+  color: var(--text-primary, var(--ink));
+  font-family: var(--sans);
+  font-size: 13.5px;
+  outline: none;
+}
+
+.wb-inline-input:focus {
+  border-color: var(--text-primary, var(--ink));
+}
+
+.wb-inline-copy {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-primary, var(--ink));
+}
+
+.wb-inline-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+}
+
+.wb-inline-danger-btn {
+  color: var(--coral, #c64538);
+  font-weight: 650;
+}
+
+.wb-move-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.wb-move-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft, var(--line));
+  background: var(--surface-page, var(--paper));
+  color: var(--text-primary, var(--ink));
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.wb-move-chip small {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--text-secondary, var(--muted));
+}
+
+[data-theme="retro-stub"] .wb-inline-panel,
+[data-theme="constructivist"] .wb-inline-panel,
+[data-theme="retro-stub"] .wb-inline-input,
+[data-theme="constructivist"] .wb-inline-input,
+[data-theme="retro-stub"] .wb-move-chip,
+[data-theme="constructivist"] .wb-move-chip {
+  border-radius: 0 !important;
+}
+
 .wb-import-actions {
   display: flex;
   align-items: center;

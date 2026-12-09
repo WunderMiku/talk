@@ -134,7 +134,9 @@ export function createReverseView({
   navigate,
   runSearch,
   openHistorySheet,
+  captureHistorySheetOrigin,
   renderHistoryContent,
+  clearReturnSheetOrigins,
   persistSettings = () => {},
   toast
 }) {
@@ -1003,6 +1005,7 @@ export function createReverseView({
   function startNewReverseSession({ event }) {
     event.preventDefault();
     abortActiveReverse();
+    clearReturnSheetOrigins?.();
     state.reverseThread = [];
     state.reverseThreadId = "";
     state.reverseTitle = "";
@@ -1078,37 +1081,80 @@ export function createReverseView({
       if (!stored) return;
       abortActiveReverse();
       tapFeedback();
+      const returnSheet = captureHistorySheetOrigin?.() || null;
       closeSheet({ immediate: true });
       state.reverseThreadId = stored.id;
       state.reverseThread = stored.messages.map((turn) => ({ ...turn }));
       state.reverseTitle = stored.title || reverseThreadTitle(stored.messages);
       state.reverseBudget = Number(stored.budget) || state.reverseBudget;
       state.reverseStyle = stored.style || state.reverseStyle;
-      navigate({ name: "reverse", id: stored.id });
+      navigate({ name: "reverse", id: stored.id }, { returnSheet });
     },
     "reverse-delete-thread"({ event, target }) {
       event.preventDefault();
       const id = target.dataset.id || "";
       if (!id) return;
+      const snapshot = loadReverseThread(id);
+      const wasActive = state.reverseThreadId === id;
+      const prevActive = wasActive ? {
+        id: state.reverseThreadId,
+        thread: state.reverseThread.map((t) => ({ ...t })),
+        title: state.reverseTitle
+      } : null;
       deleteReverseThread(id);
-      if (state.reverseThreadId === id) {
+      if (wasActive) {
         abortActiveReverse();
         state.reverseThread = [];
         state.reverseThreadId = "";
         state.reverseTitle = "";
       }
       renderHistoryContent();
-      toast("已删除这条寻词记录");
+      toast("已删除这条寻词记录", snapshot ? {
+        actionLabel: "撤销",
+        duration: 5200,
+        onAction: () => {
+          const all = loadReverseThreads();
+          all[id] = snapshot;
+          saveReverseThreads(all);
+          if (prevActive && !state.reverseThreadId) {
+            state.reverseThreadId = prevActive.id;
+            state.reverseThread = prevActive.thread;
+            state.reverseTitle = prevActive.title;
+          }
+          renderHistoryContent();
+          toast("已恢复这条寻词记录");
+        }
+      } : null);
     },
     "clear-reverse-threads"({ event }) {
       event.preventDefault();
+      const backupAll = loadReverseThreads();
+      const backupKeys = Object.keys(backupAll);
+      const prevActive = state.reverseThreadId ? {
+        id: state.reverseThreadId,
+        thread: state.reverseThread.map((t) => ({ ...t })),
+        title: state.reverseTitle
+      } : null;
       abortActiveReverse();
       clearReverseThreads();
       state.reverseThread = [];
       state.reverseThreadId = "";
       state.reverseTitle = "";
       renderHistoryContent();
-      toast("已清空寻词记录");
+      toast("已清空寻词记录", backupKeys.length ? {
+        actionLabel: "撤销",
+        duration: 5200,
+        onAction: () => {
+          saveReverseThreads({ ...backupAll, ...loadReverseThreads() });
+          if (prevActive && !state.reverseThreadId) {
+            state.reverseThreadId = prevActive.id;
+            state.reverseThread = prevActive.thread;
+            state.reverseTitle = prevActive.title;
+          }
+          renderHistoryContent();
+          toast("已恢复寻词记录");
+        }
+      } : null);
     }
   };
 

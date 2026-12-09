@@ -43,13 +43,21 @@
   // Handle Android hardware / gesture back button gracefully.
   const appPlugin = cap.Plugins?.App;
   if (appPlugin?.addListener) {
-    // Unwind order: popup menu -> bottom sheet -> workspace / pushed detail layers -> non-home route -> exit.
+    // Unwind order: unified app unwind (menus -> sheet subviews -> sheet -> word/push layers -> workspace -> reader modals/doc) -> non-home route -> exit.
     appPlugin.addListener("backButton", () => {
+      if (typeof window.__TALK_UNWIND_BACK__ === "function" && window.__TALK_UNWIND_BACK__()) {
+        return;
+      }
       const popupToggle = document.querySelector("#overlay-root .wb-pop-menu")
         ? document.querySelector("#overlay-root [data-action='wb-toggle-menu']")
         : null;
       if (popupToggle) {
         popupToggle.click();
+        return;
+      }
+      const overlayBack = document.querySelector("#overlay-root .sheet:not([hidden]) [data-action='wb-back-shelf'], #overlay-root .sheet:not([hidden]) [data-action='settings-back'], #overlay-root .sheet:not([hidden]) [data-action='sheet-back']");
+      if (overlayBack) {
+        overlayBack.click();
         return;
       }
       const overlayClose = document.querySelector("#overlay-root .sheet:not([hidden]) [data-action='close-sheet'], #overlay-root .sheet:not([hidden]) .sheet-close, #overlay-root .sheet-backdrop:not([hidden])");

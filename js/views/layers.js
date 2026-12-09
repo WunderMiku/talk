@@ -479,7 +479,7 @@ export function createLayerController({
     if (!state.wordLayers.length) return;
     const top = state.wordLayers[state.wordLayers.length - 1];
     state.wordLayers.forEach((layer) => {
-      if (layer === top || layer.shelved || layer.loading || !layer.data) return;
+      if (layer === top || layer.shelved || layer.loading || !layer.data || layer.kind === "reverse") return;
       const scroll = $(".layer-scroll", layer.el);
       if (!scroll) return;
       layer.scrollTop = scroll.scrollTop;
@@ -545,7 +545,7 @@ export function createLayerController({
       depth,
       options,
       push: Boolean(push),
-      loading: !data,
+      loading: layerKind === "loading" || (!data && !push),
       error: null
     };
     record.destroyScrollTitle = attachLayerScrollTitle(scroll, layer, record);
@@ -555,7 +555,7 @@ export function createLayerController({
     shelveLayersBelow();
     updateScrollLock();
     if (data && layerKind === "word") schedulePrefetch(data);
-    else if (!data) updateCacheCorner(false, typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t("正在生成本层词条") : "正在生成本层词条");
+    else if (record.loading) updateCacheCorner(false, typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t("正在生成本层词条") : "正在生成本层词条");
 
     if (immediate) {
       layer.classList.add("is-open");
@@ -1193,7 +1193,7 @@ export function createLayerController({
     updateDeckBar(record);
   }
 
-  async function openWordbookDeck({ bookId = "", bookName = "词汇书库", items = [], index = 0 } = {}) {
+  async function openWordbookDeck({ bookId = "", bookName = "词汇书库", items = [], index = 0, onPop = null } = {}) {
     const cleanItems = (Array.isArray(items) ? items : [])
       .map((item) => String(typeof item === "string" ? item : item?.term || "").trim())
       .filter(Boolean);
@@ -1211,7 +1211,7 @@ export function createLayerController({
       origin: deckDisplayName({ bookId, bookName }),
       relation: `${startIndex + 1} / ${cleanItems.length}`,
       depth,
-      options: { fromWordbook: bookId },
+      options: { fromWordbook: bookId, ...(typeof onPop === "function" ? { onPop } : {}) },
       content: ""
     });
 

@@ -98,7 +98,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "371"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "372"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -523,6 +523,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     chunkCacheKey,
     removeWordRecord,
     hydrateChunkLayer: (...args) => layers.hydrateChunkLayer(...args),
+    openSentenceLayer: (...args) => layers.openSentenceLayer(...args),
     runSearch,
     practiceBlockHtml,
     refreshCacheBorders,
@@ -550,6 +551,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     clearSentenceCache,
     refreshCacheUi: () => sheets.refreshCacheUi(),
     hydrateSentenceLayer: (...args) => layers.hydrateSentenceLayer(...args),
+    openChunkLayer: (...args) => layers.openChunkLayer(...args),
     closeTopWordLayer: () => layers.popWordLayer(),
     toast
   });
@@ -579,7 +581,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     navigate,
     runSearch,
     openHistorySheet: (...args) => historySheet.openHistorySheet(...args),
+    captureHistorySheetOrigin: () => historySheet.captureSheetOrigin?.() || null,
     renderHistoryContent: () => historySheet.renderHistoryContent(),
+    clearReturnSheetOrigins: () => clearReturnSheetOrigins(),
     persistSettings,
     toast
   });
@@ -739,6 +743,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     navigate,
     runSearch,
     openWordLayer,
+    restoreSheetOrigin: (...args) => restoreSheetOrigin(...args),
     toast
   });
   const { openHistorySheet, isTermLocallyCached, updateWordbookImportHint } = historySheet;
@@ -828,6 +833,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     home({ event }) {
       event.preventDefault();
       tapFeedback();
+      clearReturnSheetOrigins();
       navigate({ name: "home" }, { direction: "back" });
     },
     back({ event }) {
@@ -876,12 +882,40 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       event.preventDefault();
       const rawMod = target.dataset.module;
       const module = rawMod === "translator" ? "translator" : rawMod === "reader" ? "reader" : "dictionary";
+      clearReturnSheetOrigins();
       if (module === state.module) {
-        if (module === "reader" && window.TALK_READER?.isDocOpen?.()) {
+        if (state.sheetOpen) {
           tapFeedback();
-          closeAllWordLayers({ immediate: true });
-          window.TALK_READER.closeDoc();
+          closeSheet();
+          return;
         }
+        if (module === "reader") {
+          const hadOverlay = Boolean(state.wordLayers.length || window.TALK_READER?.hasOpenModal?.() || window.TALK_READER?.isDocOpen?.());
+          if (hadOverlay) {
+            tapFeedback();
+            closeAllWordLayers({ immediate: true });
+            window.TALK_READER?.closeAllModals?.();
+            window.TALK_READER?.closeDoc?.();
+            return;
+          }
+        } else if (module === "translator") {
+          if (state.workspaceOpen || state.wordLayers.length) {
+            tapFeedback();
+            closeAllWordLayers({ immediate: true });
+            if (state.workspaceOpen) closeTranslationWorkspace();
+            return;
+          }
+        } else {
+          if (state.wordLayers.length || (state.route && state.route.name !== "home")) {
+            tapFeedback();
+            closeAllWordLayers({ immediate: false });
+            if (state.route && state.route.name !== "home") {
+              navigate({ name: "home" }, { direction: "back" });
+            }
+            return;
+          }
+        }
+        if (screen && screen.scrollTop > 16) scrollScreenTo(0, false);
         return;
       }
       tapFeedback();
@@ -903,13 +937,15 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     lookup({ event, target }) {
       event.preventDefault();
       tapFeedback();
+      const returnSheet = target?.closest?.("#cache-dashboard") ? captureCacheSheetOrigin() : null;
       closeSheet({ immediate: true });
-      runSearch(target.dataset.query || "", target.dataset.type || "auto");
+      runSearch(target.dataset.query || "", target.dataset.type || "auto", returnSheet ? { returnSheet } : {});
     },
     word({ event, target }) {
       event.preventDefault();
       tapFeedback();
-      openWordRoute(target.dataset.word || "");
+      const returnSheet = target?.closest?.("#cache-dashboard") ? captureCacheSheetOrigin() : null;
+      openWordRoute(target.dataset.word || "", returnSheet ? { returnSheet } : {});
     },
     save({ event, target }) {
       event.preventDefault();
@@ -985,8 +1021,46 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   let currentHistoryDepth = 0;
+  const routeSheetOrigins = new Map();
 
-  function navigate(route, { replace = false, instant = false, direction = "forward", moduleSwitch = false, restoreReturn = false, fromSearchToken = 0, preserveOverlays = false } = {}) {
+  function captureCacheSheetOrigin() {
+    if (!state.sheetOpen || !$("#cache-dashboard")) return null;
+    const scroller = $("#sheet-scroll");
+    return {
+      type: "cache",
+      fromSettings: Boolean(state.settingsOpen),
+      settingsTab: state.settingsTab || "data",
+      scrollTop: scroller ? scroller.scrollTop : 0
+    };
+  }
+
+  function clearReturnSheetOrigins() {
+    routeSheetOrigins.clear();
+    nativePushStack.forEach((rec) => { if (rec) rec.returnSheet = null; });
+  }
+
+  function restoreSheetOrigin(origin) {
+    if (!origin) return;
+    if (origin.type === "history") {
+      historySheet?.restoreSheetOrigin?.(origin);
+      return;
+    }
+    if (origin.type === "cache") {
+      if (origin.fromSettings) {
+        state.settingsOpen = true;
+        state.settingsTab = origin.settingsTab || "data";
+      }
+      sheets?.openCacheSheet?.();
+      if (Number.isFinite(origin.scrollTop) && origin.scrollTop > 0) {
+        window.setTimeout(() => {
+          const scroller = $("#sheet-scroll");
+          if (scroller) scroller.scrollTop = origin.scrollTop;
+        }, 60);
+      }
+    }
+  }
+
+  function navigate(route, { replace = false, instant = false, direction = "forward", moduleSwitch = false, restoreReturn = false, fromSearchToken = 0, preserveOverlays = false, returnSheet = null } = {}) {
     // External navigation away from a pending search cancels any in-flight runSearch hijack.
     if (route?.name !== "loading" && !fromSearchToken) {
       state.searchSeq += 1;
@@ -995,6 +1069,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     const currentDepth = Number(history.state?.depth) || 0;
     const depth = replace ? currentDepth : route.name === "home" ? 0 : currentDepth + 1;
     currentHistoryDepth = depth;
+    if (returnSheet) {
+      routeSheetOrigins.set(depth, returnSheet);
+    } else if (!replace && direction === "forward") {
+      for (const k of routeSheetOrigins.keys()) {
+        if (k >= depth) routeSheetOrigins.delete(k);
+      }
+    }
     const histState = { route, depth };
     try {
       if (replace) history.replaceState(histState, "", routeHash(route));
@@ -1003,7 +1084,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       /* History can fail in private frames. The screen still works. */
     }
     if (direction === "back" && route.name === "home") setRevealMode("instant-top");
-    renderRoute(route, direction, { instant, moduleSwitch, restoreReturn, preserveOverlays });
+    renderRoute(route, direction, { instant, moduleSwitch, restoreReturn, preserveOverlays, replace, returnSheet });
   }
 
   function maybeSupplementRoute(kind, query, data, route) {
@@ -1092,6 +1173,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const l0Mounted = { home: false, translator: false, reader: false };
   const l0Fragments = Object.create(null);
   let l0HomeHistorySig = "";
+  const nativePushStack = [];
   let nativePushRecord = null;
   let suppressNativePushPop = false;
 
@@ -1141,8 +1223,45 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     l0HomeHistorySig = currentHistorySig();
   }
 
-  function handleNativePushPop() {
+  function handleNativePushPop(poppedRecord = null) {
     if (suppressNativePushPop) return;
+    const rec = poppedRecord || nativePushRecord;
+    const idx = rec ? nativePushStack.lastIndexOf(rec) : -1;
+    if (idx >= 0) nativePushStack.splice(idx, 1);
+    else if (nativePushStack.length) nativePushStack.pop();
+    const returnSheet = rec?.returnSheet || null;
+    nativePushRecord = nativePushStack[nativePushStack.length - 1] || null;
+
+    if (nativePushRecord?.el?.isConnected) {
+      state.searchSeq += 1;
+      clearLoadingTimer();
+      const restoredRoute = nativePushRecord.pushRoute || { name: nativePushRecord.kind || "home" };
+      state.route = restoredRoute;
+      state.module = "dictionary";
+      if (restoredRoute.name === "reverse" && nativePushRecord.reverseSnapshot) {
+        const snap = nativePushRecord.reverseSnapshot;
+        state.reverseThreadId = snap.id;
+        state.reverseThread = snap.thread;
+        state.reverseTitle = snap.title;
+        state.reverseBudget = snap.budget;
+        state.reverseStyle = snap.style;
+      }
+      app?.classList.add("has-push-layer", "is-detail-page");
+      document.title = pageTitle(state.route);
+      currentHistoryDepth = nativePushStack.length;
+      const targetUrl = routeHash(state.route);
+      if (location.hash !== targetUrl) {
+        try { history.replaceState({ route: state.route, depth: nativePushStack.length }, "", targetUrl); } catch (_) { /* no-op */ }
+      }
+      if (returnSheet) {
+        window.setTimeout(() => {
+          if (!state.sheetOpen) restoreSheetOrigin(returnSheet);
+        }, 40);
+      }
+      return;
+    }
+
+    nativePushStack.length = 0;
     nativePushRecord = null;
     app?.classList.remove("has-push-layer", "is-detail-page");
     if (state.route && state.route.name !== "home") {
@@ -1153,6 +1272,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       if (screen) screen.dataset.page = "home";
       document.title = pageTitle(state.route);
       updateModuleBar();
+      currentHistoryDepth = 0;
       const targetUrl = routeHash(state.route);
       if (location.hash !== targetUrl) {
         try { history.replaceState({ route: state.route, depth: 0 }, "", targetUrl); } catch (_) { /* no-op */ }
@@ -1171,6 +1291,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         }, 320);
       }
       scrollScreenTo(l0ScrollTop.home || 0, true);
+    }
+    if (returnSheet) {
+      window.setTimeout(() => {
+        if (!state.sheetOpen) restoreSheetOrigin(returnSheet);
+      }, 60);
     }
   }
 
@@ -1494,7 +1619,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     });
   }
 
-  function renderRoute(route, direction = "forward", { instant = false, moduleSwitch = false, restoreReturn = false, preserveOverlays = false } = {}) {
+  function renderRoute(route, direction = "forward", { instant = false, moduleSwitch = false, restoreReturn = false, preserveOverlays = false, replace = false, returnSheet = null } = {}) {
     if (route.name === "home" && revealMode === "normal") setRevealMode("instant-home");
     const prevRoute = state.route;
     const prevModule = state.module;
@@ -1512,6 +1637,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       && route.name === "home"
       && direction === "back"
       && Boolean(nativePushRecord?.el?.isConnected)
+      && nativePushStack.length === 1
       && state.wordLayers.length === 1
       && state.wordLayers[0] === nativePushRecord;
     // Never run document.startViewTransition when the L1 native push layer owns
@@ -1553,34 +1679,72 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         const html = pageHtml(route);
         const label = route.word || route.chunk || route.query || route.name;
         const entryData = route.name === "word" ? getWord(route) : route.name === "chunk" ? getChunk(route) : null;
-        if (nativePushRecord?.el?.isConnected) {
+        const updateInPlace = Boolean(
+          nativePushRecord?.el?.isConnected
+          && (replace || nativePushRecord.loading || direction === "back")
+        );
+        if (updateInPlace) {
           nativePushRecord.kind = route.name;
           nativePushRecord.word = label;
           nativePushRecord.query = label;
           nativePushRecord.data = entryData;
           nativePushRecord.loading = route.name === "loading";
+          nativePushRecord.pushRoute = { ...route };
+          if (returnSheet) nativePushRecord.returnSheet = returnSheet;
+          if (route.name === "reverse") {
+            nativePushRecord.reverseSnapshot = {
+              id: state.reverseThreadId,
+              thread: state.reverseThread,
+              title: state.reverseTitle,
+              budget: state.reverseBudget,
+              style: state.reverseStyle
+            };
+          }
           nativePushRecord.el.dataset.page = route.name;
           nativePushRecord.el.dataset.layerKind = route.name;
           layers.replaceLayerContent(nativePushRecord, html);
           app?.classList.add("has-push-layer", "is-detail-page");
         } else {
-          closeAllWordLayers({ immediate: true });
-          nativePushRecord = layers.mountWordLayer({
+          if (nativePushRecord?.el?.isConnected && prevRoute?.name === "reverse") {
+            nativePushRecord.reverseSnapshot = {
+              id: state.reverseThreadId,
+              thread: state.reverseThread,
+              title: state.reverseTitle,
+              budget: state.reverseBudget,
+              style: state.reverseStyle
+            };
+          }
+          if (!nativePushStack.length) closeAllWordLayers({ immediate: true });
+          const nextRec = layers.mountWordLayer({
             word: label,
             query: label,
             data: entryData,
             origin: "talk.",
             relation: "",
-            depth: 1,
+            depth: state.wordLayers.length + 1,
             content: html,
             kind: route.name,
             push: true,
             immediate: Boolean(instant),
             options: {
               onOpenStart: () => app?.classList.add("has-push-layer", "is-detail-page"),
-              onPop: () => handleNativePushPop()
+              onPop: ({ record: popped }) => handleNativePushPop(popped)
             }
           });
+          nextRec.loading = route.name === "loading";
+          nextRec.pushRoute = { ...route };
+          nextRec.returnSheet = returnSheet || null;
+          if (route.name === "reverse") {
+            nextRec.reverseSnapshot = {
+              id: state.reverseThreadId,
+              thread: state.reverseThread,
+              title: state.reverseTitle,
+              budget: state.reverseBudget,
+              style: state.reverseStyle
+            };
+          }
+          nativePushStack.push(nextRec);
+          nativePushRecord = nextRec;
         }
         if (route.name === "word") {
           const word = getWord(route);
@@ -1603,8 +1767,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         parkActiveL0(prevRoute.name);
       }
 
-      if (nativePushRecord?.el?.isConnected) {
+      if (nativePushRecord?.el?.isConnected || nativePushStack.length) {
         suppressNativePushPop = true;
+        nativePushStack.length = 0;
         nativePushRecord = null;
         closeAllWordLayers({ immediate: true });
         suppressNativePushPop = false;
@@ -1818,23 +1983,51 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     apply(false);
   }
 
-  function goBack() {
-    if (state.sheetOpen) {
-      closeSheet();
-      return;
+  function unwindActiveSheetStep() {
+    if (!state.sheetOpen) return false;
+    if (overlayRoot?.querySelector?.(".wb-pop-menu")) {
+      const toggle = overlayRoot.querySelector('[data-action="wb-toggle-menu"]');
+      if (toggle) { toggle.click(); return true; }
     }
+    if (historySheet?.closeInlinePanel?.()) {
+      return true;
+    }
+    const wbBack = overlayRoot?.querySelector?.('[data-action="wb-back-shelf"]');
+    if (wbBack) {
+      wbBack.click();
+      return true;
+    }
+    const settingsBack = overlayRoot?.querySelector?.('[data-action="settings-back"]');
+    if (settingsBack) {
+      settingsBack.click();
+      return true;
+    }
+    if (state.sheetStack.length > 1) {
+      sheets.goBackInSheet();
+      return true;
+    }
+    closeSheet();
+    return true;
+  }
+
+  function unwindBackStep() {
+    if (state.sheetOpen) return unwindActiveSheetStep();
     if (state.wordLayers.length) {
       popWordLayer();
-      return;
+      return true;
     }
     if (state.workspaceOpen) {
       closeTranslationWorkspace();
-      return;
+      return true;
     }
-    if (window.TALK_READER?.isDocOpen?.()) {
-      window.TALK_READER.closeDoc();
-      return;
+    if (window.TALK_READER?.unwindBack?.()) {
+      return true;
     }
+    return false;
+  }
+
+  function goBack() {
+    if (unwindBackStep()) return;
     state.searchSeq += 1;
     clearLoadingTimer();
     tapFeedback();
@@ -1843,15 +2036,19 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       history.back();
       return;
     }
+    const fallbackSheet = routeSheetOrigins.get(0) || null;
+    if (fallbackSheet) routeSheetOrigins.delete(0);
     if (state.route?.name === "reverse" && state.route.id) {
       const origin = state.reverseReturnOrigins?.get?.(state.route.id) || null;
       const fallbackRoute = origin?.route || loadReverseThread(state.route.id)?.returnRoute || null;
       if (fallbackRoute && (fallbackRoute.name !== "home" || origin?.layers?.length)) {
         navigate(fallbackRoute, { replace: true, direction: "back", restoreReturn: true });
+        if (fallbackSheet) window.setTimeout(() => restoreSheetOrigin(fallbackSheet), 60);
         return;
       }
     }
     navigate({ name: "home" }, { replace: true, direction: "back" });
+    if (fallbackSheet) window.setTimeout(() => restoreSheetOrigin(fallbackSheet), 60);
   }
 
   function pageTitle(route) {
@@ -2282,13 +2479,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
             ? { name: "chunk", query, result: cachedHit.data }
             : { name: "sentence", id: cachedHit.data.id, query, result: cachedHit.data };
         setRevealMode("normal");
-        navigate(route, { direction: "forward" });
+        navigate(route, { direction: "forward", returnSheet: options.returnSheet || null });
         maybeSupplementRoute(cachedHit.type, query, cachedHit.data, route);
         return;
       }
     }
 
-    navigate({ name: "loading", query, type }, { instant: !isNativeAppShell(), direction: "forward" });
+    navigate({ name: "loading", query, type }, { instant: !isNativeAppShell(), direction: "forward", returnSheet: options.returnSheet || null });
     startLoadingStatus(type);
     loadingTimerId = state.loadingTimer;
 
@@ -2316,7 +2513,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       const stillOnLoadingShell = result.type === "reverse"
         ? state.route?.name === "reverse"
         : state.route?.name === "loading";
-      const hasOtherWordLayer = state.wordLayers.some((rec) => rec !== nativePushRecord && !rec.el?.classList?.contains("is-closing"));
+      const hasOtherWordLayer = state.wordLayers.some((rec) => !nativePushStack.includes(rec) && !rec.el?.classList?.contains("is-closing"));
       const nativePushClosing = Boolean(nativePushRecord?.el?.classList?.contains("is-closing"));
       const leftForWorkspace = Boolean(
         state.workspaceOpen
@@ -2356,7 +2553,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       }
     } catch (error) {
       if (loadingTimerId && state.loadingTimer === loadingTimerId) clearLoadingTimer();
-      const hasOtherWordLayer = state.wordLayers.some((rec) => rec !== nativePushRecord && !rec.el?.classList?.contains("is-closing"));
+      const hasOtherWordLayer = state.wordLayers.some((rec) => !nativePushStack.includes(rec) && !rec.el?.classList?.contains("is-closing"));
       const nativePushClosing = Boolean(nativePushRecord?.el?.classList?.contains("is-closing"));
       const leftForWorkspace = Boolean(
         state.workspaceOpen
@@ -2633,21 +2830,21 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }
   }
 
-  function openWordRoute(word) {
+  function openWordRoute(word, options = {}) {
     const raw = String(word || "").trim();
     if (raw.toLowerCase().startsWith("chunk:")) {
       const phrase = raw.slice(6).replace(/::(?:pure-en|en)$/i, "").replace(/-/g, " ").trim();
-      if (phrase) runSearch(phrase, "chunk");
+      if (phrase) runSearch(phrase, "chunk", options);
       return;
     }
     const key = normalizeWord(raw);
     const entry = DATA.words[key];
     if (entry) {
       addHistory("word", key);
-      navigate({ name: "word", word: key, result: entry });
+      navigate({ name: "word", word: key, result: entry }, { returnSheet: options.returnSheet || null });
       return;
     }
-    runSearch(raw, "word");
+    runSearch(raw, "word", options);
   }
 
   /**
@@ -2767,15 +2964,41 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     toast(copied ? "Copied to clipboard" : "Could not copy in this browser");
   }
 
-  function toast(message) {
+  function toast(message, options = null) {
     if (!toastEl) return;
     if (state.toastTimer) window.clearTimeout(state.toastTimer);
-    toastEl.textContent = window.TALK_I18N?.t ? window.TALK_I18N.t(message) : message;
+    const translated = window.TALK_I18N?.t ? window.TALK_I18N.t(message) : message;
+    toastEl.replaceChildren();
+    toastEl.classList.remove("has-action");
+    if (options && options.actionLabel && typeof options.onAction === "function") {
+      const msgSpan = document.createElement("span");
+      msgSpan.className = "toast-msg";
+      msgSpan.textContent = translated;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toast-action-btn";
+      btn.textContent = window.TALK_I18N?.t ? window.TALK_I18N.t(options.actionLabel) : options.actionLabel;
+      btn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (state.toastTimer) {
+          window.clearTimeout(state.toastTimer);
+          state.toastTimer = null;
+        }
+        toastEl.classList.remove("show", "has-action");
+        options.onAction();
+      }, { once: true });
+      toastEl.append(msgSpan, btn);
+      toastEl.classList.add("has-action");
+    } else {
+      toastEl.textContent = translated;
+    }
     toastEl.classList.add("show");
+    const duration = Number(options?.duration) || (options?.actionLabel ? 5200 : 2300);
     state.toastTimer = window.setTimeout(() => {
-      toastEl.classList.remove("show");
+      toastEl.classList.remove("show", "has-action");
       state.toastTimer = null;
-    }, 2300);
+    }, duration);
   }
 
   window.addEventListener("talk:lang-change", () => {
@@ -2808,24 +3031,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   function handleKeydown(event) {
     if (event.key === "Escape") {
-      if (state.sheetOpen) {
+      if (unwindBackStep()) {
         event.preventDefault();
-        closeSheet();
-        return;
-      }
-      if (state.wordLayers.length) {
-        event.preventDefault();
-        popWordLayer();
-        return;
-      }
-      if (state.workspaceOpen) {
-        event.preventDefault();
-        closeTranslationWorkspace();
-        return;
-      }
-      if (window.TALK_READER?.isDocOpen?.()) {
-        event.preventDefault();
-        window.TALK_READER.closeDoc();
         return;
       }
       const input = $("#search-input");
@@ -3286,20 +3493,19 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     app.addEventListener("submit", handleSubmit);
     document.addEventListener("keydown", handleKeydown);
 
+    window.__TALK_UNWIND_BACK__ = unwindBackStep;
+
     window.addEventListener("popstate", (event) => {
       if (suppressNextPopstate) {
         suppressNextPopstate = false;
         return;
       }
-      // Browser back should peel one overlay at a time. The URL has already
+      // Browser back should peel one overlay/sub-view at a time. The URL has already
       // moved to the previous history entry, so immediately move forward
       // again while closing the overlay; otherwise the app would jump to the
       // previous page and close every layer at once.
-      if (state.sheetOpen || state.wordLayers.length || state.workspaceOpen || window.TALK_READER?.isDocOpen?.()) {
-        if (state.sheetOpen) closeSheet();
-        else if (state.wordLayers.length) popWordLayer();
-        else if (state.workspaceOpen) closeTranslationWorkspace();
-        else window.TALK_READER.closeDoc();
+      if (state.sheetOpen || state.wordLayers.length || state.workspaceOpen || window.TALK_READER?.hasOpenModal?.() || window.TALK_READER?.isDocOpen?.()) {
+        unwindBackStep();
         suppressNextPopstate = true;
         history.forward();
         window.setTimeout(() => { suppressNextPopstate = false; }, 700);
@@ -3311,10 +3517,23 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       const route = stored && stored.name && routeHash(stored) === location.hash
         ? stored
         : routeFromHash();
+      const prevDepth = currentHistoryDepth;
       const nextDepth = Number(event.state?.depth) || 0;
-      const popDirection = nextDepth <= currentHistoryDepth ? "back" : "forward";
+      const popDirection = nextDepth <= prevDepth ? "back" : "forward";
       currentHistoryDepth = nextDepth;
+      let restoreSheet = null;
+      if (popDirection === "back") {
+        restoreSheet = routeSheetOrigins.get(prevDepth) || null;
+        for (const k of routeSheetOrigins.keys()) {
+          if (k >= prevDepth) routeSheetOrigins.delete(k);
+        }
+      }
       renderRoute(route, popDirection, { restoreReturn: popDirection === "back" });
+      if (restoreSheet) {
+        window.setTimeout(() => {
+          if (!state.sheetOpen) restoreSheetOrigin(restoreSheet);
+        }, 60);
+      }
     });
 
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";

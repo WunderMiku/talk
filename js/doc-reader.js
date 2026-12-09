@@ -2693,9 +2693,61 @@ A more mature generation of tools will learn when to get out of the way—and wh
     window.addEventListener("resize", () => syncDockGeometry(root));
   }
 
+  function isLookupDockOpen() {
+    const dock = document.querySelector("#workspace-root #reader-lookup-dock, #screen #reader-lookup-dock");
+    return Boolean(dock && !dock.hidden);
+  }
+
+  function hasOpenReaderModal() {
+    return Boolean(readerState.modalOpen || readerState.wbSheetOpen || readerState.rssSheetOpen || isLookupDockOpen());
+  }
+
+  function closeAllReaderModals() {
+    let changed = false;
+    if (readerState.modalOpen) { readerState.modalOpen = false; changed = true; }
+    if (readerState.wbSheetOpen) { readerState.wbSheetOpen = false; changed = true; }
+    if (readerState.rssSheetOpen) { readerState.rssSheetOpen = false; changed = true; }
+    const docRoot = document.querySelector("#workspace-root .reader-workspace") || document.getElementById("screen");
+    if (docRoot && isLookupDockOpen()) {
+      hideLookupDock(docRoot);
+    }
+    if (changed) renderIntoScreen();
+  }
+
+  function unwindReaderBack() {
+    if (readerState.modalOpen) {
+      readerState.modalOpen = false;
+      renderIntoScreen();
+      return true;
+    }
+    if (readerState.wbSheetOpen) {
+      readerState.wbSheetOpen = false;
+      renderIntoScreen();
+      return true;
+    }
+    if (readerState.rssSheetOpen) {
+      readerState.rssSheetOpen = false;
+      renderIntoScreen();
+      return true;
+    }
+    if (isLookupDockOpen()) {
+      const docRoot = document.querySelector("#workspace-root .reader-workspace") || document.getElementById("screen");
+      if (docRoot) hideLookupDock(docRoot);
+      return true;
+    }
+    if (readerState.view === "doc") {
+      closeReaderDoc();
+      return true;
+    }
+    return false;
+  }
+
   /* ---------- Public Hooks for app.js ---------- */
   window.TALK_READER = {
     isDocOpen: () => readerState.view === "doc",
+    hasOpenModal: () => hasOpenReaderModal(),
+    closeAllModals: () => closeAllReaderModals(),
+    unwindBack: () => unwindReaderBack(),
     closeDoc: (opts = {}) => closeReaderDoc(opts),
     selectWordbook: (bookId) => {
       closeReaderDoc({ immediate: true });

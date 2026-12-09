@@ -82,6 +82,7 @@ export function createSentenceView({
   clearSentenceCache,
   refreshCacheUi,
   hydrateSentenceLayer,
+  openChunkLayer,
   closeTopWordLayer,
   toast
 }) {
@@ -580,6 +581,11 @@ export function createSentenceView({
       event.preventDefault();
       if (seg.dataset.chunk) {
         tapFeedback();
+        const inNestedLayer = Boolean(target?.closest?.(".word-layer:not(.is-push-layer)"));
+        if (inNestedLayer && typeof openChunkLayer === "function") {
+          void openChunkLayer(seg.dataset.chunk, { relation: "句中意群", origin: "句子" });
+          return;
+        }
         if (cacheGetChunk(chunkSlug(seg.dataset.chunk))) {
           navigate({ name: "chunk", query: seg.dataset.chunk });
         } else {
@@ -627,6 +633,11 @@ export function createSentenceView({
       const chunk = String(row?.dataset.chunk || "").trim();
       if (!chunk) return;
       tapFeedback();
+      const inNestedLayer = Boolean(target?.closest?.(".word-layer:not(.is-push-layer)"));
+      if (inNestedLayer && typeof openChunkLayer === "function") {
+        void openChunkLayer(chunk, { relation: "句中意群", origin: "句子" });
+        return;
+      }
       if (cacheGetChunk(chunkSlug(chunk))) {
         navigate({ name: "chunk", query: chunk });
       } else {
