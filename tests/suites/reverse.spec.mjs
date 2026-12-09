@@ -639,16 +639,31 @@ suite("dictionary · context word search", { timeout: 45_000 }, (s) => {
     await qwenBtn.click();
     t.expect(await qwenBtn.getAttribute("aria-pressed")).toBe("true");
     state.env.server.mock.requests = [];
+    // Delay the network slightly so we can verify the live searching UI is visibly rendered while pending.
+    await pageQwen.route("**/__mock/**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 280));
+      await route.continue();
+    });
     await pageQwen.fill("#reverse-input", "2026年最近流行的咖啡梗怎么说");
     await pageQwen.keyboard.press("Enter");
+    await pageQwen.waitForSelector(".reverse-turn.is-pending.is-searching .rev-live-status:not([hidden])");
+    const liveUi = await pageQwen.evaluate(() => ({
+      pillText: document.querySelector(".reverse-turn.is-pending [data-search-pill]")?.textContent?.trim() || "",
+      statusText: document.querySelector(".reverse-turn.is-pending [data-live-label]")?.textContent?.trim() || ""
+    }));
+    t.expect(liveUi.pillText).toContain("正在联网检索");
+    t.expect(liveUi.statusText).toContain("正在联网检索");
+
     await pageQwen.waitForFunction(() => document.querySelectorAll(".reverse-markdown").length === 2, null, { timeout: 10_000 });
     const qwenReq = state.env.server.mock.requests.at(-1)?.body || {};
     t.expect(qwenReq.enable_search).toBe(true);
     t.expect(qwenReq.search_options).toBe(undefined);
+    t.expect(await pageQwen.locator(".rev-search-pill.is-done").last().innerText()).toContain("已联网");
 
     await pageQwen.reload({ waitUntil: "domcontentloaded" });
     await pageQwen.waitForPage("reverse");
     t.expect(await pageQwen.locator('[data-action="reverse-toggle-search"]').getAttribute("aria-pressed")).toBe("true");
+    t.expect(await pageQwen.locator(".rev-search-pill.is-done").last().innerText()).toContain("已联网");
     t.expect(pageQwen.errors).toEqual([]);
 
     // 3. deepseek-flash -> enabling sends tools: [{ type: "deepseek_web_search" }] without enable_search.

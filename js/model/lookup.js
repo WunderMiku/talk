@@ -269,6 +269,23 @@ export function createLookupService({
         console.info("Provider returned a buffered JSON response despite stream=true.");
       }
     };
+    const searchSources = [];
+    const seenSourceUrls = new Set();
+    let searchFallback = false;
+    const handleSearchEvent = (evt) => {
+      if (!evt) return;
+      if (evt.phase === "fallback") searchFallback = true;
+      if (Array.isArray(evt.sources)) {
+        for (const src of evt.sources) {
+          if (!src?.url || seenSourceUrls.has(src.url) || searchSources.length >= 8) continue;
+          seenSourceUrls.add(src.url);
+          searchSources.push(src);
+        }
+      }
+      if (typeof options.onSearch === "function") {
+        try { options.onSearch({ ...evt, sources: [...searchSources] }); } catch (_) { /* best-effort */ }
+      }
+    };
     const streamOnce = (msgs = messages) => LLM.sendChatStream(resolvedCfg, msgs, {
       signal: controller.signal,
       allowJsonMode: false,
@@ -283,7 +300,11 @@ export function createLookupService({
       },
       onReasoning: (chunk) => {
         state.lastReasoning = String(state.lastReasoning || "") + chunk;
+        if (typeof options.onReasoning === "function") {
+          try { options.onReasoning(state.lastReasoning, chunk); } catch (_) { /* best-effort */ }
+        }
       },
+      onSearch: handleSearchEvent,
       onUsage: addUsage,
       onBuffered
     });
@@ -365,7 +386,18 @@ export function createLookupService({
     };
 
     if (type === "reverse") {
-      return { type: "reverse", data: { id: reverseIdFor(query), text: query, narrative: String(content).trim(), reasoning: String(state.lastReasoning || "") } };
+      return {
+        type: "reverse",
+        data: {
+          id: reverseIdFor(query),
+          text: query,
+          narrative: String(content).trim(),
+          reasoning: String(state.lastReasoning || ""),
+          webSearch: Boolean(useWebSearch && !searchFallback),
+          searchFallback,
+          sources: searchSources
+        }
+      };
     }
     let parsed;
     let retryLength = null;

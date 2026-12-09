@@ -462,15 +462,38 @@ suite("llm-client · unified transport & profile resolution (unit)", { timeout: 
     t.expect(aOff.tools).toBe(undefined);
     t.expect(aOn.tools[0].type).toBe("web_search_20250305");
 
-    // OpenAI-compatible stream sends enable_search for qwen3.8-flash, and retries cleanly without it on HTTP 400
+    // OpenAI-compatible stream sends enable_search for qwen3.8-flash, notifies onSearch fallback on HTTP 400, and retries cleanly
+    const searchEvents = [];
     const out = await llm.sendChatStream(
       { baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", apiKey: "sk-qwen", model: "qwen3.8-flash" },
       [{ role: "user", content: "slang check" }],
-      { webSearch: true }
+      { webSearch: true, onSearch: (evt) => searchEvents.push(evt) }
     );
     t.expect(out).toBe("Fallback answer");
     t.expect(seenBodies[0].enable_search).toBe(true);
     t.expect(seenBodies[0].search_options).toBe(undefined);
     t.expect(seenBodies.at(-1).enable_search).toBe(undefined);
+    t.expect(searchEvents.some((e) => e.phase === "fallback")).toBe(true);
+
+    // Stream emits live searching + sources callbacks for DeepSeek tool_calls & Qwen search_info
+    const liveEvents = [];
+    const streamLlm = loadLlmClient(async () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({ "content-type": "text/event-stream" }),
+      body: makeStreamBody([
+        'data: {"choices":[{"delta":{"tool_calls":[{"type":"deepseek_web_search","function":{"name":"deepseek_web_search","arguments":"{\\"query\\":\\"espresso tonic slang\\"}"}}]}}]}\n\n',
+        'data: {"search_info":{"search_results":[{"title":"Espresso Guide","url":"https://example.com/espresso"}]},"choices":[{"delta":{"content":"Try espresso tonic."}}]}\n\n',
+        'data: [DONE]\n\n'
+      ])
+    }));
+    const streamedText = await streamLlm.sendChatStream(
+      { baseUrl: "https://api.deepseek.com/v1", apiKey: "sk-ds", model: "deepseek-flash" },
+      [{ role: "user", content: "espresso tonic" }],
+      { webSearch: true, onSearch: (evt) => liveEvents.push(evt) }
+    );
+    t.expect(streamedText).toBe("Try espresso tonic.");
+    t.expect(liveEvents.some((e) => e.phase === "searching" && e.query === "espresso tonic slang")).toBe(true);
+    t.expect(liveEvents.some((e) => e.phase === "sources" && e.sources?.[0]?.url === "https://example.com/espresso")).toBe(true);
   });
 });

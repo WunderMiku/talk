@@ -463,10 +463,65 @@
     return response;
   }
 
+  function normalizeSearchSources(items = []) {
+    const out = [];
+    const seen = new Set();
+    for (const raw of Array.isArray(items) ? items : []) {
+      const url = String(raw?.url || raw?.uri || raw?.link || raw?.href || "").trim();
+      if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
+      seen.add(url);
+      let title = String(raw?.title || raw?.site_name || raw?.siteName || "").trim();
+      if (!title) {
+        try { title = new URL(url).hostname.replace(/^www\./, ""); } catch (_) { title = url; }
+      }
+      out.push({ title: title.slice(0, 90), url });
+      if (out.length >= 8) break;
+    }
+    return out;
+  }
+
+  function extractOpenAiSearchMeta(json) {
+    const queries = [];
+    const rawSources = [];
+    const choice = json?.choices?.[0];
+    const toolCalls = choice?.delta?.tool_calls || choice?.message?.tool_calls || [];
+    for (const tc of Array.isArray(toolCalls) ? toolCalls : []) {
+      const name = String(tc?.function?.name || tc?.type || "").toLowerCase();
+      if (name.includes("search")) {
+        let q = "";
+        const args = tc?.function?.arguments;
+        if (typeof args === "string") {
+          try { q = String(JSON.parse(args)?.query || "").trim(); } catch (_) { /* partial JSON */ }
+        }
+        queries.push(q);
+      }
+    }
+    const qwenResults = json?.search_info?.search_results || json?.output?.search_info?.search_results || [];
+    if (Array.isArray(qwenResults)) {
+      for (const r of qwenResults) rawSources.push({ title: r?.title || r?.site_name, url: r?.url });
+    }
+    if (Array.isArray(json?.citations)) {
+      for (const c of json.citations) {
+        if (typeof c === "string") rawSources.push({ url: c });
+        else if (c && typeof c === "object") rawSources.push(c);
+      }
+    }
+    const annotations = choice?.message?.annotations || choice?.delta?.annotations || [];
+    for (const ann of Array.isArray(annotations) ? annotations : []) {
+      const urlCit = ann?.url_citation || ann;
+      if (urlCit?.url) rawSources.push({ title: urlCit.title, url: urlCit.url });
+    }
+    return {
+      searching: queries.length > 0 || rawSources.length > 0,
+      query: queries.find(Boolean) || "",
+      sources: normalizeSearchSources(rawSources)
+    };
+  }
+
   async function sendAnthropicChatStream(
     cfg,
     messages,
-    { signal, maxTokens = 2600, temperature = 0.3, googleBusyDelayMs = 1200, webSearch = false, onDelta, onReasoning, onUsage, onBuffered } = {}
+    { signal, maxTokens = 2600, temperature = 0.3, googleBusyDelayMs = 1200, webSearch = false, onDelta, onReasoning, onSearch, onUsage, onBuffered } = {}
   ) {
     const url = anthropicMessagesUrl(cfg);
     const post = (withSearch) => fetch(url, {
@@ -475,13 +530,16 @@
       body: JSON.stringify(anthropicPayload(messages, maxTokens, cfg, temperature, true, { webSearch: withSearch })),
       signal
     });
-    let response = await post(webSearch);
-    if (!response.ok && webSearch && [400, 422].includes(response.status)) {
+    let activeSearch = Boolean(webSearch);
+    let response = await post(activeSearch);
+    if (!response.ok && activeSearch && [400, 422].includes(response.status)) {
+      activeSearch = false;
+      onSearch?.({ phase: "fallback" });
       response = await post(false);
     }
     if ((response.status === 529 || response.status === 429) && googleBusyDelayMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, googleBusyDelayMs));
-      response = await post(webSearch);
+      response = await post(activeSearch);
     }
     if (!response.ok) {
       throw new Error(await readHttpError(response, 260));
@@ -530,6 +588,18 @@
           inputTokens = Number(parsed.message.usage.input_tokens || 0) || 0;
           return;
         }
+        if (parsed?.type === "content_block_start" && parsed?.content_block) {
+          const blk = parsed.content_block;
+          if (blk.type === "server_tool_use" && String(blk.name || "").includes("search")) {
+            onSearch?.({ phase: "searching", query: String(blk.input?.query || "").trim() });
+            return;
+          }
+          if (blk.type === "web_search_tool_result" && Array.isArray(blk.content)) {
+            const sources = normalizeSearchSources(blk.content.filter((c) => c?.type === "web_search_result"));
+            if (sources.length) onSearch?.({ phase: "sources", sources });
+            return;
+          }
+        }
         if (parsed?.type === "content_block_delta" && parsed?.delta) {
           if (parsed.delta.type === "thinking_delta" && parsed.delta.thinking) {
             onReasoning?.(String(parsed.delta.thinking));
@@ -573,7 +643,7 @@
   async function sendGoogleChatStream(
     cfg,
     messages,
-    { signal, googleJsonMode = true, maxTokens = 2600, temperature = 0.3, googleBusyDelayMs = 1200, webSearch = false, onDelta, onUsage } = {}
+    { signal, googleJsonMode = true, maxTokens = 2600, temperature = 0.3, googleBusyDelayMs = 1200, webSearch = false, onDelta, onSearch, onUsage } = {}
   ) {
     const url = googleModelUrl(cfg, true);
     const post = (withSearch) => fetch(url, {
@@ -582,20 +652,35 @@
       body: JSON.stringify(googlePayload(messages, maxTokens, googleJsonMode, cfg, temperature, { webSearch: withSearch })),
       signal
     });
-    let response = await post(webSearch);
-    if (!response.ok && webSearch && [400, 422].includes(response.status)) {
+    let activeSearch = Boolean(webSearch);
+    let response = await post(activeSearch);
+    if (!response.ok && activeSearch && [400, 422].includes(response.status)) {
+      activeSearch = false;
+      onSearch?.({ phase: "fallback" });
       response = await post(false);
     }
     if ((response.status === 503 || response.status === 429) && googleBusyDelayMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, googleBusyDelayMs));
-      response = await post(webSearch);
+      response = await post(activeSearch);
     }
     if (!response.ok) {
       throw new Error(await readHttpError(response, 260));
     }
+    const emitGoogleGrounding = (obj) => {
+      const gm = obj?.candidates?.[0]?.groundingMetadata;
+      if (!gm) return;
+      if (Array.isArray(gm.webSearchQueries) && gm.webSearchQueries.length) {
+        onSearch?.({ phase: "searching", query: String(gm.webSearchQueries[0] || "").trim() });
+      }
+      if (Array.isArray(gm.groundingChunks) && gm.groundingChunks.length) {
+        const sources = normalizeSearchSources(gm.groundingChunks.map((c) => c?.web).filter(Boolean));
+        if (sources.length) onSearch?.({ phase: "sources", sources });
+      }
+    };
     if (!response.body?.getReader) {
       const json = await readJsonResponse(response, "Gemini 流式接口");
       if (json?.usageMetadata) onUsage?.(json.usageMetadata);
+      emitGoogleGrounding(json);
       const text = extractContent(json, cfg);
       if (text) onDelta?.(text);
       return text;
@@ -613,6 +698,7 @@
       try {
         const parsed = JSON.parse(data);
         if (parsed?.usageMetadata) onUsage?.(parsed.usageMetadata);
+        emitGoogleGrounding(parsed);
         const text = extractContent(parsed, cfg);
         if (text) {
           content += text;
@@ -653,6 +739,7 @@
       webSearch = false,
       onDelta,
       onReasoning,
+      onSearch,
       onUsage,
       onBuffered
     } = {}
@@ -669,6 +756,7 @@
         googleBusyDelayMs,
         webSearch: useSearch,
         onDelta,
+        onSearch,
         onUsage
       });
     }
@@ -681,6 +769,7 @@
         webSearch: useSearch,
         onDelta,
         onReasoning,
+        onSearch,
         onUsage,
         onBuffered
       });
@@ -725,6 +814,7 @@
     }
     if (!response.ok && useSearch && [400, 422].includes(response.status)) {
       // Third-party proxies may reject provider-specific web search fields; fall back cleanly.
+      onSearch?.({ phase: "fallback" });
       response = await send(false, false, false);
     }
     if (!response.ok) {
@@ -737,6 +827,8 @@
       onBuffered?.({ host, contentType: type });
       const json = await readJsonResponse(response, "流式接口");
       if (json?.usage) onUsage?.(json.usage);
+      const searchMeta = extractOpenAiSearchMeta(json);
+      if (searchMeta.sources.length) onSearch?.({ phase: "sources", sources: searchMeta.sources });
       const content = extractContent(json, cfg);
       if (content) onDelta?.(content);
       return content || "";
@@ -758,6 +850,9 @@
       try {
         const json = JSON.parse(payload);
         if (json?.usage) onUsage?.(json.usage);
+        const searchMeta = extractOpenAiSearchMeta(json);
+        if (searchMeta.searching) onSearch?.({ phase: "searching", query: searchMeta.query });
+        if (searchMeta.sources.length) onSearch?.({ phase: "sources", sources: searchMeta.sources });
         const choice = json?.choices?.[0];
         const reasoning = choice?.delta?.reasoning_content || choice?.delta?.reasoning || choice?.message?.reasoning_content;
         if (reasoning) onReasoning?.(String(reasoning));

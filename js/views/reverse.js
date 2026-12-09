@@ -179,6 +179,8 @@ export function createReverseView({
         role: turn.role === "assistant" ? "assistant" : "user",
         content: String(turn.content || ""),
         ...(turn.reasoning ? { reasoning: String(turn.reasoning) } : {}),
+        ...(turn.webSearch ? { webSearch: true } : {}),
+        ...(Array.isArray(turn.sources) && turn.sources.length ? { sources: turn.sources.slice(0, 8) } : {}),
         ...(Array.isArray(turn.followups) && turn.followups.length ? { followups: turn.followups.slice(0, 3) } : {})
       }))
       .filter((turn) => turn.content);
@@ -273,13 +275,36 @@ export function createReverseView({
       .slice(0, 3);
   }
 
+  function searchSourcesHtml(sources = []) {
+    if (!Array.isArray(sources) || !sources.length) return "";
+    return `<details class="rev-sources">
+      <summary>${icon("globe")}<span>参考来源 (${sources.length})</span></summary>
+      <ul class="rev-source-list">
+        ${sources.slice(0, 8).map((src) => `<li><a href="${attr(src.url)}" target="_blank" rel="noopener noreferrer">${esc(src.title || src.url)}</a></li>`).join("")}
+      </ul>
+    </details>`;
+  }
+
   function reverseTurnHtml(turn) {
     if (turn.role === "user") {
       return `<div class="reverse-turn-mine"><div class="reverse-bubble">${esc(turn.content)}</div></div>`;
     }
     if (turn.pending) {
-      return `<article class="reverse-turn is-pending" data-surface="elevated">
-        <div class="reverse-turn-head"><span class="reverse-turn-dot" aria-hidden="true"></span><span>talk.</span></div>
+      const searching = Boolean(turn.webSearch);
+      const pillHtml = searching
+        ? `<span class="rev-search-pill is-live" data-search-pill>${icon("globe")}<span>正在联网检索…</span></span>`
+        : `<span class="rev-search-pill is-live" data-search-pill hidden>${icon("globe")}<span>正在思考…</span></span>`;
+      const liveText = searching ? "正在联网检索最新语境与用法…" : "";
+      return `<article class="reverse-turn is-pending${searching ? " is-searching" : ""}" data-surface="elevated">
+        <div class="reverse-turn-head"><span class="reverse-turn-dot" aria-hidden="true"></span><span>talk.</span>${pillHtml}</div>
+        <div class="rev-live-status" data-live-status${searching ? "" : " hidden"}>
+          <span class="rev-live-pulse" aria-hidden="true"></span>
+          <span class="rev-live-label" data-live-label>${esc(liveText)}</span>
+        </div>
+        <div class="rev-live-thinking" data-live-thinking hidden>
+          <div class="rev-live-thinking-head">思考过程</div>
+          <p class="rev-live-thinking-text" data-live-thinking-text></p>
+        </div>
         <div class="reverse-typing" aria-label="正在组织语言"><i></i><i></i><i></i></div>
         <div class="typing-skeleton"><span></span><span></span><span></span></div>
         <div class="reverse-stream-body" id="reverse-stream"></div>
@@ -294,9 +319,16 @@ export function createReverseView({
       </article>`;
     }
     const displayContent = extractReverseFollowups(turn.content, { pureEn: isPureEnglish() }).content;
+    const sources = Array.isArray(turn.sources) ? turn.sources : [];
+    const donePill = turn.webSearch || sources.length
+      ? `<span class="rev-search-pill is-done">${icon("globe")}<span>${sources.length ? `已联网 · ${sources.length} 条来源` : "已联网"}</span></span>`
+      : turn.searchFallback
+        ? `<span class="rev-search-pill is-fallback">${icon("globe")}<span>未触发联网</span></span>`
+        : "";
     return `<article class="reverse-turn" data-surface="elevated">
-      <div class="reverse-turn-head"><span class="reverse-turn-dot" aria-hidden="true"></span><span>talk.</span></div>
+      <div class="reverse-turn-head"><span class="reverse-turn-dot" aria-hidden="true"></span><span>talk.</span>${donePill}</div>
       <div class="reverse-markdown">${markdownLite(displayContent, true)}</div>
+      ${searchSourcesHtml(sources)}
       ${turn.reasoning ? `<details class="rev-reasoning"><summary>模型思考</summary><p>${esc(String(turn.reasoning).slice(0, 4000))}</p></details>` : ""}
     </article>`;
   }
@@ -442,6 +474,66 @@ export function createReverseView({
     return reverseThreadHtml();
   }
 
+  function updateReverseLiveStatus({ searching = false, fallback = false, query = "", sourcesCount = 0, reasoning = "" } = {}) {
+    const host = activeReverseHost() || document;
+    const pending = $(".reverse-turn.is-pending", host);
+    if (!pending) return;
+    const tr = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+    const pill = $("[data-search-pill]", pending);
+    const statusRow = $("[data-live-status]", pending);
+    const labelEl = $("[data-live-label]", pending);
+    const thinkBox = $("[data-live-thinking]", pending);
+    const thinkText = $("[data-live-thinking-text]", pending);
+
+    if (fallback) {
+      pending.classList.remove("is-searching");
+      if (pill) {
+        pill.hidden = false;
+        pill.classList.remove("is-live");
+        pill.classList.add("is-fallback");
+        const span = $("span", pill);
+        if (span) span.textContent = tr("未触发联网");
+      }
+      if (labelEl) labelEl.textContent = tr("当前网关不支持联网参数，已回退普通模式…");
+      return;
+    }
+
+    if (pill && (searching || sourcesCount > 0 || reasoning)) {
+      pill.hidden = false;
+      const span = $("span", pill);
+      if (span) {
+        if (sourcesCount > 0) span.textContent = tr(`已检索 ${sourcesCount} 条来源`);
+        else if (query) span.textContent = tr(`检索：${shorten(query, 20)}`);
+        else if (searching) span.textContent = tr("正在联网检索…");
+        else if (reasoning) span.textContent = tr("深度思考中…");
+      }
+    }
+
+    if (statusRow && labelEl && (searching || sourcesCount > 0 || reasoning)) {
+      statusRow.hidden = false;
+      if (sourcesCount > 0) {
+        labelEl.textContent = tr(`已获取 ${sourcesCount} 条网页参考，正在整理回答…`);
+      } else if (query) {
+        labelEl.textContent = tr(`正在联网检索「${shorten(query, 28)}」…`);
+      } else if (searching && reasoning) {
+        labelEl.textContent = tr("正在联网查证并深度思考…");
+      } else if (searching) {
+        labelEl.textContent = tr("正在联网检索最新语境与用法…");
+      } else if (reasoning) {
+        labelEl.textContent = tr("模型正在深度思考…");
+      }
+    }
+
+    if (thinkBox && thinkText && reasoning) {
+      const clean = String(reasoning).replace(/\s+/g, " ").trim();
+      if (clean) {
+        thinkBox.hidden = false;
+        const tail = clean.length > 180 ? `…${clean.slice(-180)}` : clean;
+        thinkText.textContent = tail;
+      }
+    }
+  }
+
   function updateReverseStream(text) {
     const host = activeReverseHost() || document;
     const body = $(".reverse-turn.is-pending .reverse-stream-body", host);
@@ -452,7 +544,14 @@ export function createReverseView({
     body.innerHTML = markdownLite(visibleText, false);
     body.classList.add("has-text");
     const pending = body.closest(".is-pending");
-    if (pending) pending.classList.add("has-text");
+    if (pending) {
+      pending.classList.add("has-text");
+      const pill = $("[data-search-pill]", pending);
+      if (pill && !pill.hidden && pending.classList.contains("is-searching")) {
+        pill.classList.remove("is-live");
+        pill.classList.add("is-done");
+      }
+    }
     if (scroller && scroller.scrollTop !== prevScroll) scroller.scrollTop = prevScroll;
   }
 
@@ -583,7 +682,7 @@ export function createReverseView({
       navigate({ name: "reverse", id });
       return;
     }
-    const placeholder = { role: "assistant", content: "", pending: true };
+    const placeholder = { role: "assistant", content: "", pending: true, webSearch: useWebSearch };
     state.reverseThread.push(placeholder);
     navigate({ name: "reverse", id });
     const owner = state.reverseThread;
@@ -591,6 +690,8 @@ export function createReverseView({
     const abort = new AbortController();
     activeAbort = abort;
     let partialStream = "";
+    let liveSearchActive = useWebSearch;
+    let liveSourcesCount = 0;
     try {
       const result = await modelLookup(text, "reverse", state.settings, {
         signal: abort.signal,
@@ -600,14 +701,35 @@ export function createReverseView({
           if (!alive() || !preview?.narrative) return;
           partialStream = String(preview.narrative);
           updateReverseStream(partialStream);
+        },
+        onReasoning: (fullReasoning) => {
+          if (!alive()) return;
+          updateReverseLiveStatus({ searching: liveSearchActive, sourcesCount: liveSourcesCount, reasoning: fullReasoning });
+        },
+        onSearch: (evt) => {
+          if (!alive() || !evt) return;
+          if (evt.phase === "fallback") {
+            liveSearchActive = false;
+            updateReverseLiveStatus({ fallback: true });
+            return;
+          }
+          if (Array.isArray(evt.sources)) liveSourcesCount = evt.sources.length;
+          updateReverseLiveStatus({
+            searching: liveSearchActive || evt.phase === "searching",
+            query: evt.query || "",
+            sourcesCount: liveSourcesCount
+          });
         }
       });
       const parsed = extractReverseFollowups(result?.data?.narrative || "", { pureEn: isPureEnglish() });
       placeholder.pending = false;
       placeholder.content = parsed.content;
       placeholder.reasoning = String(result?.data?.reasoning || "");
+      placeholder.webSearch = Boolean(result?.data?.webSearch);
+      placeholder.searchFallback = Boolean(result?.data?.searchFallback);
+      if (Array.isArray(result?.data?.sources) && result.data.sources.length) placeholder.sources = result.data.sources;
       if (parsed.followups.length) placeholder.followups = parsed.followups;
-      if (placeholder.content) {
+      if (placeholder.content && !placeholder.webSearch) {
         cachePutReverseFirst(text, {
           content: placeholder.content,
           reasoning: placeholder.reasoning,
@@ -679,7 +801,8 @@ export function createReverseView({
       thread.pop();
     }
     const history = reverseHistory(thread.length);
-    const placeholder = { role: "assistant", content: "", pending: true };
+    const useWebSearch = isReverseWebSearchActive();
+    const placeholder = { role: "assistant", content: "", pending: true, webSearch: useWebSearch };
     state.reverseThread.push({ role: "user", content: query }, placeholder);
     persistReverseThread();
     redrawReverse({ scrollToEnd: true });
@@ -688,6 +811,8 @@ export function createReverseView({
     const abort = new AbortController();
     activeAbort = abort;
     let partialStream = "";
+    let liveSearchActive = useWebSearch;
+    let liveSourcesCount = 0;
     try {
       const result = await modelLookup(query, "reverse", state.settings, {
         signal: abort.signal,
@@ -699,12 +824,33 @@ export function createReverseView({
           if (!alive() || !preview?.narrative) return;
           partialStream = String(preview.narrative);
           updateReverseStream(partialStream);
+        },
+        onReasoning: (fullReasoning) => {
+          if (!alive()) return;
+          updateReverseLiveStatus({ searching: liveSearchActive, sourcesCount: liveSourcesCount, reasoning: fullReasoning });
+        },
+        onSearch: (evt) => {
+          if (!alive() || !evt) return;
+          if (evt.phase === "fallback") {
+            liveSearchActive = false;
+            updateReverseLiveStatus({ fallback: true });
+            return;
+          }
+          if (Array.isArray(evt.sources)) liveSourcesCount = evt.sources.length;
+          updateReverseLiveStatus({
+            searching: liveSearchActive || evt.phase === "searching",
+            query: evt.query || "",
+            sourcesCount: liveSourcesCount
+          });
         }
       });
       const parsed = extractReverseFollowups(result?.data?.narrative || "", { pureEn: isPureEnglish() });
       placeholder.pending = false;
       placeholder.content = parsed.content;
       placeholder.reasoning = String(result?.data?.reasoning || "");
+      placeholder.webSearch = Boolean(result?.data?.webSearch);
+      placeholder.searchFallback = Boolean(result?.data?.searchFallback);
+      if (Array.isArray(result?.data?.sources) && result.data.sources.length) placeholder.sources = result.data.sources;
       if (parsed.followups.length) placeholder.followups = parsed.followups;
       persistReverseThread();
       if (alive()) redrawReverse();
@@ -742,8 +888,9 @@ export function createReverseView({
     const prompt = String(thread[lastUserIndex].content).trim();
     if (!prompt) return;
     const history = reverseHistory(lastUserIndex);
+    const useWebSearch = isReverseWebSearchActive();
     thread.pop();
-    const placeholder = { role: "assistant", content: "", pending: true };
+    const placeholder = { role: "assistant", content: "", pending: true, webSearch: useWebSearch };
     thread.push(placeholder);
     redrawReverse({ scrollToEnd: true });
     const owner = thread;
@@ -751,6 +898,8 @@ export function createReverseView({
     const abort = new AbortController();
     activeAbort = abort;
     let partialStream = "";
+    let liveSearchActive = useWebSearch;
+    let liveSourcesCount = 0;
     try {
       const result = await modelLookup(prompt, "reverse", state.settings, {
         signal: abort.signal,
@@ -762,12 +911,33 @@ export function createReverseView({
           if (!alive() || !preview?.narrative) return;
           partialStream = String(preview.narrative);
           updateReverseStream(partialStream);
+        },
+        onReasoning: (fullReasoning) => {
+          if (!alive()) return;
+          updateReverseLiveStatus({ searching: liveSearchActive, sourcesCount: liveSourcesCount, reasoning: fullReasoning });
+        },
+        onSearch: (evt) => {
+          if (!alive() || !evt) return;
+          if (evt.phase === "fallback") {
+            liveSearchActive = false;
+            updateReverseLiveStatus({ fallback: true });
+            return;
+          }
+          if (Array.isArray(evt.sources)) liveSourcesCount = evt.sources.length;
+          updateReverseLiveStatus({
+            searching: liveSearchActive || evt.phase === "searching",
+            query: evt.query || "",
+            sourcesCount: liveSourcesCount
+          });
         }
       });
       const parsed = extractReverseFollowups(result?.data?.narrative || "", { pureEn: isPureEnglish() });
       placeholder.pending = false;
       placeholder.content = parsed.content;
       placeholder.reasoning = String(result?.data?.reasoning || "");
+      placeholder.webSearch = Boolean(result?.data?.webSearch);
+      placeholder.searchFallback = Boolean(result?.data?.searchFallback);
+      if (Array.isArray(result?.data?.sources) && result.data.sources.length) placeholder.sources = result.data.sources;
       if (parsed.followups.length) placeholder.followups = parsed.followups;
       persistReverseThread();
       if (alive()) redrawReverse();
