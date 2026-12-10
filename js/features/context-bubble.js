@@ -554,7 +554,7 @@ export function createContextBubble({
       bubbleEl.id = "context-gloss-bubble";
       bubbleEl.className = "ctx-bubble";
       bubbleEl.setAttribute("role", "dialog");
-      bubbleEl.setAttribute("aria-label", "语境速查");
+      bubbleEl.setAttribute("aria-label", window.TALK_I18N?.t ? window.TALK_I18N.t("语境速查") : "语境速查");
       if (supportsPopover()) bubbleEl.setAttribute("popover", "manual");
       document.body.appendChild(bubbleEl);
 
@@ -786,7 +786,7 @@ export function createContextBubble({
         cachePut(cacheKey, local);
         renderBubbleContent({ status: "done", word: hit.word, data: local });
       } else {
-        renderBubbleContent({ status: "error", word: hit.word, error: "未配置模型 API，可点右上角查看词条" });
+        renderBubbleContent({ status: "error", word: hit.word, error: window.TALK_I18N?.t ? window.TALK_I18N.t("未配置模型 API，可点右上角查看词条") : "未配置模型 API，可点右上角查看词条" });
       }
       return;
     }

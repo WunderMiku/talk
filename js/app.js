@@ -99,7 +99,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "376"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "377"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -2350,11 +2350,15 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     const askBtn = askAi && hasModelConfig()
       ? `<button class="icon-btn" type="button" data-action="ask-ai-about" data-kind="${attr(askAi.kind || "word")}" data-subject="${attr(askAi.subject || "")}" aria-label="向 AI 提问" title="向 AI 提问">${icon("sparkle")}</button>`
       : "";
+    const isDeckCounter = /^\d+\s*\/\s*\d+$/.test(String(relation || "").trim());
+    const monoText = isDeckCounter
+      ? (origin ? `${origin} · ${relation}` : relation)
+      : `第 ${depth} 层`;
     return `
       <header class="topbar">
         <button class="icon-btn" type="button" data-action="layer-back" aria-label="返回上一层">${icon("arrowLeft")}</button>
         <div class="topbar-context">
-          <span class="mono">第 ${depth} 层 · 从「${esc(origin)}」${relation ? ` · ${esc(relation)}` : ""}</span>
+          <span class="mono">${esc(monoText)}</span>
           <strong>${esc(title)}</strong>
         </div>
         <div class="top-actions">

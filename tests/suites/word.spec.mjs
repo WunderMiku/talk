@@ -518,10 +518,11 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
       hasCjk: false
     });
 
-    // 2c. Clicking the collocation pill opens it directly as a Chunk drawer layer!
+    // 2c. Clicking the collocation pill opens it directly as a Chunk drawer layer with clean "第 1 层" header (no trailing origin/relation noise)!
     await page.click('#context-gloss-bubble [data-ctx-action="open-chunk"]');
     await page.waitForSelector('.word-layer[data-layer-kind="chunk"].is-open .chunk-title');
     t.expect(await page.locator('#context-gloss-bubble[data-open="1"]').count()).toBe(0);
+    t.expect((await page.textContent('.word-layer[data-layer-kind="chunk"] .topbar-context .mono')).trim()).toBe("第 1 层");
     await page.click('.word-layer[data-layer-kind="chunk"] [data-action="layer-back"]');
     await page.waitForFunction(() => document.querySelectorAll("#layer-root .word-layer:not(.is-closing)").length === 0);
     await page.click('[data-action="toggle-l2-first"]');

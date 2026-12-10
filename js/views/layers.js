@@ -361,7 +361,8 @@ export function createLayerController({
       register: "common",
       short: shortMeaning,
       translation: chineseMeaning || shortMeaning,
-      note: context?.why || `来自 ${origin} 的${relation}。`,
+      note: context?.why || "",
+      noteEn: context?.whyEn || "",
       senses: [{
         zh: chineseMeaning || shortMeaning,
         en: shortMeaning,
@@ -391,7 +392,7 @@ export function createLayerController({
         <div class="state-orb lavender reveal" style="--d:0">✦</div>
         <h1 class="state-title reveal" style="--d:0.3">还没生成过这个词。</h1>
         <p class="state-copy reveal" style="--d:0.5">Talk 的词义由模型实时生成。连接模型后，<b>${esc(word)}</b> 会补全中文释义、音标、同根词、近反义词和词源。</p>
-        <span class="state-query reveal" style="--d:0.7">${esc(shorten(origin ? `来自 ${origin} · ${relation}` : relation, 70))}</span>
+        <span class="state-query reveal" style="--d:0.7">${esc(shorten(word, 70))}</span>
         <div class="state-actions reveal" style="--d:0.9">
           <button class="btn btn-primary" type="button" data-action="settings">${icon("wand")} 连接模型</button>
           <button class="btn btn-secondary" type="button" data-action="layer-back">返回</button>
