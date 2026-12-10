@@ -292,16 +292,28 @@ export function createSentenceView({
     return `<p class="sentence-line is-segmented">${spans}</p>`;
   }
 
-  function sentenceViewSwitch() {
+  function segmentsHaveFocusContrast(segments) {
+    if (!Array.isArray(segments) || segments.length < 2) return false;
+    let hasModifier = false;
+    let hasCore = false;
+    for (const seg of segments) {
+      if (seg?.role === "modifier") hasModifier = true;
+      else if (seg?.role) hasCore = true;
+    }
+    return hasModifier && hasCore;
+  }
+
+  function sentenceViewSwitch(segments = null) {
+    const showFocus = segments === null ? true : segmentsHaveFocusContrast(segments);
     return `<div class="seg-switch" role="group" aria-label="句子显示方式">
       <button class="seg-switch-btn is-active" type="button" data-action="sentence-view" data-view="original">原句</button>
       <button class="seg-switch-btn" type="button" data-action="sentence-view" data-view="segments">意群切分</button>
-      <button class="seg-switch-btn" type="button" data-action="sentence-view" data-view="focus">信息焦点</button>
+      ${showFocus ? `<button class="seg-switch-btn" type="button" data-action="sentence-view" data-view="focus">信息焦点</button>` : ""}
     </div>
     <p class="seg-legend" aria-live="polite">
       <span data-for="original">— 重点词（点击查词）</span>
       <span data-for="segments">01–04 阅读意群边界（编号对应下方信息推进） · ↗ 可点进意群页</span>
-      <span data-for="focus">深色：信息起点与末端焦点　浅色：修饰背景（已降噪）</span>
+      ${showFocus ? `<span data-for="focus">深色：信息起点与末端焦点　浅色：修饰背景（已降噪）</span>` : ""}
     </p>`;
   }
 
@@ -496,7 +508,7 @@ export function createSentenceView({
             ${pureEn ? "" : `<button class="l2-toggle-pill${l2First ? " is-active" : ""}" type="button" data-action="toggle-l2-first" aria-pressed="${l2First}" title="先英后中：隐藏全部中文译文与解析，轻点显露">先英后中</button>`}
           </div>
           ${single ? `<div class="sentence-stage reveal" style="--d:0.4">${segmentLine(primary, primaryKeyWords)}</div>
-          ${primary.segments?.length ? `<div class="reveal" style="--d:0.55">${sentenceViewSwitch()}</div>` : ""}` : ""}
+          ${primary.segments?.length ? `<div class="reveal" style="--d:0.55">${sentenceViewSwitch(primary.segments)}</div>` : ""}` : ""}
           <div class="sentence-source reveal" style="--d:1">
             <span>${esc(pureEn ? (pureEnText(sentence.source) || "Talk corpus") : (sentence.source || "Talk corpus"))}</span>
             <span class="wave"></span>

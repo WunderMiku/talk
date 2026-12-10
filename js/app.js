@@ -99,7 +99,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "377"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "378"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -301,6 +301,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     clearWordStore,
     sentenceKey,
     cacheGetSentence,
+    cacheFindSentenceByText,
+    cacheHasSentenceText,
     cachePutSentence,
     removeSentenceRecord,
     clearSentenceCache,
@@ -737,6 +739,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     persistHistory,
     cacheGetWord,
     cacheGetChunk,
+    cacheFindSentenceByText,
+    cacheHasSentenceText,
     hasModelConfig,
     callWordbookAi,
     batchLoader: wordbookBatchLoader,

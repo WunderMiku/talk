@@ -360,6 +360,9 @@
 [data-theme="folio-press"] .sense-en,
 [data-theme="folio-press"] .word-gloss,
 [data-theme="folio-press"] .example-en,
+[data-theme="folio-press"] .chunk-example-en,
+[data-theme="folio-press"] .slot-example > span,
+[data-theme="folio-press"] .variant-example > span,
 [data-theme="folio-press"] .sentence-text {
   font-family: var(--serif);
 }

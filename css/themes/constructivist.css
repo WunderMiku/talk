@@ -129,7 +129,8 @@
   text-transform: uppercase;
 }
 
-[data-theme="constructivist"] .word-title {
+[data-theme="constructivist"] .word-title,
+[data-theme="constructivist"] .chunk-title {
   font-family: var(--display);
   font-weight: 900;
   letter-spacing: -0.03em;

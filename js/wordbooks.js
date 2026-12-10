@@ -10,6 +10,12 @@
   const STORAGE_KEY = "talk.wordbooks.v1";
   const DEFAULT_BOOK_ID = "dense-stacks";
   const DEFAULT_BOOK_NAME = "密集书库";
+  const SENTENCE_BOOK_ID = "sentence-vault";
+  const SENTENCE_BOOK_NAME = "句本";
+
+  function isSentenceTerm(raw) {
+    return /^sentence:/i.test(String(raw || "").trim());
+  }
 
   /**
    * Literature-grounded canonical semantic taxonomy (13 fixed domains + dense-stacks inbox).
@@ -54,6 +60,7 @@
     if (!book) return "";
     const isEn = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isEnglish);
     if (book.id === DEFAULT_BOOK_ID) return isEn ? "Core Wordbook" : DEFAULT_BOOK_NAME;
+    if (book.id === SENTENCE_BOOK_ID) return isEn ? "Sentences" : SENTENCE_BOOK_NAME;
     const tax = TAXONOMY_BY_ID.get(book.id) || resolveCanonicalBook(book.name);
     if (tax) return isEn ? tax.en : tax.name;
     return book.name;
@@ -182,6 +189,62 @@
     parsed.books.forEach((b) => {
       if (!Array.isArray(b.items)) b.items = [];
     });
+    // Separate sentence: entries into the dedicated sentence-vault so 密集书库 & wordbooks stay pure vocabulary.
+    let sentenceBook = parsed.books.find((b) => b.id === SENTENCE_BOOK_ID) || null;
+    const ensureSentenceBook = () => {
+      if (!sentenceBook) {
+        sentenceBook = {
+          id: SENTENCE_BOOK_ID,
+          name: SENTENCE_BOOK_NAME,
+          system: true,
+          kind: "sentences",
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          items: []
+        };
+        parsed.books.push(sentenceBook);
+      } else {
+        sentenceBook.system = true;
+        sentenceBook.kind = "sentences";
+        if (!sentenceBook.name) sentenceBook.name = SENTENCE_BOOK_NAME;
+      }
+      return sentenceBook;
+    };
+    const seenSentences = new Set((sentenceBook?.items || []).map((it) => normKey(it?.term)).filter(Boolean));
+    for (const book of parsed.books) {
+      if (book.id === SENTENCE_BOOK_ID) continue;
+      if (!book.items.some((it) => isSentenceTerm(it?.term))) continue;
+      const kept = [];
+      for (const item of book.items) {
+        if (isSentenceTerm(item?.term)) {
+          const sk = normKey(item.term);
+          if (sk && !seenSentences.has(sk)) {
+            ensureSentenceBook().items.push(item);
+            seenSentences.add(sk);
+          }
+        } else {
+          kept.push(item);
+        }
+      }
+      book.items = kept;
+    }
+    if (sentenceBook) {
+      // Rescue any stray non-sentence item mistakenly placed inside sentence-vault back into dense-stacks.
+      const denseKeys = new Set(dense.items.map((it) => normKey(it?.term)).filter(Boolean));
+      const keptSentences = [];
+      for (const item of sentenceBook.items) {
+        if (!isSentenceTerm(item?.term)) {
+          const wk = normKey(item?.term);
+          if (wk && !denseKeys.has(wk)) {
+            dense.items.unshift(item);
+            denseKeys.add(wk);
+          }
+        } else {
+          keptSentences.push(item);
+        }
+      }
+      sentenceBook.items = keptSentences;
+    }
     return parsed;
   }
 
@@ -368,23 +431,66 @@
 
   function stats() {
     const store = loadStore();
-    const unique = new Set();
+    const uniqueWords = new Set();
+    const uniqueSentences = new Set();
     let totalEntries = 0;
-    const perBook = store.books.map((b) => {
+    const wordBooks = [];
+    const perBook = [];
+    for (const b of store.books) {
+      if (b.id === SENTENCE_BOOK_ID) {
+        b.items.forEach((it) => {
+          const k = normKey(it.term);
+          if (k) uniqueSentences.add(k);
+        });
+        continue;
+      }
+      wordBooks.push(b);
       totalEntries += b.items.length;
-      b.items.forEach((it) => unique.add(normKey(it.term)));
-      return { id: b.id, name: b.name, count: b.items.length };
-    });
+      b.items.forEach((it) => {
+        const k = normKey(it.term);
+        if (k) uniqueWords.add(k);
+      });
+      perBook.push({ id: b.id, name: b.name, count: b.items.length });
+    }
     return {
-      bookCount: store.books.length,
+      bookCount: wordBooks.length,
       totalEntries,
-      uniqueWords: unique.size,
+      uniqueWords: uniqueWords.size,
+      sentenceCount: uniqueSentences.size,
+      totalSaved: uniqueWords.size + uniqueSentences.size,
       perBook
     };
   }
 
   function listBooks() {
+    return loadStore().books.filter((b) => b.id !== SENTENCE_BOOK_ID);
+  }
+
+  function listAllBooks() {
     return loadStore().books;
+  }
+
+  function getSentenceBook({ create = false } = {}) {
+    const store = loadStore();
+    let book = store.books.find((b) => b.id === SENTENCE_BOOK_ID) || null;
+    if (!book && create) {
+      book = {
+        id: SENTENCE_BOOK_ID,
+        name: SENTENCE_BOOK_NAME,
+        system: true,
+        kind: "sentences",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        items: []
+      };
+      store.books.push(book);
+      saveStore(store);
+    }
+    return book;
+  }
+
+  function listSentences() {
+    return getSentenceBook()?.items || [];
   }
 
   function getBook(id) {
@@ -442,7 +548,7 @@
 
   function renameBook(id, newName) {
     const clean = String(newName || "").trim().slice(0, 24);
-    if (!clean || id === DEFAULT_BOOK_ID) return false;
+    if (!clean || id === DEFAULT_BOOK_ID || id === SENTENCE_BOOK_ID) return false;
     const book = getBook(id);
     if (!book) return false;
     book.name = clean;
@@ -451,7 +557,7 @@
   }
 
   function deleteBook(id, { rescueToDense = true } = {}) {
-    if (id === DEFAULT_BOOK_ID) return { ok: false, rescued: 0 };
+    if (id === DEFAULT_BOOK_ID || id === SENTENCE_BOOK_ID) return { ok: false, rescued: 0 };
     const store = loadStore();
     const idx = store.books.findIndex((b) => b.id === id);
     if (idx < 0) return { ok: false, rescued: 0 };
@@ -481,7 +587,10 @@
     if (store.deletedTerms && store.deletedTerms[key]) {
       delete store.deletedTerms[key];
     }
-    const target = getBook(bookId) || getBook(DEFAULT_BOOK_ID);
+    const sentenceEntry = isSentenceTerm(clean);
+    const target = sentenceEntry
+      ? getSentenceBook({ create: true })
+      : (bookId !== SENTENCE_BOOK_ID && getBook(bookId)) || getBook(DEFAULT_BOOK_ID);
     if (target.items.some((it) => normKey(it.term) === key)) {
       return { added: false, book: target };
     }
@@ -516,6 +625,7 @@
 
   function moveTerm(term, fromBookId, toBookId) {
     if (fromBookId === toBookId) return false;
+    if (fromBookId === SENTENCE_BOOK_ID || toBookId === SENTENCE_BOOK_ID || isSentenceTerm(term)) return false;
     const key = normKey(term);
     const from = getBook(fromBookId);
     const to = getBook(toBookId);
@@ -748,7 +858,7 @@
     const now = Date.now();
 
     for (const book of store.books) {
-      if (book.id === DEFAULT_BOOK_ID) continue;
+      if (book.id === DEFAULT_BOOK_ID || book.id === SENTENCE_BOOK_ID) continue;
       for (const item of book.items) {
         const k = normKey(item.term);
         if (!k) continue;
@@ -763,7 +873,7 @@
     }
 
     if (removeEmptyBooks) {
-      const kept = store.books.filter((b) => b.id === DEFAULT_BOOK_ID || b.items.length > 0);
+      const kept = store.books.filter((b) => b.id === DEFAULT_BOOK_ID || b.id === SENTENCE_BOOK_ID || b.items.length > 0);
       removedBooks = store.books.length - kept.length;
       store.books = kept;
     }
@@ -793,6 +903,9 @@
     STORAGE_KEY,
     DEFAULT_BOOK_ID,
     DEFAULT_BOOK_NAME,
+    SENTENCE_BOOK_ID,
+    SENTENCE_BOOK_NAME,
+    isSentenceTerm,
     CANONICAL_TAXONOMY,
     resolveCanonicalBook,
     displayBookName,
@@ -804,6 +917,9 @@
     resetMemoryCache,
     stats,
     listBooks,
+    listAllBooks,
+    getSentenceBook,
+    listSentences,
     getBook,
     allTermsFlat,
     findBookOf,

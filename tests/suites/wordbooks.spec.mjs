@@ -157,4 +157,32 @@ suite("wordbooks · engine & zero-loss audit (unit)", { timeout: 10_000 }, (s) =
     t.expect(wb.listBooks().length).toBe(1);
     t.expect(wb.getBook("dense-stacks").items.length).toBe(4);
   });
+
+  s.test("isolates saved sentences into dedicated 句本 (sentence-vault) without polluting 密集书库", async (_state, t) => {
+    const { wb } = loadWordbooks();
+    wb.loadStore([
+      "serendipity",
+      "sentence:Empty talk would lead a country astray, and hard work can revitalize a nation.",
+      "take off"
+    ]);
+    t.expect(wb.listBooks().length).toBe(1);
+    t.expect(wb.getBook("dense-stacks").items.length).toBe(2);
+    t.expect(wb.getSentenceBook()?.items.length).toBe(1);
+    t.expect(wb.stats().uniqueWords).toBe(2);
+    t.expect(wb.stats().sentenceCount).toBe(1);
+    t.expect(wb.stats().totalSaved).toBe(3);
+
+    // Adding another sentence always routes to sentence-vault even if dense-stacks is requested.
+    const added = wb.addTerm("sentence:Hope is not a prediction.", "dense-stacks");
+    t.expect(added.added).toBe(true);
+    t.expect(added.book?.id).toBe("sentence-vault");
+    t.expect(wb.getBook("dense-stacks").items.length).toBe(2);
+    t.expect(wb.getSentenceBook()?.items.length).toBe(2);
+
+    // Resetting all wordbooks never drags sentences back into 密集书库.
+    const reset = wb.resetAllToDense({ removeEmptyBooks: true });
+    t.expect(reset.lost).toBe(0);
+    t.expect(wb.getBook("dense-stacks").items.length).toBe(2);
+    t.expect(wb.getSentenceBook()?.items.length).toBe(2);
+  });
 });

@@ -153,6 +153,7 @@
 
 [data-theme="archive-grid"] .home-title,
 [data-theme="archive-grid"] .word-title,
+[data-theme="archive-grid"] .chunk-title,
 [data-theme="archive-grid"] .translator-title,
 [data-theme="archive-grid"] .poster-masthead h1 {
   font-weight: 820;

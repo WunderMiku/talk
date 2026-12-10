@@ -39,6 +39,8 @@ export function createHistorySheet({
   persistHistory,
   cacheGetWord,
   cacheGetChunk,
+  cacheFindSentenceByText = () => null,
+  cacheHasSentenceText = () => false,
   hasModelConfig,
   callWordbookAi,
   batchLoader,
@@ -52,6 +54,7 @@ export function createHistorySheet({
   let historySheetTab = "history"; // "history" | "wordbooks"
   let historyTabRemembered = false;
   let historySubTab = "recent";    // "recent" | "reverse"
+  let wordbookSubTab = "books";    // "books" | "sentences"
   let activeWordbookId = null;     // null = shelf list, string = book detail
   let wordbookImportOpen = false;
   let wordbookMenuOpen = false;
@@ -81,6 +84,7 @@ export function createHistorySheet({
     if (!entry.text) return false;
     if (entry.kind === "chunk") return Boolean(cacheGetChunk(entry.text) || DATA.chunks?.[chunkSlug(entry.text)]);
     if (entry.kind === "word") return Boolean(cacheGetWord(entry.text) || DATA.words?.[normalizeWord(entry.text)]);
+    if (entry.kind === "sentence") return Boolean(cacheHasSentenceText(entry.text));
     return false;
   }
 
@@ -140,12 +144,71 @@ export function createHistorySheet({
       </div>`;
   }
 
+  function renderSentencesVaultPanel(wb) {
+    const sentenceBook = wb.getSentenceBook ? wb.getSentenceBook() : null;
+    const items = sentenceBook?.items || [];
+    const bookId = sentenceBook?.id || wb.SENTENCE_BOOK_ID || "sentence-vault";
+    const job = sentenceBook ? (batchLoader?.getJob?.(bookId) || null) : null;
+    const isBatchRunning = Boolean(job && job.status === "running");
+    const uncachedCount = sentenceBook && batchLoader ? batchLoader.uncachedTermsForBook(sentenceBook).length : 0;
+    const canBatchLoad = Boolean(sentenceBook) && hasModelConfig() && Boolean(batchLoader) && (isBatchRunning || uncachedCount > 0);
+    const batchBtnHtml = canBatchLoad
+      ? (isBatchRunning
+          ? `<button class="wb-text-btn is-accent" type="button" data-action="wb-batch-stop" data-book-id="${attr(bookId)}">暂停加载</button>`
+          : `<button class="wb-text-btn" type="button" data-action="wb-batch-start" data-book-id="${attr(bookId)}" title="分批后台解析本册未缓存的 ${uncachedCount} 个句子">后台加载</button>`)
+      : "";
+    const pureEn = typeof window !== "undefined" && window.TALK_I18N?.lang === "pure-en";
+
+    return `
+      <div class="wb-list-header">
+        <span class="wb-list-meta">${items.length} 句</span>
+        <div class="wb-text-actions">
+          ${batchBtnHtml}
+        </div>
+      </div>
+      ${sentenceBook ? batchProgressCardHtml(sentenceBook, job) : ""}
+      ${items.length ? `
+        <div class="wb-editorial-list">
+          ${items.slice(0, listLimit).map((item, idx) => {
+            const entry = parseSavedEntry(item.term);
+            const cachedRec = cacheFindSentenceByText(entry.text);
+            const cached = Boolean(cachedRec);
+            const glossRaw = cachedRec
+              ? (pureEn ? (cachedRec.summaryEn || cachedRec.toneEn || "") : (cachedRec.translation || cachedRec.summary || ""))
+              : "";
+            return `
+              <div class="wb-list-row wb-word-item wb-sentence-item">
+                <button class="wb-word-trigger wb-sentence-trigger" type="button" data-action="saved-item" data-term="${attr(item.term)}" data-book-id="${attr(bookId)}" data-book-index="${idx}">
+                  <span class="wb-cache-dot ${cached ? "is-cached" : ""}" title="${cached ? "本机已有句子分析缓存" : "未分析（点开按需解析）"}"></span>
+                  <span class="wb-sentence-copy">
+                    <strong class="wb-row-title wb-sentence-text notranslate" translate="no" lang="en">${esc(entry.label)}</strong>
+                    ${glossRaw ? `<span class="wb-sentence-gloss">${esc(shorten(glossRaw, 64))}</span>` : ""}
+                  </span>
+                </button>
+                <span class="wb-row-right">
+                  <button class="wb-text-btn wb-mini-del" type="button" data-action="wb-remove-term" data-term="${attr(item.term)}" data-book-id="${attr(bookId)}" aria-label="移出句本" title="移出句本">×</button>
+                </span>
+              </div>`;
+          }).join("")}
+        </div>${moreRowHtml(items.length)}` : `
+        <div class="history-empty">还没有收藏的句子。<br />在句子拆解页点书签，它们会收拢在这里。</div>`}`;
+  }
+
   function renderWordbooksPanel() {
     const wb = window.TALK_WORDBOOKS;
     if (!wb) return '<div class="history-empty">词汇书库模块未加载。</div>';
     wb.loadStore(state.saved);
     const books = wb.listBooks();
     const st = wb.stats();
+    const subTab = wordbookSubTab === "sentences" ? "sentences" : "books";
+    const subPills = `
+      <div class="wb-sub-pills" role="tablist">
+        <button class="wb-sub-pill${subTab === "books" ? " active" : ""}" type="button" data-action="wb-subtab" data-subtab="books">词册 (${st.uniqueWords})</button>
+        <button class="wb-sub-pill${subTab === "sentences" ? " active" : ""}" type="button" data-action="wb-subtab" data-subtab="sentences">句本 (${st.sentenceCount || 0})</button>
+      </div>`;
+    if (subTab === "sentences") {
+      return `${subPills}${renderSentencesVaultPanel(wb)}`;
+    }
 
     const importBox = wordbookImportOpen ? `
       <div class="wb-import-box" data-surface="inset">
@@ -248,6 +311,7 @@ export function createHistorySheet({
     // View A: Quiet editorial vertical list of books
     if (!activeWordbookId) {
       return `
+        ${subPills}
         ${auditBanner}
         <div class="wb-list-header">
           <span class="wb-list-meta">${st.bookCount} 本分册 · ${st.uniqueWords} 词</span>
@@ -368,10 +432,11 @@ export function createHistorySheet({
     const items = historyForCurrentModule();
     const translating = state.module === "translator";
     const revThreads = listReverseThreads();
-    const wbStats = window.TALK_WORDBOOKS ? window.TALK_WORDBOOKS.stats() : { uniqueWords: state.saved.length };
+    const wbStats = window.TALK_WORDBOOKS ? window.TALK_WORDBOOKS.stats() : { uniqueWords: state.saved.length, sentenceCount: 0, totalSaved: state.saved.length };
     const topTab = historySheetTab === "wordbooks" ? "wordbooks" : "history";
     const subTab = historySubTab === "reverse" ? "reverse" : "recent";
-    const viewKey = `${topTab}|${subTab}|${activeWordbookId || ""}`;
+    const wbSub = wordbookSubTab === "sentences" ? "sentences" : "books";
+    const viewKey = `${topTab}|${subTab}|${wbSub}|${activeWordbookId || ""}`;
     if (viewKey !== listViewKey) {
       listViewKey = viewKey;
       listLimit = LIST_PAGE;
@@ -380,7 +445,7 @@ export function createHistorySheet({
     const topTabsHtml = `
       <div class="history-tabs" role="tablist">
         <button class="history-tab ${topTab === "history" ? "active" : ""}" type="button" role="tab" aria-selected="${topTab === "history"}" data-action="history-tab" data-tab="history">${translating ? "最近翻译" : "历史记录"} (${items.length + revThreads.length})</button>
-        <button class="history-tab ${topTab === "wordbooks" ? "active" : ""}" type="button" role="tab" aria-selected="${topTab === "wordbooks"}" data-action="history-tab" data-tab="wordbooks">词汇书库 (${wbStats.uniqueWords})</button>
+        <button class="history-tab ${topTab === "wordbooks" ? "active" : ""}" type="button" role="tab" aria-selected="${topTab === "wordbooks"}" data-action="history-tab" data-tab="wordbooks">词汇书库 (${wbStats.totalSaved ?? wbStats.uniqueWords})</button>
       </div>`;
 
     let bodyHtml = "";
@@ -514,6 +579,7 @@ export function createHistorySheet({
       type: "history",
       tab: historySheetTab,
       subTab: historySubTab,
+      wordbookSubTab,
       bookId: activeWordbookId,
       scrollTop: holder ? holder.scrollTop : 0,
       listLimit
@@ -527,6 +593,7 @@ export function createHistorySheet({
     historySheetTab = origin.tab === "wordbooks" ? "wordbooks" : "history";
     historyTabRemembered = true;
     historySubTab = origin.subTab === "reverse" ? "reverse" : "recent";
+    wordbookSubTab = origin.wordbookSubTab === "sentences" ? "sentences" : "books";
     activeWordbookId = origin.bookId || null;
     if (Number.isFinite(origin.listLimit) && origin.listLimit > LIST_PAGE) {
       listLimit = origin.listLimit;
@@ -610,6 +677,15 @@ export function createHistorySheet({
     "history-subtab"({ event, target }) {
       event.preventDefault();
       historySubTab = target.dataset.subtab === "reverse" ? "reverse" : "recent";
+      renderHistoryContent({ preserveScroll: false });
+    },
+    "wb-subtab"({ event, target }) {
+      event.preventDefault();
+      wordbookSubTab = target.dataset.subtab === "sentences" ? "sentences" : "books";
+      wordbookMenuOpen = false;
+      wordbookImportOpen = false;
+      wbInlinePanel = null;
+      wordbookAuditNote = "";
       renderHistoryContent({ preserveScroll: false });
     },
     "wb-toggle-menu"({ event }) {
@@ -969,8 +1045,9 @@ export function createHistorySheet({
           }
         : null;
       const bid = String(target.dataset.bookId || "").trim();
+      const isSentenceVault = bid === (window.TALK_WORDBOOKS?.SENTENCE_BOOK_ID || "sentence-vault");
       const book = bid ? window.TALK_WORDBOOKS?.getBook(bid) : null;
-      if (book && Array.isArray(book.items) && book.items.length && openWordbookDeck) {
+      if (!isSentenceVault && book && Array.isArray(book.items) && book.items.length && openWordbookDeck) {
         const idxAttr = Number(target.dataset.bookIndex);
         const index = Number.isInteger(idxAttr) && idxAttr >= 0 && idxAttr < book.items.length
           ? idxAttr

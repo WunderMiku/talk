@@ -1108,6 +1108,47 @@ html.is-native-app .toast {
   text-overflow: ellipsis;
 }
 
+.wb-sentence-item {
+  align-items: flex-start;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.wb-sentence-trigger {
+  align-items: flex-start;
+}
+
+.wb-sentence-trigger .wb-cache-dot {
+  margin-top: 6px;
+}
+
+.wb-sentence-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wb-sentence-text {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.45;
+  font-weight: 580;
+}
+
+.wb-sentence-gloss {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted, #636159);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .wb-pin-tag {
   font-size: 10.5px;
   color: var(--ink-muted, #636159);

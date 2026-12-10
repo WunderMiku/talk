@@ -10,6 +10,8 @@ import { mergeBilingualData } from "../model/normalize.js";
 export const SYNC_SCHEMA_VERSION = 1;
 export const DEFAULT_BOOK_ID = "dense-stacks";
 export const DEFAULT_BOOK_NAME = "密集书库";
+export const SENTENCE_BOOK_ID = "sentence-vault";
+export const SENTENCE_BOOK_NAME = "句本";
 
 const DETAIL_RANK = { fast: 1, standard: 2, deep: 3 };
 
@@ -122,8 +124,9 @@ function normalizeBookStore(raw) {
     .map((b) => ({
       id: String(b.id),
       name: String(b.name),
-      system: b.id === DEFAULT_BOOK_ID || Boolean(b.system),
+      system: b.id === DEFAULT_BOOK_ID || b.id === SENTENCE_BOOK_ID || Boolean(b.system),
       taxonomy: Boolean(b.taxonomy || String(b.id).startsWith("tax:")),
+      ...(b.id === SENTENCE_BOOK_ID || b.kind === "sentences" ? { kind: "sentences" } : {}),
       createdAt: Number(b.createdAt) || 0,
       updatedAt: Number(b.updatedAt) || Number(b.createdAt) || 0,
       items: Array.isArray(b.items)
@@ -235,8 +238,9 @@ export function mergeWordbooks(localRaw, remoteRaw, { mode = "merge", primary = 
       bookMap.set(targetId, {
         id: targetId,
         name: b.name,
-        system: b.id === DEFAULT_BOOK_ID || b.system,
+        system: b.id === DEFAULT_BOOK_ID || b.id === SENTENCE_BOOK_ID || b.system,
         taxonomy: b.taxonomy,
+        ...(b.id === SENTENCE_BOOK_ID || b.kind === "sentences" ? { kind: "sentences" } : {}),
         createdAt: b.createdAt || Date.now(),
         updatedAt: b.updatedAt || 0,
         items: []
@@ -302,6 +306,22 @@ export function mergeWordbooks(localRaw, remoteRaw, { mode = "merge", primary = 
       } else {
         targetBookId = loc.bookId;
       }
+    }
+
+    if (String(key).startsWith("sentence:")) {
+      if (!bookMap.has(SENTENCE_BOOK_ID)) {
+        bookMap.set(SENTENCE_BOOK_ID, {
+          id: SENTENCE_BOOK_ID,
+          name: SENTENCE_BOOK_NAME,
+          system: true,
+          taxonomy: false,
+          kind: "sentences",
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          items: []
+        });
+      }
+      targetBookId = SENTENCE_BOOK_ID;
     }
 
     const dest = bookMap.get(targetBookId) || bookMap.get(DEFAULT_BOOK_ID);

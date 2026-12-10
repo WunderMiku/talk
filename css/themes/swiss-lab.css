@@ -615,6 +615,12 @@
   letter-spacing: -0.08em;
 }
 
+[data-theme="swiss-lab"] .chunk-title {
+  font-family: var(--display);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+}
+
 [data-theme="swiss-lab"] .pos-tab {
   border: 1px solid #111110;
   border-radius: 0;

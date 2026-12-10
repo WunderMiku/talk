@@ -2,7 +2,7 @@
    talk. — Word, Chunk & Sentence IndexedDB / localStorage Cache Store
    ============================================================ */
 
-import { $, $$, normalizeWord, normalizeChunk } from "../core/utils.js";
+import { $, $$, normalizeWord, normalizeChunk, normalizeSentence } from "../core/utils.js";
 import { isHallucinatedWord, ensureChunk, ensureWord, mergeBilingualData } from "../model/normalize.js";
 import { DEFAULT_CACHE_MAX, DEFAULT_CACHE_TTL_DAYS } from "./settings.js";
 
@@ -341,6 +341,39 @@ export function createWordCacheStore({
     if (wordDb) wordDb.delete(SENTENCE_DB_STORE, key).catch(() => {});
   }
 
+  function canonicalSentenceMatch(raw) {
+    return normalizeSentence(raw)
+      .toLowerCase()
+      .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "")
+      .replace(/[.!?。！？]+$/g, "")
+      .trim();
+  }
+
+  function cacheFindSentenceByText(text) {
+    const raw = String(text || "").trim();
+    if (!raw) return null;
+    const needle = canonicalSentenceMatch(raw);
+    if (!needle) return null;
+    const builtIn = DATA.sentences?.find((item) => item.id === raw || canonicalSentenceMatch(item.text) === needle);
+    if (builtIn) return builtIn;
+    let best = null;
+    let bestAt = -1;
+    for (const record of sentenceCache.values()) {
+      if (!record || !(record.schema >= 1) || !record.data) continue;
+      if (canonicalSentenceMatch(record.data.text || "") !== needle) continue;
+      const savedAt = Number(record.savedAt) || 0;
+      if (savedAt >= bestAt) {
+        best = record.data;
+        bestAt = savedAt;
+      }
+    }
+    return best;
+  }
+
+  function cacheHasSentenceText(text) {
+    return Boolean(cacheFindSentenceByText(text));
+  }
+
   function cacheGetSentence(key) {
     const record = sentenceCache.get(key);
     if (!record || !(record.schema >= 1) || !record.data) return null;
@@ -604,6 +637,8 @@ export function createWordCacheStore({
     clearWordStore,
     sentenceKey,
     cacheGetSentence,
+    cacheFindSentenceByText,
+    cacheHasSentenceText,
     cachePutSentence,
     removeSentenceRecord,
     clearSentenceCache,

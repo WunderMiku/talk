@@ -467,7 +467,8 @@
   opacity: 0.9;
 }
 
-[data-theme="retro-stub"] .word-title {
+[data-theme="retro-stub"] .word-title,
+[data-theme="retro-stub"] .chunk-title {
   color: var(--ink);
   font-weight: 900;
   letter-spacing: -0.045em;
@@ -1034,7 +1035,8 @@
     repeating-linear-gradient(135deg, rgba(255, 246, 230, 0.16) 0 5px, transparent 5px 12px);
 }
 
-[data-theme="retro-stub"] .word-title {
+[data-theme="retro-stub"] .word-title,
+[data-theme="retro-stub"] .chunk-title {
   text-shadow: 3px 3px 0 rgba(47, 139, 132, 0.14);
 }
 

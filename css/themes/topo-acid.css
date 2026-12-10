@@ -543,7 +543,8 @@
   display: none;
 }
 
-[data-theme="topo-acid"] .word-title {
+[data-theme="topo-acid"] .word-title,
+[data-theme="topo-acid"] .chunk-title {
   font-weight: 800;
   letter-spacing: -0.025em;
 }
