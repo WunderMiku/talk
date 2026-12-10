@@ -41,7 +41,7 @@
 | **句中遇到生词与搭配** | 只能机械切词，查完还要切回原句 | 每次手打复制粘贴，破坏阅读流 | **全局 400ms 长按原地浮现语境气泡**，自动合并句中搭配高亮并一键下钻意群 |
 | **想表达某种中文感觉** | 词典查不到地道口语与语域差异 | 聊天记录难以沉淀，无法直接点词深挖 | **语境寻词**流式 Markdown + `[[锚点]]` 直查 + `>>>` 递进追问 + 可选联网核查 |
 | **外刊长文精读与复习** | 精读、翻译、词书分散在三四个软件 | 长文排版松散，无词册与打印装订 | **RSS 全文抓取 + 册子化精读 + 伴读浮坞 + 零丢失 13 域词册 + A4 装订 PDF** |
-| **部署、费用与数据主权** | 订阅锁死、广告、云端绑定 | 无结构化离线词库 | **0 构建 < 1 MB 纯静态**，自带 Key 直连 OpenAI / Claude / Gemini，全量 7-IDB 本地永久存储 |
+| **部署、费用与数据主权** | 订阅锁死、广告、云端绑定 | 无结构化离线词库 | **0 构建 < 5 MB 纯静态**，用户自备 API Key 直连 OpenAI / Claude / Gemini，全量 7-IDB 本地永久存储 |
 
 ---
 
@@ -131,7 +131,7 @@
 
 ```mermaid
 flowchart LR
-  UI["App Shell (< 1 MB 静态原生 ESM)"] --> LLM["llm-client.js<br/>OpenAI · Claude · Gemini"]
+  UI["App Shell (< 5 MB 静态原生 ESM)"] --> LLM["llm-client.js<br/>OpenAI · Claude · Gemini"]
   UI --> MEM["L1 内存镜像 & 80-LRU<br/>O(1) WeakMap 字节统计"]
   MEM --> IDB["L2 7 个域隔离 IndexedDB<br/>words · kv · wordbooks · docs · audio · themeDecks · vault"]
   IDB <--> SYNC["可选云同步<br/>GitHub Private Gist · Google Drive"]
