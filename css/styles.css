@@ -14055,6 +14055,11 @@ html[data-lang-mode="pure-en"] .practice-natural-en {
   box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--accent-ink, var(--ink)) 30%, transparent);
 }
 
+.ctx-word-highlight.is-primary-merged {
+  background: color-mix(in srgb, var(--accent-ink, var(--ink)) 12%, transparent);
+  box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--accent-ink, var(--ink)) 46%, transparent);
+}
+
 .ctx-bubble {
   position: fixed;
   inset: auto;

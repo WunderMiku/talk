@@ -7,8 +7,8 @@
 import { esc, attr, normalizeWord, posAbbr, tapFeedback, isPureEnglish, pureEnText } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 
-const HOLD_VISUAL_MS = 110;
-const HOLD_TRIGGER_MS = 320;
+const HOLD_VISUAL_MS = 135;
+const HOLD_TRIGGER_MS = 400;
 const MOVE_CANCEL_PX = 10;
 const CACHE_LIMIT = 80;
 const EMPTY_PLACEHOLDER_RE = /^(?:无|暂无|没有|none|n\/a|null|undefined|-+|—+)$/i;
@@ -356,23 +356,22 @@ export function findCollocationSpansInSentence(sentenceText, anchorStart, anchor
   search(0, minStart, []);
   if (!best) return [];
 
-  // Keep companion tokens (everything in the matched collocation except the anchor token),
-  // and merge adjacent companion tokens into clean continuous visual ranges.
-  const companions = best.picked.filter((idx) => idx !== anchorIdx);
-  if (!companions.length) return [];
-
+  // Merge contiguous matched tokens (including the anchor token itself) into unified
+  // non-overlapping ranges so adjacent words like "dependent on" or "been addicted to"
+  // render as one seamless pill instead of colliding boxes.
   const spans = [];
-  for (const idx of companions) {
+  for (const idx of best.picked) {
     const tok = tokens[idx];
     const prev = spans[spans.length - 1];
     if (prev && prev.lastIdx + 1 === idx) {
       prev.end = tok.end;
       prev.lastIdx = idx;
+      if (idx === anchorIdx) prev.includesAnchor = true;
     } else {
-      spans.push({ start: tok.start, end: tok.end, lastIdx: idx });
+      spans.push({ start: tok.start, end: tok.end, lastIdx: idx, includesAnchor: idx === anchorIdx });
     }
   }
-  return spans.map(({ start, end }) => ({ start, end }));
+  return spans.map(({ start, end, includesAnchor }) => ({ start, end, includesAnchor }));
 }
 
 function caretTextPoint(x, y) {
@@ -604,6 +603,28 @@ export function createContextBubble({
     collocationHighlights = [];
   }
 
+  function mergeSameLineRects(rawRects) {
+    const valid = rawRects
+      .filter((r) => r && r.width >= 2 && r.height >= 2)
+      .map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }))
+      .sort((a, b) => (Math.abs(a.top - b.top) <= 6 ? a.left - b.left : a.top - b.top));
+    const merged = [];
+    for (const r of valid) {
+      const prev = merged[merged.length - 1];
+      const sameLine = prev
+        && Math.abs(((prev.top + prev.bottom) / 2) - ((r.top + r.bottom) / 2)) <= Math.max(6, (prev.bottom - prev.top) * 0.45);
+      if (sameLine && r.left <= prev.right + 12) {
+        prev.left = Math.min(prev.left, r.left);
+        prev.top = Math.min(prev.top, r.top);
+        prev.right = Math.max(prev.right, r.right);
+        prev.bottom = Math.max(prev.bottom, r.bottom);
+      } else {
+        merged.push({ ...r });
+      }
+    }
+    return merged.map((r) => ({ left: r.left, top: r.top, width: r.right - r.left, height: r.bottom - r.top }));
+  }
+
   function showCollocationHighlights(hit, collocation) {
     clearCollocationHighlights();
     if (!hit?.blockEl || !hit.blockEl.isConnected || !collocation) return;
@@ -614,6 +635,7 @@ export function createContextBubble({
       collocation
     );
     if (!spans.length) return;
+    let replacedAnchor = false;
     for (const sp of spans) {
       const range = rangeFromNormalizedSpan(
         hit.blockEl,
@@ -621,22 +643,28 @@ export function createContextBubble({
         hit.sentenceStartInBlock + sp.end
       );
       if (!range) continue;
-      const rects = Array.from(range.getClientRects?.() || []);
-      for (const r of rects) {
-        if (!r || r.width < 2 || r.height < 2) continue;
+      const lineRects = mergeSameLineRects(Array.from(range.getClientRects?.() || []));
+      if (!lineRects.length) continue;
+      if (sp.includesAnchor) replacedAnchor = true;
+      for (const r of lineRects) {
         const pill = document.createElement("div");
-        pill.className = "ctx-word-highlight is-collocation";
+        pill.className = sp.includesAnchor
+          ? "ctx-word-highlight is-collocation is-primary-merged"
+          : "ctx-word-highlight is-collocation";
         pill.setAttribute("aria-hidden", "true");
-        pill.style.left = `${Math.round(r.left - 3)}px`;
-        pill.style.top = `${Math.round(r.top - 1)}px`;
-        pill.style.width = `${Math.round(r.width + 6)}px`;
-        pill.style.height = `${Math.round(r.height + 2)}px`;
+        pill.style.left = `${Math.round(r.left - 4)}px`;
+        pill.style.top = `${Math.round(r.top - 2)}px`;
+        pill.style.width = `${Math.round(r.width + 8)}px`;
+        pill.style.height = `${Math.round(r.height + 4)}px`;
         document.body.appendChild(pill);
         collocationHighlights.push(pill);
         window.requestAnimationFrame(() => {
           if (pill.isConnected) pill.classList.add("is-visible");
         });
       }
+    }
+    if (replacedAnchor && highlightEl) {
+      highlightEl.classList.remove("is-visible", "is-pressing");
     }
   }
 

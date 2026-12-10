@@ -458,20 +458,25 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
 
     await page.mouse.move(pt1.x, pt1.y);
     await page.mouse.down();
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(480);
     await page.mouse.up();
 
     await page.waitForSelector('#context-gloss-bubble[data-open="1"] .ctx-bubble-meaning');
     const firstBubble = await page.evaluate(() => ({
       meaning: document.querySelector("#context-gloss-bubble .ctx-bubble-meaning")?.textContent?.trim() || "",
       pattern: document.querySelector("#context-gloss-bubble .ctx-pattern-text")?.textContent?.trim() || "",
-      companionHighlights: document.querySelectorAll(".ctx-word-highlight.is-collocation").length,
+      mergedCount: document.querySelectorAll(".ctx-word-highlight.is-primary-merged").length,
+      totalCollocationPills: document.querySelectorAll(".ctx-word-highlight.is-collocation").length,
+      baseVisible: Boolean(document.querySelector("#context-gloss-highlight.is-visible")),
       top: document.querySelector("#context-gloss-bubble")?.getBoundingClientRect()?.top || 0,
       placement: document.querySelector("#context-gloss-bubble")?.dataset?.placement || ""
     }));
     t.expect(firstBubble.meaning).toBe("沉迷于（电子游戏）的");
     t.expect(firstBubble.pattern).toBe("be addicted to");
-    t.expect(firstBubble.companionHighlights).toBe(2); // "been" and "to"
+    // Same-line adjacent "been addicted to" merges into ONE single continuous pill with zero overlapping base pill.
+    t.expect(firstBubble.mergedCount).toBe(1);
+    t.expect(firstBubble.totalCollocationPills).toBe(1);
+    t.expect(firstBubble.baseVisible).toBe(false);
     t.expect(firstBubble.placement === "bottom" || firstBubble.placement === "top").toBe(true);
     if (firstBubble.placement === "bottom") {
       t.expect(firstBubble.top >= pt1.bottom - 2).toBe(true);
@@ -497,7 +502,7 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
     const pt1L2 = await wordCoords(".example-en", firstWord);
     await page.mouse.move(pt1L2.x, pt1L2.y);
     await page.mouse.down();
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(480);
     await page.mouse.up();
     await page.waitForSelector('#context-gloss-bubble[data-open="1"] .ctx-bubble-meaning');
     const l2Bubble = await page.evaluate(() => ({
@@ -526,7 +531,7 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
     const pt2 = await wordCoords(".example-en", secondWord);
     await page.mouse.move(pt2.x, pt2.y);
     await page.mouse.down();
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(480);
     await page.mouse.up();
     await page.waitForSelector('#context-gloss-bubble[data-open="1"] .ctx-bubble-meaning');
     t.expect(await page.textContent("#context-gloss-bubble .ctx-bubble-meaning")).toBe("青少年");

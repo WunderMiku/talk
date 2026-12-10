@@ -697,16 +697,23 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(noPattern1.note).toBe("");
     t.expect(noPattern2.collocation).toBe("");
 
-    // Collocation companion highlighter supports irregular verb inflections ("be" -> "been") and gapped patterns ("take ... for granted").
+    // Contiguous collocation tokens (including anchor) merge into ONE seamless span; gapped patterns stay cleanly separated.
     const addictedSent = "He has been addicted to video games since he was a teenager.";
     const addIdx = addictedSent.indexOf("addicted");
     const addSpans = findCollocationSpansInSentence(addictedSent, addIdx, addIdx + 8, "be addicted to");
-    t.expect(addSpans.map((sp) => addictedSent.slice(sp.start, sp.end))).toEqual(["been", "to"]);
+    t.expect(addSpans.map((sp) => addictedSent.slice(sp.start, sp.end))).toEqual(["been addicted to"]);
+    t.expect(addSpans[0].includesAnchor).toBe(true);
+
+    const depSent = "Physically or mentally dependent on a substance.";
+    const depIdx = depSent.indexOf("dependent");
+    const depSpans = findCollocationSpansInSentence(depSent, depIdx, depIdx + 9, "dependent on");
+    t.expect(depSpans.map((sp) => depSent.slice(sp.start, sp.end))).toEqual(["dependent on"]);
 
     const grantSent = "We often take quiet mornings for granted in busy cities.";
     const grantIdx = grantSent.indexOf("granted");
     const grantSpans = findCollocationSpansInSentence(grantSent, grantIdx, grantIdx + 7, "take ... for granted");
-    t.expect(grantSpans.map((sp) => grantSent.slice(sp.start, sp.end))).toEqual(["take", "for"]);
+    t.expect(grantSpans.map((sp) => grantSent.slice(sp.start, sp.end))).toEqual(["take", "for granted"]);
+    t.expect(grantSpans.map((sp) => sp.includesAnchor)).toEqual([false, true]);
 
     t.expect(cleanCollocationForChunk("be addicted to sth.")).toBe("be addicted to");
     t.expect(cleanCollocationForChunk("take … for granted")).toBe("take ... for granted");
