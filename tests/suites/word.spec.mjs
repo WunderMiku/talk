@@ -379,34 +379,47 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
   });
 
   s.test("long-pressing an English word opens contextual gloss bubble below it, hides optional collocation when absent, dismisses on outside tap, and stays disabled in Reader", async (state, t) => {
+    state.env.server.mock.on({ task: "word", query: "addicted" }, {
+      content: JSON.stringify({
+        word: "addicted",
+        phonetic: "/əˈdɪk.tɪd/",
+        pos: "adj.",
+        translation: "上瘾的；沉迷的",
+        short: "physically or mentally dependent on something",
+        senses: [{ zh: "上瘾的；沉迷的", en: "dependent on a habit or substance", label: "核心义" }],
+        examples: [{ en: "He has been addicted to video games since he was a teenager.", zh: "他从青少年起就沉迷于电子游戏。" }],
+        examplesByTheme: { paper: [{ en: "He has been addicted to video games since he was a teenager.", zh: "他从青少年起就沉迷于电子游戏。" }] }
+      })
+    });
     state.env.server.mock.queue({ task: "contextBubble" }, [
       {
         content: JSON.stringify({
-          word: "chance",
-          pos: "n.",
-          meaning: "偶然；巧合",
-          meaningEn: "pure luck or coincidence",
-          collocation: "by pure chance",
-          note: "强调完全出乎意料的巧遇。",
-          noteEn: "Stresses an unplanned, lucky encounter."
+          word: "addicted",
+          pos: "adj.",
+          meaning: "沉迷于（电子游戏）的",
+          meaningEn: "compulsively hooked on something",
+          collocation: "be addicted to",
+          note: "固定搭配，表示对某事上瘾。",
+          noteEn: "Fixed phrase for being hooked on something."
         })
       },
       {
         content: JSON.stringify({
-          word: "found",
-          pos: "v.",
-          meaning: "偶然发现",
-          meaningEn: "discovered unexpectedly",
+          word: "teenager",
+          pos: "n.",
+          meaning: "青少年",
+          meaningEn: "a young person aged 13 to 19",
           collocation: "",
           note: "",
           noteEn: ""
         })
       }
     ]);
+    state.env.server.mock.on({ task: "chunk" }, { fixture: "chunk-takeoff" });
 
     const page = await state.env.newPage();
     await page.open("/");
-    await page.fill("#search-input", "serendipity");
+    await page.fill("#search-input", "addicted");
     await page.keyboard.press("Enter");
     await page.waitForPage("word");
     await page.waitForSelector(".example-en");
@@ -438,29 +451,27 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
       }, [selector, targetWord]);
     };
 
-    // 1. Long-press a word with a collocation inside an English example sentence.
-    const firstWord = await page.evaluate(() => {
-      const txt = document.querySelector(".example-en")?.textContent || "";
-      const words = txt.match(/[A-Za-z]{4,}/g) || [];
-      return words.find((w) => w.toLowerCase() !== "serendipity") || words[0] || "";
-    });
+    // 1. Long-press "addicted" inside the example sentence: highlights companions "been" & "to" and makes collocation clickable as a Chunk!
+    const firstWord = "addicted";
     const pt1 = await wordCoords(".example-en", firstWord);
     t.expect(Boolean(pt1)).toBe(true);
 
     await page.mouse.move(pt1.x, pt1.y);
     await page.mouse.down();
-    await page.waitForTimeout(480);
+    await page.waitForTimeout(400);
     await page.mouse.up();
 
     await page.waitForSelector('#context-gloss-bubble[data-open="1"] .ctx-bubble-meaning');
     const firstBubble = await page.evaluate(() => ({
       meaning: document.querySelector("#context-gloss-bubble .ctx-bubble-meaning")?.textContent?.trim() || "",
       pattern: document.querySelector("#context-gloss-bubble .ctx-pattern-text")?.textContent?.trim() || "",
+      companionHighlights: document.querySelectorAll(".ctx-word-highlight.is-collocation").length,
       top: document.querySelector("#context-gloss-bubble")?.getBoundingClientRect()?.top || 0,
       placement: document.querySelector("#context-gloss-bubble")?.dataset?.placement || ""
     }));
-    t.expect(firstBubble.meaning).toBe("偶然；巧合");
-    t.expect(firstBubble.pattern).toBe("by pure chance");
+    t.expect(firstBubble.meaning).toBe("沉迷于（电子游戏）的");
+    t.expect(firstBubble.pattern).toBe("be addicted to");
+    t.expect(firstBubble.companionHighlights).toBe(2); // "been" and "to"
     t.expect(firstBubble.placement === "bottom" || firstBubble.placement === "top").toBe(true);
     if (firstBubble.placement === "bottom") {
       t.expect(firstBubble.top >= pt1.bottom - 2).toBe(true);
@@ -476,16 +487,17 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
     t.expect(reqUser.word.toLowerCase()).toBe(firstWord.toLowerCase());
     t.expect(reqUser.sentence.length).toBeGreaterThan(firstWord.length + 5);
 
-    // 2. Clicking outside dismisses the bubble cleanly.
+    // 2. Clicking outside dismisses the bubble AND clears companion collocation highlights.
     await page.mouse.click(10, 10);
     await page.waitForFunction(() => !document.querySelector('#context-gloss-bubble[data-open="1"]'));
+    t.expect(await page.locator(".ctx-word-highlight.is-collocation").count()).toBe(0);
 
     // 2b. Toggling L2-First re-uses the cached bilingual payload and renders clean English meaning with zero blurred Chinese!
     await page.click('[data-action="toggle-l2-first"]');
     const pt1L2 = await wordCoords(".example-en", firstWord);
     await page.mouse.move(pt1L2.x, pt1L2.y);
     await page.mouse.down();
-    await page.waitForTimeout(480);
+    await page.waitForTimeout(400);
     await page.mouse.up();
     await page.waitForSelector('#context-gloss-bubble[data-open="1"] .ctx-bubble-meaning');
     const l2Bubble = await page.evaluate(() => ({
@@ -495,33 +507,32 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
       hasCjk: /[\u3400-\u9fff]/.test(document.querySelector("#context-gloss-bubble .ctx-bubble-meaning")?.textContent || "")
     }));
     t.expect(l2Bubble).toEqual({
-      meaning: "pure luck or coincidence",
-      note: "Stresses an unplanned, lucky encounter.",
+      meaning: "compulsively hooked on something",
+      note: "Fixed phrase for being hooked on something.",
       maskedCount: 0,
       hasCjk: false
     });
-    await page.mouse.click(10, 10);
-    await page.waitForFunction(() => !document.querySelector('#context-gloss-bubble[data-open="1"]'));
+
+    // 2c. Clicking the collocation pill opens it directly as a Chunk drawer layer!
+    await page.click('#context-gloss-bubble [data-ctx-action="open-chunk"]');
+    await page.waitForSelector('.word-layer[data-layer-kind="chunk"].is-open .chunk-title');
+    t.expect(await page.locator('#context-gloss-bubble[data-open="1"]').count()).toBe(0);
+    await page.click('.word-layer[data-layer-kind="chunk"] [data-action="layer-back"]');
+    await page.waitForFunction(() => document.querySelectorAll("#layer-root .word-layer:not(.is-closing)").length === 0);
     await page.click('[data-action="toggle-l2-first"]');
 
     // 3. Long-pressing another word whose response has NO collocation omits .ctx-bubble-pattern completely.
-    const secondWord = await page.evaluate((skip) => {
-      const txt = document.querySelector(".example-en")?.textContent || "";
-      const words = txt.match(/[A-Za-z]{4,}/g) || [];
-      return words.find((w) => w.toLowerCase() !== skip.toLowerCase() && w.toLowerCase() !== "serendipity") || "";
-    }, firstWord);
-    if (secondWord) {
-      const pt2 = await wordCoords(".example-en", secondWord);
-      await page.mouse.move(pt2.x, pt2.y);
-      await page.mouse.down();
-      await page.waitForTimeout(480);
-      await page.mouse.up();
-      await page.waitForSelector('#context-gloss-bubble[data-open="1"] .ctx-bubble-meaning');
-      t.expect(await page.textContent("#context-gloss-bubble .ctx-bubble-meaning")).toBe("偶然发现");
-      t.expect(await page.locator("#context-gloss-bubble .ctx-bubble-pattern").count()).toBe(0);
-      await page.mouse.click(10, 10);
-      await page.waitForFunction(() => !document.querySelector('#context-gloss-bubble[data-open="1"]'));
-    }
+    const secondWord = "teenager";
+    const pt2 = await wordCoords(".example-en", secondWord);
+    await page.mouse.move(pt2.x, pt2.y);
+    await page.mouse.down();
+    await page.waitForTimeout(400);
+    await page.mouse.up();
+    await page.waitForSelector('#context-gloss-bubble[data-open="1"] .ctx-bubble-meaning');
+    t.expect(await page.textContent("#context-gloss-bubble .ctx-bubble-meaning")).toBe("青少年");
+    t.expect(await page.locator("#context-gloss-bubble .ctx-bubble-pattern").count()).toBe(0);
+    await page.mouse.click(10, 10);
+    await page.waitForFunction(() => !document.querySelector('#context-gloss-bubble[data-open="1"]'));
 
     // 4. Inside Intensive Reader, long-pressing English prose must NOT open #context-gloss-bubble.
     await page.click('[data-action="module"][data-module="reader"]');

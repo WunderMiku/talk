@@ -7,8 +7,8 @@
 import { esc, attr, normalizeWord, posAbbr, tapFeedback, isPureEnglish, pureEnText } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 
-const HOLD_VISUAL_MS = 135;
-const HOLD_TRIGGER_MS = 400;
+const HOLD_VISUAL_MS = 110;
+const HOLD_TRIGGER_MS = 320;
 const MOVE_CANCEL_PX = 10;
 const CACHE_LIMIT = 80;
 const EMPTY_PLACEHOLDER_RE = /^(?:无|暂无|没有|none|n\/a|null|undefined|-+|—+)$/i;
@@ -152,6 +152,229 @@ export function normalizeBubblePayload(raw, fallbackWord = "", { pureEn = false 
   return { word, pos, meaning, meaningEn, collocation, note, noteEn };
 }
 
+const IRREGULAR_GROUPS = [
+  ["be", "am", "is", "are", "was", "were", "been", "being"],
+  ["have", "has", "had", "having"],
+  ["do", "does", "did", "done", "doing"],
+  ["go", "goes", "went", "gone", "going"],
+  ["take", "takes", "took", "taken", "taking"],
+  ["make", "makes", "made", "making"],
+  ["give", "gives", "gave", "given", "giving"],
+  ["get", "gets", "got", "gotten", "getting"],
+  ["come", "comes", "came", "coming"],
+  ["keep", "keeps", "kept", "keeping"],
+  ["hold", "holds", "held", "holding"],
+  ["bring", "brings", "brought", "bringing"],
+  ["run", "runs", "ran", "running"],
+  ["put", "puts", "putting"],
+  ["set", "sets", "setting"],
+  ["break", "breaks", "broke", "broken", "breaking"],
+  ["fall", "falls", "fell", "fallen", "falling"],
+  ["pay", "pays", "paid", "paying"],
+  ["draw", "draws", "drew", "drawn", "drawing"],
+  ["lose", "loses", "lost", "losing"],
+  ["find", "finds", "found", "finding"],
+  ["leave", "leaves", "left", "leaving"],
+  ["stand", "stands", "stood", "standing"],
+  ["bear", "bears", "bore", "borne", "bearing"],
+  ["catch", "catches", "caught", "catching"],
+  ["strike", "strikes", "struck", "striking"],
+  ["lend", "lends", "lent", "lending"],
+  ["spend", "spends", "spent", "spending"],
+  ["see", "sees", "saw", "seen", "seeing"],
+  ["say", "says", "said", "saying"],
+  ["tell", "tells", "told", "telling"],
+  ["think", "thinks", "thought", "thinking"],
+  ["feel", "feels", "felt", "feeling"],
+  ["grow", "grows", "grew", "grown", "growing"],
+  ["throw", "throws", "threw", "thrown", "throwing"],
+  ["wear", "wears", "wore", "worn", "wearing"],
+  ["tear", "tears", "tore", "torn", "tearing"],
+  ["rise", "rises", "rose", "risen", "rising"],
+  ["write", "writes", "wrote", "written", "writing"],
+  ["drive", "drives", "drove", "driven", "driving"],
+  ["speak", "speaks", "spoke", "spoken", "speaking"],
+  ["choose", "chooses", "chose", "chosen", "choosing"],
+  ["lead", "leads", "led", "leading"],
+  ["meet", "meets", "met", "meeting"],
+  ["send", "sends", "sent", "sending"],
+  ["build", "builds", "built", "building"],
+  ["show", "shows", "showed", "shown", "showing"],
+  ["know", "knows", "knew", "known", "knowing"],
+  ["begin", "begins", "began", "begun", "beginning"],
+  ["become", "becomes", "became", "becoming"]
+];
+const IRREGULAR_MAP = new Map();
+IRREGULAR_GROUPS.forEach((group, idx) => {
+  group.forEach((form) => IRREGULAR_MAP.set(form, idx));
+});
+const SLOT_PLACEHOLDER_RE = /^(?:sb\.?|sth\.?|sb\.?\/sth\.?|sth\.?\/sb\.?|someone|something|somebody|oneself|one's|one’s|a|b|n\.|v\.|adj\.|adv\.|doing)$/i;
+
+function stemVariants(word) {
+  const w = String(word || "").toLowerCase().replace(/^'+|'+$/g, "");
+  const set = new Set([w]);
+  if (w.length >= 3) {
+    set.add(`${w}s`);
+    set.add(`${w}es`);
+    set.add(`${w}d`);
+    set.add(`${w}ed`);
+    set.add(`${w}ing`);
+    if (w.endsWith("e")) {
+      set.add(`${w.slice(0, -1)}ing`);
+      set.add(`${w.slice(0, -1)}ed`);
+    }
+    if (w.endsWith("y") && w.length >= 4) {
+      set.add(`${w.slice(0, -1)}ies`);
+      set.add(`${w.slice(0, -1)}ied`);
+    }
+    if (/[bcdfghjklmnpqrstvwxyz]$/.test(w)) {
+      const last = w[w.length - 1];
+      set.add(`${w}${last}ed`);
+      set.add(`${w}${last}ing`);
+    }
+  }
+  return set;
+}
+
+function collocationTokenMatches(sentLower, patLower) {
+  if (!sentLower || !patLower) return false;
+  if (sentLower === patLower) return true;
+  const g1 = IRREGULAR_MAP.get(sentLower);
+  const g2 = IRREGULAR_MAP.get(patLower);
+  if (g1 !== undefined && g1 === g2) return true;
+  if (patLower.length >= 3 && stemVariants(patLower).has(sentLower)) return true;
+  if (sentLower.length >= 3 && stemVariants(sentLower).has(patLower)) return true;
+  return false;
+}
+
+/**
+ * Clean a collocation pattern into a query suitable for talk.'s Chunk lookup.
+ */
+export function cleanCollocationForChunk(collocation) {
+  let text = String(collocation || "")
+    .replace(/[“”"'`]/g, "")
+    .replace(/…/g, "...")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return "";
+  // Trim trailing/leading generic placeholders like "sth." / "sb." when not needed.
+  const parts = text.split(" ");
+  while (parts.length > 1 && /^(?:sb\.?|sth\.?|sb\.?\/sth\.?|sth\.?\/sb\.?|someone|something|somebody)$/i.test(parts[parts.length - 1])) {
+    parts.pop();
+  }
+  text = parts.join(" ").replace(/\s*\.{3,}\s*/g, " ... ").replace(/\s+/g, " ").trim();
+  return text;
+}
+
+/**
+ * Locate the companion token spans of `collocation` inside `sentenceText` around [anchorStart, anchorEnd].
+ * Returns merged [{ start, end }] spans (excluding the already-highlighted anchor word itself).
+ */
+export function findCollocationSpansInSentence(sentenceText, anchorStart, anchorEnd, collocation) {
+  const sent = String(sentenceText || "");
+  const pat = String(collocation || "").trim();
+  if (!sent || !pat) return [];
+
+  const tokens = [];
+  const tokenRe = /[A-Za-z'’-]+/g;
+  let m;
+  while ((m = tokenRe.exec(sent)) !== null) {
+    const raw = m[0];
+    let s = m.index;
+    let e = m.index + raw.length;
+    while (s < e && !/[A-Za-z]/.test(sent[s])) s += 1;
+    while (e > s && !/[A-Za-z]/.test(sent[e - 1])) e -= 1;
+    if (e > s) {
+      tokens.push({ word: sent.slice(s, e), lower: sent.slice(s, e).toLowerCase(), start: s, end: e });
+    }
+  }
+  if (!tokens.length) return [];
+
+  let anchorIdx = tokens.findIndex((t) => t.start <= anchorStart && t.end >= anchorEnd);
+  if (anchorIdx < 0) {
+    anchorIdx = tokens.findIndex((t) => t.start < anchorEnd && t.end > anchorStart);
+  }
+  if (anchorIdx < 0) return [];
+
+  // Split collocation into concrete segments separated by wildcards ("...", "…", "sb.", "sth.", etc.)
+  const rawChunks = pat
+    .replace(/…/g, " ... ")
+    .replace(/\.{2,}/g, " ... ")
+    .replace(/[()[\],;:!?"]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const segments = [];
+  let cur = [];
+  for (const part of rawChunks) {
+    if (part === "..." || SLOT_PLACEHOLDER_RE.test(part)) {
+      if (cur.length) { segments.push(cur); cur = []; }
+      continue;
+    }
+    const clean = part.replace(/^[^A-Za-z]+|[^A-Za-z'’-]+$/g, "").toLowerCase();
+    if (!clean) continue;
+    cur.push(clean);
+  }
+  if (cur.length) segments.push(cur);
+  if (!segments.length) return [];
+
+  // Flatten into sequence with maxGap before each token (0 inside a segment, 7 across a wildcard gap).
+  const seq = [];
+  segments.forEach((seg, segIdx) => {
+    seg.forEach((tok, tokIdx) => {
+      seq.push({ lower: tok, maxGap: tokIdx === 0 && segIdx > 0 ? 7 : 0 });
+    });
+  });
+  if (seq.length < 2) return [];
+
+  const minStart = Math.max(0, anchorIdx - 12);
+  const maxEnd = Math.min(tokens.length - 1, anchorIdx + 12);
+  let best = null;
+
+  const search = (step, minIdx, picked) => {
+    if (step === seq.length) {
+      if (!picked.includes(anchorIdx)) return;
+      const spanWidth = picked[picked.length - 1] - picked[0];
+      if (!best || spanWidth < best.spanWidth) {
+        best = { picked: [...picked], spanWidth };
+      }
+      return;
+    }
+    const item = seq[step];
+    const startIdx = step === 0 ? minStart : picked[step - 1] + 1;
+    const endIdx = step === 0
+      ? maxEnd
+      : Math.min(maxEnd, picked[step - 1] + 1 + item.maxGap);
+    for (let i = startIdx; i <= endIdx; i += 1) {
+      if (collocationTokenMatches(tokens[i].lower, item.lower)) {
+        picked.push(i);
+        search(step + 1, i + 1, picked);
+        picked.pop();
+      }
+    }
+  };
+  search(0, minStart, []);
+  if (!best) return [];
+
+  // Keep companion tokens (everything in the matched collocation except the anchor token),
+  // and merge adjacent companion tokens into clean continuous visual ranges.
+  const companions = best.picked.filter((idx) => idx !== anchorIdx);
+  if (!companions.length) return [];
+
+  const spans = [];
+  for (const idx of companions) {
+    const tok = tokens[idx];
+    const prev = spans[spans.length - 1];
+    if (prev && prev.lastIdx + 1 === idx) {
+      prev.end = tok.end;
+      prev.lastIdx = idx;
+    } else {
+      spans.push({ start: tok.start, end: tok.end, lastIdx: idx });
+    }
+  }
+  return spans.map(({ start, end }) => ({ start, end }));
+}
+
 function caretTextPoint(x, y) {
   if (typeof document.caretRangeFromPoint === "function") {
     const range = document.caretRangeFromPoint(x, y);
@@ -164,25 +387,64 @@ function caretTextPoint(x, y) {
   return null;
 }
 
-function measureBlockOffset(blockEl, targetNode, targetOffset) {
-  let raw = "";
-  let foundOffset = -1;
+function buildNormalizedTextMap(blockEl) {
+  let norm = "";
+  const map = []; // norm index -> { node, offset }
+  let inSpace = false;
   const walker = document.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT);
   let node = walker.nextNode();
   while (node) {
     const val = node.nodeValue || "";
-    if (node === targetNode) {
-      foundOffset = raw.length + Math.min(Math.max(0, targetOffset), val.length);
+    for (let i = 0; i < val.length; i += 1) {
+      const ch = val[i];
+      if (/\s/.test(ch)) {
+        if (norm.length > 0 && !inSpace) {
+          norm += " ";
+          map.push({ node, offset: i });
+          inSpace = true;
+        }
+      } else {
+        norm += ch;
+        map.push({ node, offset: i });
+        inSpace = false;
+      }
     }
-    raw += val;
     node = walker.nextNode();
   }
-  if (foundOffset < 0) return { text: raw.replace(/\s+/g, " ").trim(), offset: 0 };
-  const prefixNorm = raw.slice(0, foundOffset).replace(/\s+/g, " ").replace(/^\s+/, "");
-  return {
-    text: raw.replace(/\s+/g, " ").trim(),
-    offset: prefixNorm.length
-  };
+  while (norm.endsWith(" ")) {
+    norm = norm.slice(0, -1);
+    map.pop();
+  }
+  return { norm, map };
+}
+
+function rangeFromNormalizedSpan(blockEl, normStart, normEnd) {
+  if (!blockEl || !blockEl.isConnected || normEnd <= normStart) return null;
+  const { map } = buildNormalizedTextMap(blockEl);
+  if (!map.length || normStart < 0 || normEnd > map.length) return null;
+  const startEntry = map[normStart];
+  const endEntry = map[normEnd - 1];
+  if (!startEntry || !endEntry) return null;
+  try {
+    const range = document.createRange();
+    range.setStart(startEntry.node, startEntry.offset);
+    range.setEnd(endEntry.node, endEntry.offset + 1);
+    return range;
+  } catch (_) {
+    return null;
+  }
+}
+
+function measureBlockOffset(blockEl, targetNode, targetOffset) {
+  const { norm, map } = buildNormalizedTextMap(blockEl);
+  let foundOffset = 0;
+  for (let i = 0; i < map.length; i += 1) {
+    if (map[i].node === targetNode && map[i].offset >= targetOffset) {
+      foundOffset = i;
+      break;
+    }
+  }
+  return { text: norm, offset: foundOffset };
 }
 
 function resolveEnglishWordHit(target, clientX, clientY) {
@@ -229,8 +491,19 @@ function resolveEnglishWordHit(target, clientX, clientY) {
   const blockEl = hostEl.closest(BLOCK_SELECTOR) || hostEl;
   const measured = measureBlockOffset(blockEl, pt.node, start);
   const sentence = extractSentenceAtOffset(measured.text, measured.offset, measured.offset + word.length) || word;
+  const sentenceStartInBlock = Math.max(0, measured.text.indexOf(sentence, Math.max(0, measured.offset - sentence.length)));
+  const anchorStartInSentence = Math.max(0, measured.offset - sentenceStartInBlock);
+  const anchorEndInSentence = Math.min(sentence.length, anchorStartInSentence + word.length);
 
-  return { word, sentence, rect };
+  return {
+    word,
+    sentence,
+    rect,
+    blockEl,
+    sentenceStartInBlock,
+    anchorStartInSentence,
+    anchorEndInSentence
+  };
 }
 
 export function createContextBubble({
@@ -243,11 +516,13 @@ export function createContextBubble({
   cacheGetWord,
   speakText,
   openWordLayer,
+  openChunkLayer,
   onSuppressClick = () => {}
 }) {
   const cache = new Map();
   let bubbleEl = null;
   let highlightEl = null;
+  let collocationHighlights = [];
   let activeAbort = null;
   let activeSeq = 0;
   let closeTimer = 0;
@@ -297,6 +572,15 @@ export function createContextBubble({
           const w = btn.dataset.word || currentHit?.word || "";
           close({ immediate: true });
           if (w) openWordLayer?.(w, { relation: "语境速查", origin: "句中长按" });
+        } else if (act === "open-chunk") {
+          const phrase = btn.dataset.chunk || "";
+          const originWord = currentHit?.word || "句中长按";
+          close({ immediate: true });
+          if (phrase) {
+            const words = phrase.replace(/\.{2,}/g, " ").split(/\s+/).filter(Boolean);
+            if (words.length <= 1) openWordLayer?.(words[0] || phrase, { relation: "句中搭配", origin: originWord });
+            else openChunkLayer?.(phrase, { relation: "句中搭配", origin: originWord });
+          }
         } else if (act === "retry") {
           if (currentHit) void fetchAndRender(currentHit, { skipCache: true });
         }
@@ -314,7 +598,50 @@ export function createContextBubble({
     highlightEl.classList.add("is-visible");
   }
 
+  function clearCollocationHighlights() {
+    if (!collocationHighlights.length) return;
+    collocationHighlights.forEach((node) => node.remove());
+    collocationHighlights = [];
+  }
+
+  function showCollocationHighlights(hit, collocation) {
+    clearCollocationHighlights();
+    if (!hit?.blockEl || !hit.blockEl.isConnected || !collocation) return;
+    const spans = findCollocationSpansInSentence(
+      hit.sentence,
+      hit.anchorStartInSentence,
+      hit.anchorEndInSentence,
+      collocation
+    );
+    if (!spans.length) return;
+    for (const sp of spans) {
+      const range = rangeFromNormalizedSpan(
+        hit.blockEl,
+        hit.sentenceStartInBlock + sp.start,
+        hit.sentenceStartInBlock + sp.end
+      );
+      if (!range) continue;
+      const rects = Array.from(range.getClientRects?.() || []);
+      for (const r of rects) {
+        if (!r || r.width < 2 || r.height < 2) continue;
+        const pill = document.createElement("div");
+        pill.className = "ctx-word-highlight is-collocation";
+        pill.setAttribute("aria-hidden", "true");
+        pill.style.left = `${Math.round(r.left - 3)}px`;
+        pill.style.top = `${Math.round(r.top - 1)}px`;
+        pill.style.width = `${Math.round(r.width + 6)}px`;
+        pill.style.height = `${Math.round(r.height + 2)}px`;
+        document.body.appendChild(pill);
+        collocationHighlights.push(pill);
+        window.requestAnimationFrame(() => {
+          if (pill.isConnected) pill.classList.add("is-visible");
+        });
+      }
+    }
+  }
+
   function hideHighlight() {
+    clearCollocationHighlights();
     if (!highlightEl) return;
     highlightEl.classList.remove("is-visible", "is-pressing");
   }
@@ -386,10 +713,12 @@ export function createContextBubble({
       const note = useEnglish
         ? (data.noteEn || (pureEn ? pureEnText(data.note) : ""))
         : (data.note || "");
+      const chunkQuery = data.collocation ? cleanCollocationForChunk(data.collocation) : "";
       bodyHtml = `
         <p class="ctx-bubble-meaning${useEnglish ? " is-en" : ""}"${useEnglish ? ' lang="en"' : ""}>${esc(meaning)}</p>
-        ${data.collocation ? `<div class="ctx-bubble-pattern"><span class="ctx-pattern-text notranslate" translate="no" lang="en">${esc(data.collocation)}</span></div>` : ""}
+        ${data.collocation ? `<button class="ctx-bubble-pattern" type="button" data-ctx-action="open-chunk" data-chunk="${attr(chunkQuery || data.collocation)}" aria-label="${attr(`${tr("查看意群")} ${data.collocation}`)}"><span class="ctx-pattern-text notranslate" translate="no" lang="en">${esc(data.collocation)}</span><span class="ctx-pattern-arrow" aria-hidden="true">${icon("arrowUpRight")}</span></button>` : ""}
         ${note ? `<p class="ctx-bubble-note"${useEnglish ? ' lang="en"' : ""}>${esc(note)}</p>` : ""}`;
+      if (currentHit) showCollocationHighlights(currentHit, data.collocation);
     }
 
     bubbleEl.innerHTML = `<div class="ctx-bubble-inner">${headHtml}${bodyHtml}</div>`;
@@ -596,6 +925,13 @@ export function createContextBubble({
   const onContextMenu = (event) => {
     if (press || Date.now() < suppressContextUntil) {
       event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  const onSelectStart = (event) => {
+    if (press || Date.now() < suppressContextUntil) {
+      event.preventDefault();
     }
   };
 
@@ -611,6 +947,7 @@ export function createContextBubble({
   document.addEventListener("pointerup", onPointerEnd, { capture: true, passive: true });
   document.addEventListener("pointercancel", onPointerEnd, { capture: true, passive: true });
   document.addEventListener("contextmenu", onContextMenu, { capture: true });
+  document.addEventListener("selectstart", onSelectStart, { capture: true });
   document.addEventListener("scroll", onScroll, { capture: true, passive: true });
 
   return {
@@ -625,6 +962,7 @@ export function createContextBubble({
       document.removeEventListener("pointerup", onPointerEnd, { capture: true });
       document.removeEventListener("pointercancel", onPointerEnd, { capture: true });
       document.removeEventListener("contextmenu", onContextMenu, { capture: true });
+      document.removeEventListener("selectstart", onSelectStart, { capture: true });
       document.removeEventListener("scroll", onScroll, { capture: true });
     }
   };

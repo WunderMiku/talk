@@ -20,7 +20,9 @@ import {
 } from "../../js/features/theme-salon.js";
 import {
   extractSentenceAtOffset,
-  normalizeBubblePayload
+  normalizeBubblePayload,
+  findCollocationSpansInSentence,
+  cleanCollocationForChunk
 } from "../../js/features/context-bubble.js";
 import {
   isHallucinatedWord,
@@ -694,5 +696,19 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(noPattern1.collocation).toBe("");
     t.expect(noPattern1.note).toBe("");
     t.expect(noPattern2.collocation).toBe("");
+
+    // Collocation companion highlighter supports irregular verb inflections ("be" -> "been") and gapped patterns ("take ... for granted").
+    const addictedSent = "He has been addicted to video games since he was a teenager.";
+    const addIdx = addictedSent.indexOf("addicted");
+    const addSpans = findCollocationSpansInSentence(addictedSent, addIdx, addIdx + 8, "be addicted to");
+    t.expect(addSpans.map((sp) => addictedSent.slice(sp.start, sp.end))).toEqual(["been", "to"]);
+
+    const grantSent = "We often take quiet mornings for granted in busy cities.";
+    const grantIdx = grantSent.indexOf("granted");
+    const grantSpans = findCollocationSpansInSentence(grantSent, grantIdx, grantIdx + 7, "take ... for granted");
+    t.expect(grantSpans.map((sp) => grantSent.slice(sp.start, sp.end))).toEqual(["take", "for"]);
+
+    t.expect(cleanCollocationForChunk("be addicted to sth.")).toBe("be addicted to");
+    t.expect(cleanCollocationForChunk("take … for granted")).toBe("take ... for granted");
   });
 });

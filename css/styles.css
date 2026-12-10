@@ -14050,6 +14050,11 @@ html[data-lang-mode="pure-en"] .practice-natural-en {
   transform: scale(1.02);
 }
 
+.ctx-word-highlight.is-collocation {
+  background: color-mix(in srgb, var(--accent-ink, var(--ink)) 8%, transparent);
+  box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--accent-ink, var(--ink)) 30%, transparent);
+}
+
 .ctx-bubble {
   position: fixed;
   inset: auto;
@@ -14242,18 +14247,56 @@ html[data-lang-mode="pure-en"] .practice-natural-en {
 }
 
 .ctx-bubble-pattern {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
   margin-top: 11px;
   padding: 7px 10px;
+  border: 0;
   border-radius: var(--radius-sm, 10px);
   background: color-mix(in srgb, var(--text-primary, var(--ink)) 6%, transparent);
+  font-family: var(--sans);
   font-size: 12.5px;
   line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 120ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ctx-bubble-pattern:hover {
+    background: color-mix(in srgb, var(--text-primary, var(--ink)) 10%, transparent);
+  }
+  .ctx-bubble-pattern:hover .ctx-pattern-arrow {
+    color: var(--text-primary, var(--ink));
+    transform: translate(1px, -1px);
+  }
+}
+
+.ctx-bubble-pattern:active {
+  transform: scale(0.985);
 }
 
 .ctx-pattern-text {
+  min-width: 0;
   font-weight: 600;
   color: var(--text-primary, var(--ink));
+}
+
+.ctx-pattern-arrow {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  color: var(--text-secondary, var(--muted));
+  opacity: 0.72;
+  transition: color 140ms ease, transform 140ms ease, opacity 140ms ease;
+}
+
+.ctx-pattern-arrow svg {
+  width: 13px;
+  height: 13px;
 }
 
 .ctx-bubble-note {
