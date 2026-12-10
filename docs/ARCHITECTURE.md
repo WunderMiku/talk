@@ -4,6 +4,38 @@
 
 整个应用是纯静态的 HTML/CSS/JS，没有构建、没有后端。浏览器直接读模型 API，数据落在 IndexedDB 和 localStorage。
 
+## 整体分层架构
+
+```mermaid
+flowchart TB
+  subgraph Shell["App Shell（index.html + sw.js + 8 套惰性主题 CSS）"]
+    L0["L0 常驻保活工作区 (#screen .l0-pane)<br/>词典首页 · 多风格翻译 · 外刊精读入口"]
+    WS["独立工作区 (#workspace-root)<br/>精读册子 (.reader-workspace) + 伴读速查 Dock"]
+    L1["L1 推入与多层探索栈 (#layer-root)<br/>nativePushStack + 词 / 意群 / 句子 / 寻词无限叠层"]
+    OV["顶层交互浮层<br/>底部抽屉 (.sheet) · 长按语境气泡 (#context-gloss-bubble) · Undo Toast"]
+  end
+
+  subgraph Nav["统一导航与逐层回退中枢"]
+    BACK["window.__TALK_UNWIND_BACK__()<br/>气泡 → 抽屉 → 精读模态/浮坞 → 探索叠层 → 原生推入栈 → 抽屉来源恢复 → 首页"]
+  end
+
+  subgraph Core["核心调度层（js/app.js · js/model/* · js/features/*）"]
+    ROUTE["detectParadigm() 四颗粒度分流<br/>word · chunk · sentence · reverse"]
+    LOOKUP["lookup.js 编排 + stream-preview.js 渐进解析<br/>context-bubble.js 长按搭配合并高亮"]
+    LLM["js/llm-client.js 统一多协议传输层<br/>OpenAI · Anthropic Claude · Gemini · 可选联网 webSearchSpec"]
+  end
+
+  subgraph Data["本地优先分层存储（7 个 IndexedDB + 内存读镜像 + AES-GCM Vault）"]
+    IDB["talk.words.v1 · talk.kv.v1 · talk.wordbooks.v1<br/>talk.docs.v1 · talk.audio.v1 · talk.themeDecks.v1 · talk.vault.v1"]
+    SYNC["cloud-sync.js<br/>GitHub Private Gist / Google Drive appDataFolder 双向互补合并"]
+  end
+
+  Shell --> Nav
+  Shell --> Core
+  Core --> Data
+  IDB <--> SYNC
+```
+
 ## 模块结构（原生 ES Modules）
 
 入口 `index.html` 先加载静态配置与基础设施脚本（`data.js`、`theme.js`、`content.js`、`prompts.js`、`llm-client.js`、`i18n.js`、`wordbooks.js`、`doc-parser.js`、`doc-reader.js`、`native-bridge.js`），再以 `<script type="module" src="js/app.js?v=...">` 启动主应用，不需要打包器：
@@ -84,7 +116,29 @@ js/
 
 词条、意群（键前缀 `chunk:`）与句子分析全部存进 `talk.words.v1`（IndexedDB），**不设数量或过期上限**，仅在用户手动清空时删除；语境寻词多轮线程与翻译结果存进通用 IndexedDB 键值库 `talk.kv.v1`，刷新后完整恢复。
 
-语境寻词采用**自然 Markdown + `[[...]]` 行内锚点**格式（`js/model/markdown.js`）：流式输出阶段会自动吞掉末尾未闭合的 `[[`，输出完成后正文里的 `[[expression]]` 变为可点击的英文锚点（点开按词/意群/句进入独立词条或抽屉，长按可加入下方追问框）。追问时客户端会携带历史问答上下文（Anthropic / Gemini 自动合并连续同角色轮次），整条对话线程写入 `talk.kv.v1` 持久化。
+语境寻词采用**自然 Markdown + `[[...]]` 行内锚点 + `>>>` 动态追问尾标**格式（`js/model/markdown.js` + `js/views/reverse.js`）：
+- 流式输出阶段自动吞掉末尾未闭合的 `[[` 与 `>` / `>>` / `>>> ...` 尾标（同时完整保留正文里的常规单箭头 `>` 引语块，并剥离嵌套 `> >`）；
+- 输出完成后正文里的 `[[expression]]` 变为可点击的英文锚点（按词/意群/句精确进入独立词条或叠层，长按可加入下方追问框），`>>>` 尾标解析为 2–3 条上下文递进追问芯片（若模型未给出则不展示任何硬编码兜底）；
+- 支持**可选联网搜索开关**（默认关闭，仅对适配模型生效：`webSearchSpec()` 支持 Qwen 3.7/3.8-flash 等、DeepSeek、Gemini Google Search Grounding 与 Anthropic `web_search`，HTTP 400 自动降级重试，并实时展示检索进度与参考来源卡片）；
+- 追问时携带干净历史上下文（Anthropic / Gemini 自动合并连续同角色轮次），整条对话线程写入 `talk.kv.v1` 持久化；删除单条或清空线程提供 5 秒 Undo Toast 撤销恢复。
+
+## 导航栈、长按语境气泡与统一逐层回退
+
+为消除多层级浏览时的「返回直接跳回主页」或「弹窗状态打架」问题，交互分层严格遵守以下不变量：
+
+1. **L0 保活 + L1 原生多步推入栈 + 无限探索叠层**：
+   - `#screen` 内三个 `.l0-pane`（词典 / 翻译 / 精读）始终保活，切 Tab 保留草稿与滚动位置；重复点击当前已激活底部 Tab 时一键回到该模块根页。
+   - 原生壳层（`.is-native-app`）从首页进入词条 / 意群 / 句子 / 寻词时压入多步 `nativePushStack`（`#layer-root`），支持左边缘跟手右滑返回；在任意详情页继续下钻同根词、搭配、锚点或长按搭配胶囊时，在当前层之上叠加探索浮层（标题栏简洁显示 `第 N 层` / `Layer N`，词册速刷保留 `书名 · i / N`）。
+2. **抽屉来源自动恢复（`routeSheetOrigins`）**：
+   - 从「历史与书库」或「缓存管理」抽屉点开任意词条、意群、句子或寻词记录后，按返回键回到原位时自动重开原抽屉并恢复上一次停留的顶栏 Tab（历史 / 书库）。
+3. **统一逐层回退中枢（`window.__TALK_UNWIND_BACK__`）**：
+   - 顶栏返回、浏览器 `popstate`、键盘 `Escape` 与 Capacitor Android 物理返回键（`js/native-bridge.js`）全部走同一条优先级链：`关闭长按语境气泡 → 关闭非锁定底部抽屉 → 退出精读页内弹窗/伴读速查 Dock（TALK_READER.unwindBack） → 弹出最顶层探索/推入层并按需恢复来源抽屉 → 返回模块主页`。
+4. **全局长按语境气泡（`js/features/context-bubble.js`）**：
+   - 在除精读工作区（`#workspace-root`）之外的任意英文文本上长按（400ms 阈值，135ms 视觉预高亮），截取所在完整句请求 `contextBubble` 快速返回该词在当前句中的精准释义与可选搭配结构（无固定搭配则彻底隐藏）；
+   - 句内自动匹配含不规则屈折与断续槽位的伴随搭配词，同行相邻高亮通过 `mergeSameLineRects` 合并为**单条连续胶囊**，轻点气泡内搭配灰条即可直接以意群（Chunk）下钻；
+   - 支持 **L2-First（直接显示英文释义，不显示大段模糊中文）** 与 **Pure English**，内置 80 条内存 LRU 缓存，轻点外部、滚动或按返回键即时隐去。
+5. **词册内联管理**：
+   - 词汇书库内的新建、重命名、胶囊式换册、删除与一键归回均采用抽屉内联确认面板，彻底告别阻塞式 `window.prompt()` / `window.confirm()`。
 
 ## 提示词：静态前缀，动态尾巴
 
@@ -111,48 +165,92 @@ js/
 - 流式时客户端按括号深度扫描增量文本，`word`/`phonetic`/`translation`/`short`/`sentence translation`/`tone`/`structure` 这些字段一旦闭合就先渲染出来。
 - 如果供应商拒绝流式（报错或直接返回非流式 JSON），客户端**重试一次**普通的非流式请求。
 
-## 数据模型
+## 缓存与数据结构设计
 
-词条（与 `js/data.js` 的内置示例保持一致）：
+`talk.` 采用 **「内存同步读镜像 + 7 个域隔离 IndexedDB 主存储 + 轻量 localStorage UI 偏好 + AES-GCM 密钥信封」** 的四层本地优先存储架构：
 
-```text
-word, phonetic, pos, translation, short, tags[]
-origin      { original, story, era }
-stages[]    { when, label, text }        when 里的 19th century / Old English 在渲染时归一
-posGroups[] { pos, senses[] }            多词性；老缓存没有这个字段就当成单一词性
-senses[]    { zh, en, label }
-family[]    { word, pos, gloss }
-synonyms[], antonyms[], collocations[]
-examples[]  { en, zh, tag }
-memory                                   记法
+```mermaid
+flowchart LR
+  UI["视图层渲染 / O(1) 摘要统计"]
+  MEM["L1 内存读镜像 & LRU<br/>wordCache / sentenceCache (Map + WeakMap bytes)<br/>idb-kv mem Map · context-bubble 80-LRU · audioStats"]
+  IDB["L2 持久化主库（7 个独立 IndexedDB）<br/>talk.words.v1 · talk.kv.v1 · talk.wordbooks.v1<br/>talk.docs.v1 · talk.audio.v1 · talk.themeDecks.v1 · talk.vault.v1"]
+  LS["L3 轻量同步偏好（localStorage / sessionStorage）<br/>theme / lang / prefs / history / saved / sealed model & sync cfg"]
+  CLOUD["L4 多设备云同步（可选）<br/>GitHub Private Gist / Google Drive appDataFolder"]
+
+  UI <--> MEM
+  MEM <--> IDB
+  UI <--> LS
+  IDB <--> CLOUD
 ```
 
-兼容原则：新字段一律可选。缺 `posGroups` 的老缓存按「一个词性 + 原有 `senses`」渲染，不需要迁移脚本，也不需要清缓存。
+### 1. IndexedDB 分库清单（7 个域隔离数据库）
 
-## 缓存与本地存储
+| 数据库名 | 版本 | Object Store(s) | 主键（`keyPath` / 外置键） | Schema / 容量策略 | 存储内容与读写特性 |
+| --- | --- | --- | --- | --- | --- |
+| `talk.words.v1` | `v2` | `entries` | `key`（词：`normalizeWord(w)`；意群：`chunk:<normalizeChunk>`） | `WORD_CACHE_SCHEMA = 3`（兼容读取 `>= 2`），**永久保留、不设过期淘汰** | 单条双语统一缓存的单词与意群 JSON；写入时预计算并存入 `bytes` 字段，配合 `WeakMap` 实现 `wordCacheSummary()` `O(1)` 统计 |
+| `talk.words.v1` | `v2` | `sentences` | `key`（`sha1(text\|level\|detail)`，不再按语言拆分） | `SENTENCE_CACHE_SCHEMA = 2`（兼容读取 `>= 1`），软上限 `SENTENCE_LIMIT = 120` | 句子三视角切分与信息推进双语 JSON，旧版缺 `segments` 自动降级渲染 |
+| `talk.kv.v1` | `v1` | `kv` | `key`（业务键名） | 永久保留；启动时零丢失迁移旧 `localStorage` 键值，维护同步内存 `Map` 与按 key 串行写入队列 `writeChains` | `talk.reverse.threads.v1` / `talk.reverse.v2`（寻词多轮线程与首轮缓存）、`talk.translations.v3`（多风格翻译缓存）、`talk.practice.v1`（造句诊脉记录）、`talk.rss.v1`（RSS 源与全文正文缓存） |
+| `talk.wordbooks.v1` | `v1` | `store` | `id`（单快照主记录 `WB_RECORD_ID`） | 永久保留 + `localStorage` 镜像降级；零丢失归类不变式 | 默认「密集书库（`dense-stacks`）」与用户/AI 13 域自定义分册；任何删册或 AI 归类漏词/幻觉词均自动救援回「密集书库」 |
+| `talk.docs.v1` | `v1` | `docs` / `blocks` | `docHash`（全文 SHA-1）/ `cacheKey`（`docHash + blockIdx + lang`） | 最近 20 篇文档保留，支持手动删档；语言切换并发补全缺失块 | 长文精读本元信息、整篇概览（`docOverview`）与逐段精读/降阶对照缓存（`docBlock`） |
+| `talk.audio.v1` | `v1` | `audio` | 外置键：`model + voice + instruction 指纹 + text` | 单连接复用 + 内存体积统计，支持一键清空 | Qwen TTS 合成音频 `Blob`（`{ blob, at }`）；切回无指令旧配置可继续命中，换预设即时重算 |
+| `talk.themeDecks.v1` | `v1` | `decks` | `key`（版次键） | 全量保留，启动时同步入 `state.themeDecks` 内存数组 | 主题沙龙历代词展版面（与首页 `talk.themeDisplay.v1` 展示队列、`talk.themeDaily.v1` 每日一印日志解耦） |
+| `talk.vault.v1` | `v1` | `keys` | 外置键 `api-key-wrap` | `AES-256-GCM`，`extractable: false` | 用于封存/解封模型 API Key 与云同步 Token 的不可导出浏览器根密钥 |
 
-所有业务数据以 **IndexedDB 为主存储**，不设自动过期淘汰；轻量 UI 偏好留在 `localStorage`：
+### 2. localStorage / sessionStorage 与内存缓存
 
-| 位置 | 库 / 键 | 内容 | 策略 |
-| --- | --- | --- | --- |
-| IndexedDB | `talk.words.v1`（`entries` + `sentences`） | 完整词条与意群 JSON（意群键前缀 `chunk:`）及句子分析（`sha1(text\|level\|detail\|lang)`） | 永久保留；写入预存 `bytes`，`wordCacheSummary()` `O(1)` 汇总 |
-| IndexedDB | `talk.kv.v1` | 语境寻词多轮线程（`talk.reverse.threads.v1` / `talk.reverse.v2`）、翻译结果（`talk.translations.v3`，含 `.en` 键）、造句诊脉记录（`talk.practice.v1`）与 RSS 订阅源及缓存文章（`talk.rss.v1`） | 永久保留；启动时自动从旧 `localStorage` 无损迁移 |
-| IndexedDB | `talk.wordbooks.v1` | 多词汇书库（默认「密集书库」与自定义分册） | 永久保留；支持 AI 零丢失分册审计 |
-| IndexedDB | `talk.docs.v1` | 长文精读本（解析结果与分段精读缓存） | 保留最近 20 篇，支持手动删除 |
-| IndexedDB | `talk.audio.v1` | Qwen 语音音频 Blob | 复用单连接 + 内存统计缓存，可一键清空 |
-| IndexedDB | `talk.themeDecks.v1` | 主题沙龙版本库 | 全量保留；首页展示队列（`talk.themeDisplay.v1`）最多 8 版，按日自动印版记录在 `talk.themeDaily.v1` |
-| IndexedDB | `talk.vault.v1` | 解封 API key 的 AES-256-GCM `CryptoKey` | 不可导出（`extractable: false`） |
-| localStorage | `talk.model.v1` / `talk.cloudSync.v1` | 模型渠道配置（默认会话，勾选记住才写 localStorage）与云同步配置（密文 Token 经 `vault.js` 封存） | 启动时解封 |
-| localStorage | `talk.prefs.v1` | 生成深度、学习阶段、先英后中直连、寻词长度、发音引擎、缓存提示等偏好 | 自动保存 |
-| localStorage | `talk.theme.v1` / `talk.lang.v1` | 当前主题 id / 界面语言（`zh` / `en` / `pure-en`） | 启动前同步读取 |
-| localStorage | `talk.history.v1` / `talk.saved.v1` | 最近查词历史 / 收藏快照 | 与书库保持同步 |
-| localStorage | `talk.share.v1` / `talk.exampleStyles.v1` / `talk.diagnostics.v1` | 分享图勾选 / 各主题例句风格 / 脱敏诊断日志 | 轻量配置 |
+| 层级 | 键 / 结构 | 职责与淘汰策略 |
+| --- | --- | --- |
+| `localStorage`（同步首帧） | `talk.theme.v1` / `talk.lang.v1` | 主题 ID 与语言模式（`zh` / `en` / `pure-en`），首帧渲染前同步读取避免闪屏 |
+| `sessionStorage` / `localStorage` | `talk.model.v1` / `talk.cloudSync.v1` | 渠道配置与云同步配置；所有敏感密钥落盘前经 `vault.js` 封为 `sealed:v1:<iv>.<ct>`，默认仅存会话，勾选「记住密钥」才写本地 |
+| `localStorage`（轻量配置） | `talk.prefs.v1` / `talk.history.v1` / `talk.saved.v1` / `talk.share.v1` / `talk.exampleStyles.v1` / `talk.themeDisplay.v1` / `talk.themeDaily.v1` / `talk.diagnostics.v1` / `talk.cloudSync.preOverwriteBackup` | 阅读偏好（含 `reverseWebSearch`、`l2First`、`deckAutoSpeak`）、最近 10 条历史、收藏快照、分享勾选、主题例句风格、沙龙队列与脱敏诊断日志；强制覆盖同步前自动写入 `preOverwriteBackup` 兜底快照 |
+| 进程内存（运行时） | `wordCache` / `sentenceCache` / `recordByteCache` (`WeakMap`) | 启动全量预热至 `Map`，页面查词与「缓存管理」零异步阻塞、零重复 `JSON.stringify` |
+| 进程内存（LRU） | `context-bubble.js` `cache` (`Map`, `CACHE_LIMIT = 80`) | 长按语境速查按 `lang + word + sentence` 缓存最近 80 条结果，避免重复长按同句同词反复请求模型 |
 
-几条规则：
+### 3. 核心记录数据结构与双语统一合并规则
 
-- **缓存跨深度复用**：fast / standard / deep 共用同一条词条缓存，换深度不会重新请求；想换版本要点词条页的「重新生成词条」。
-- **零卡顿统计**：`word-cache.js` 采用无分配 UTF-8 字节计算 + `WeakMap` 缓存 + 增量汇总，`theme-salon.js` 直读内存 `state.themeDecks`，`tts.js` 缓存音频统计，点击「数据」页签与「缓存管理」均在毫秒级响应。
-- **数据备份**：设置 → 数据里的「缓存管理」支持查看存储占用、导出/导入 JSON、以及按类清空词条、句子、语音和主题库。
+#### (a) 词条 & 意群记录（`talk.words.v1 / entries`，`WORD_CACHE_SCHEMA = 3`）
+
+```json
+{
+  "key": "serendipity",
+  "at": 1733812800000,
+  "detail": "standard",
+  "schema": 3,
+  "bytes": 4280,
+  "gen": { "ms": 1420, "model": "qwen3.7-flash", "tokens": 980 },
+  "data": {
+    "word": "Serendipity",
+    "phonetic": "/ˌser.ənˈdɪp.ə.ti/",
+    "pos": "n.",
+    "translation": "机缘巧合；意外发现美好事物的运气",
+    "short": "The occurrence of finding valuable things not sought for",
+    "posGroups": [{ "pos": "n.", "senses": [{ "zh": "...", "en": "...", "label": "核心义" }] }],
+    "senses": [{ "zh": "...", "en": "...", "label": "核心义" }],
+    "family": [{ "word": "serendipitous", "pos": "adj.", "gloss": "...", "glossEn": "..." }],
+    "synonyms": [{ "word": "fluke", "gloss": "...", "glossEn": "..." }],
+    "antonyms": [{ "word": "design", "gloss": "...", "glossEn": "..." }],
+    "collocations": ["pure serendipity", "a stroke of serendipity"],
+    "examples": [{ "en": "...", "zh": "..." }],
+    "examplesByTheme": { "folio-press": [{ "en": "...", "zh": "..." }] },
+    "memory": "...", "memoryEn": "...",
+    "origin": { "root": "...", "story": "...", "storyEn": "...", "era": "...", "eraEn": "..." }
+  }
+}
+```
+
+- **自然大小写 vs 规范主键**：展示字段（`data.word` / `data.chunk`）保留模型给出的自然英文大小写（如 `Shakespeare`、`Kafkaesque`、`NASA`、`Achilles' heel`），而 IndexedDB 主键 `key`、收藏去重与路由匹配统一使用小写规范键（`normalizeWord` / `chunk:<normalizeChunk>`）。
+- **单条双语统一缓存（Unified Bilingual Record）**：历史拆分键（`foo::en` / `foo::pure-en`）在初始化、导入与云同步时自动经 `canonicalCacheKey()` + `mergeBilingualData()` 无损合并为唯一记录；切换 `zh` / `en` / `pure-en` 时直接按需展示对应槽位，若缺少另一侧语言则由 `supplementEntryLang()` 增量补齐并就地写回。
+- **跨深度复用与向前兼容**：`fast` / `standard` / `deep` 共用同一主键，切换深度不会作废缓存；所有新增字段一律可选，旧 schema v2 记录在读取时平滑兼容、下次写入原地升级至 v3。
+
+#### (b) 语境寻词线程（`talk.kv.v1`，`talk.reverse.threads.v1`）与云同步信封（`SYNC_SCHEMA_VERSION = 1`）
+
+- **寻词线程**：每条线程保存 `{ id, title, subject, kind, turns: [{ role, content, followups[], webSearch?, sources[], at }], updatedAt }`；`>>>` 追问尾标在落盘前已剥离进独立 `followups[]` 数组，保证历史上下文与复制正文永远干净。
+- **云同步合并策略（`js/storage/cloud-sync.js`）**：同步清单采用 `schemaVersion: 1`，拉取与合并遵循**词册并集 + 已分类优先于密集书库 + 词条深度升级与 `examplesByTheme` 主题并集 + 跨设备「有词无缓存」自动互补填充**；推/拉全量覆盖前必须经过干跑差异预检（Dry-Run Plan）与二次确认门禁，并先写 `talk.cloudSync.preOverwriteBackup` 本机快照。
+
+### 4. 性能与备份保障
+
+- **零卡顿统计**：`word-cache.js` 采用无分配 UTF-8 字节计算 + `WeakMap` 缓存 + 增量汇总，`theme-salon.js` 直读内存 `state.themeDecks`，`tts.js` 缓存音频统计，打开「数据」页签与「缓存管理」（即使含 500+ 词条）稳定在毫秒级响应。
+- **数据备份**：设置 → 数据里的「缓存管理」支持查看存储占用、全量 JSON 导入导出（自动合并双语记录），以及按类清空词条、句子、语音和主题库。
 
 ## 渠道与模型发现
 
@@ -272,7 +370,7 @@ python3 -m http.server 8080     # 或任意静态服务器
 
 ## 自动化测试
 
-`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **17 组 117 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini 与可选联网搜索 `webSearchSpec` / HTTP 400 回退）、核心工具与数据归一化、主题沙龙词册优先联动去重/每日自动一印/手动加印/返回主页随机换展、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词（含常见搭配抽屉、词册叠加关闭还原、切换语言保留复制图标 SVG、长音标动态折叠副行与顶栏「问 AI」/底栏精简、意群/屈折词形/标点与全主题收藏态实时同步）、意群、语境寻词多轮追问/模型动态上下文启发式追问（`>>>` 尾标流式隐藏与解析）/可选联网搜索开关/重试/单词表格长按上浮进入/问 AI 页内浮层不离开原词页/原生推入与桌面端对话滚动及底部输入框固定/纯英不误包注释/中文不科普中文词本身/单词·意群·整句锚点精确分流、句子三视角切分、长文精读子页面栈/语言切换自动补全缺失译注与经典外刊 A4 打印版式、词汇书库、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与减弱动态可见性、平板词条顶部人体工程学留白、原生 L1 推入/骨架屏原地过渡/返回无克隆主页闪烁、全 8 主题宽屏沙龙与三模式滑块对齐/层级对比、Folio Press 英伦辞书无默认荧光色残留、L0 三 Tab 保活草稿与 `deckAutoSpeak` 持久化、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷、后台查词与词册批量刷新防抢焦点抢页、RSS 订阅/首页固定/全文抓取直达精读、Pure English 文艺衬线字体与防方框回落，以及抽屉下拉手势关闭与每日一词动态水印回归。细节见 [TESTING.md](TESTING.md)。
+`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **18 组 121 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini 与可选联网搜索 `webSearchSpec` / HTTP 400 回退）、核心工具与自然英文大小写数据归一化、主题沙龙词册优先联动去重/每日自动一印/手动加印与仅手动切换版本、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词（含常见搭配抽屉、词册叠加关闭还原、切换语言保留复制图标 SVG、长音标动态压缩与顶栏「问 AI」/底栏精简、意群/屈折词形/标点与全主题收藏态实时同步、**全局英文句长按语境气泡与同行合并搭配高亮及意群直钻**）、意群、语境寻词多轮追问/模型动态上下文启发式追问（`>>>` 尾标流式隐藏解析与无推荐静默隐藏）/可选联网搜索开关与实时检索进度来源卡片/重试/单词表格长按上浮进入/问 AI 页内浮层不离开原词页/原生推入与桌面端对话滚动及底部输入框固定/纯英不误包注释/中文不科普中文词本身/单词·意群·整句锚点精确分流、句子三视角切分、长文精读子页面栈/语言切换自动补全缺失译注与经典外刊 A4 打印版式、词汇书库（含内联新建/重命名/换册/删册零弹窗）、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与减弱动态可见性、平板词条顶部人体工程学留白、**浏览动线全链路回归（原生多步推入栈、抽屉来源恢复、统一逐层回退 `window.__TALK_UNWIND_BACK__`、精读模态回退、重复点击激活 Tab 归位、寻词删除 5 秒撤销 Toast、记忆历史/书库顶栏 Tab）**、全 8 主题宽屏沙龙与三模式滑块对齐/层级对比、Folio Press 英伦辞书无默认荧光色残留、L0 三 Tab 保活草稿与 `deckAutoSpeak` 持久化、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷、后台查词与词册批量刷新防抢焦点抢页、RSS 订阅/首页固定/全文抓取直达精读、Pure English 文艺衬线字体与防方框回落，以及抽屉下拉手势关闭回归。细节见 [TESTING.md](TESTING.md)。
 
 ## 手工验收清单
 
