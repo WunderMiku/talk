@@ -79,6 +79,7 @@ import { createThemeSalon } from "./features/theme-salon.js";
 import { createPracticeFeature } from "./features/practice.js";
 import { createWordbookBatchLoader } from "./features/wordbook-batch.js";
 import { createRssService, formatRssDate } from "./features/rss.js";
+import { createContextBubble } from "./features/context-bubble.js";
 import { createTranslatorView } from "./views/translator.js";
 import { createStatusViews } from "./views/status.js";
 import { createWordView } from "./views/word.js";
@@ -98,7 +99,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "373"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "374"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -762,6 +763,21 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   });
   homeViewRef = homeView;
   const { renderMoods, homePage } = homeView;
+
+  const contextBubble = createContextBubble({
+    state,
+    data: DATA,
+    llm: LLM,
+    activeProfile,
+    applyProfileToSettings,
+    hasModelConfig,
+    cacheGetWord,
+    speakText,
+    openWordLayer,
+    onSuppressClick: (ms) => {
+      suppressClickUntil = Math.max(suppressClickUntil, Date.now() + Number(ms || 600));
+    }
+  });
 
   function openReaderWithArticle(article) {
     if (!article) return;
@@ -1620,6 +1636,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   function renderRoute(route, direction = "forward", { instant = false, moduleSwitch = false, restoreReturn = false, preserveOverlays = false, replace = false, returnSheet = null } = {}) {
+    contextBubble?.close?.({ immediate: true });
     if (route.name === "home" && revealMode === "normal") setRevealMode("instant-home");
     const prevRoute = state.route;
     const prevModule = state.module;
@@ -2011,6 +2028,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   function unwindBackStep() {
+    if (contextBubble?.isOpen?.()) {
+      contextBubble.close();
+      return true;
+    }
     if (state.sheetOpen) return unwindActiveSheetStep();
     if (state.wordLayers.length) {
       popWordLayer();
@@ -3443,6 +3464,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
           return;
         }
       }
+      if (contextBubble?.isOpen?.()) return;
       if (!start || Date.now() - start.at < 450) return;
       if (start.target instanceof Element && start.target.closest("input, textarea, [contenteditable]")) return;
       if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 14) return;
@@ -3504,7 +3526,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       // moved to the previous history entry, so immediately move forward
       // again while closing the overlay; otherwise the app would jump to the
       // previous page and close every layer at once.
-      if (state.sheetOpen || state.wordLayers.length || state.workspaceOpen || window.TALK_READER?.hasOpenModal?.() || window.TALK_READER?.isDocOpen?.()) {
+      if (contextBubble?.isOpen?.() || state.sheetOpen || state.wordLayers.length || state.workspaceOpen || window.TALK_READER?.hasOpenModal?.() || window.TALK_READER?.isDocOpen?.()) {
         unwindBackStep();
         suppressNextPopstate = true;
         history.forward();

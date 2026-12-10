@@ -37,6 +37,7 @@ js/
 │   ├── rss.js             RSS / Atom 订阅管理、XML 解析、网页正文自动抓取（Readability / BBC / JSON-LD）、首页来信与精读文章聚合（talk.rss.v1）
 │   ├── wordbook-batch.js  分类词册并发限流后台批量加载、分段进度条与失败重试
 │   ├── wordbook-deck.js   词册速刷非线性阻尼左右滑动手势、阈值切换与边界橡胶回弹
+│   ├── context-bubble.js  全局英文文本长按语境速查气泡（排除精读页，按需展示搭配结构，轻点外部/滚动隐去）
 │   └── share.js           分享图段落选择与 1080px PNG 合成
 └── views/
     ├── home.js            首页、每日词条、固定 RSS 编辑部来信与词单

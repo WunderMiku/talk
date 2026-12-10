@@ -377,6 +377,168 @@ suite("dictionary · word lookup", { timeout: 45_000 }, (s) => {
     t.expect(casingCheck).toEqual({ text: "Kafkaesque", transform: "none" });
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("long-pressing an English word opens contextual gloss bubble below it, hides optional collocation when absent, dismisses on outside tap, and stays disabled in Reader", async (state, t) => {
+    state.env.server.mock.queue({ task: "contextBubble" }, [
+      {
+        content: JSON.stringify({
+          word: "chance",
+          pos: "n.",
+          meaning: "偶然；巧合",
+          meaningEn: "pure luck or coincidence",
+          collocation: "by pure chance",
+          note: "强调完全出乎意料的巧遇。",
+          noteEn: "Stresses an unplanned, lucky encounter."
+        })
+      },
+      {
+        content: JSON.stringify({
+          word: "found",
+          pos: "v.",
+          meaning: "偶然发现",
+          meaningEn: "discovered unexpectedly",
+          collocation: "",
+          note: "",
+          noteEn: ""
+        })
+      }
+    ]);
+
+    const page = await state.env.newPage();
+    await page.open("/");
+    await page.fill("#search-input", "serendipity");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("word");
+    await page.waitForSelector(".example-en");
+
+    // Helper: measure exact viewport coordinates of a word inside a selector.
+    const wordCoords = async (selector, targetWord) => {
+      await page.evaluate((sel) => {
+        document.querySelector(sel)?.scrollIntoView({ block: "center", behavior: "instant" });
+      }, selector);
+      await page.waitForTimeout(80);
+      return page.evaluate(([sel, word]) => {
+        const root = document.querySelector(sel);
+        if (!root) return null;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+          const val = node.nodeValue || "";
+          const i = val.toLowerCase().indexOf(word.toLowerCase());
+          if (i >= 0) {
+            const r = document.createRange();
+            r.setStart(node, i);
+            r.setEnd(node, i + word.length);
+            const rect = r.getBoundingClientRect();
+            return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, bottom: rect.bottom };
+          }
+          node = walker.nextNode();
+        }
+        return null;
+      }, [selector, targetWord]);
+    };
+
+    // 1. Long-press a word with a collocation inside an English example sentence.
+    const firstWord = await page.evaluate(() => {
+      const txt = document.querySelector(".example-en")?.textContent || "";
+      const words = txt.match(/[A-Za-z]{4,}/g) || [];
+      return words.find((w) => w.toLowerCase() !== "serendipity") || words[0] || "";
+    });
+    const pt1 = await wordCoords(".example-en", firstWord);
+    t.expect(Boolean(pt1)).toBe(true);
+
+    await page.mouse.move(pt1.x, pt1.y);
+    await page.mouse.down();
+    await page.waitForTimeout(480);
+    await page.mouse.up();
+
+    await page.waitForSelector('#context-gloss-bubble[data-open="1"] .ctx-bubble-meaning');
+    const firstBubble = await page.evaluate(() => ({
+      meaning: document.querySelector("#context-gloss-bubble .ctx-bubble-meaning")?.textContent?.trim() || "",
+      pattern: document.querySelector("#context-gloss-bubble .ctx-pattern-text")?.textContent?.trim() || "",
+      top: document.querySelector("#context-gloss-bubble")?.getBoundingClientRect()?.top || 0,
+      placement: document.querySelector("#context-gloss-bubble")?.dataset?.placement || ""
+    }));
+    t.expect(firstBubble.meaning).toBe("偶然；巧合");
+    t.expect(firstBubble.pattern).toBe("by pure chance");
+    t.expect(firstBubble.placement === "bottom" || firstBubble.placement === "top").toBe(true);
+    if (firstBubble.placement === "bottom") {
+      t.expect(firstBubble.top >= pt1.bottom - 2).toBe(true);
+    }
+
+    // Verify request sent word + full sentence context with thinking disabled.
+    const bubbleReqs = state.env.server.mock.requests.filter((r) => {
+      const u = r?.body?.messages?.find((m) => m.role === "user")?.content || "";
+      return u.includes('"task":"contextBubble"');
+    });
+    t.expect(bubbleReqs.length).toBe(1);
+    const reqUser = JSON.parse(bubbleReqs[0].body.messages.find((m) => m.role === "user").content);
+    t.expect(reqUser.word.toLowerCase()).toBe(firstWord.toLowerCase());
+    t.expect(reqUser.sentence.length).toBeGreaterThan(firstWord.length + 5);
+
+    // 2. Clicking outside dismisses the bubble cleanly.
+    await page.mouse.click(10, 10);
+    await page.waitForFunction(() => !document.querySelector('#context-gloss-bubble[data-open="1"]'));
+
+    // 2b. Toggling L2-First re-uses the cached bilingual payload and renders clean English meaning with zero blurred Chinese!
+    await page.click('[data-action="toggle-l2-first"]');
+    const pt1L2 = await wordCoords(".example-en", firstWord);
+    await page.mouse.move(pt1L2.x, pt1L2.y);
+    await page.mouse.down();
+    await page.waitForTimeout(480);
+    await page.mouse.up();
+    await page.waitForSelector('#context-gloss-bubble[data-open="1"] .ctx-bubble-meaning');
+    const l2Bubble = await page.evaluate(() => ({
+      meaning: document.querySelector("#context-gloss-bubble .ctx-bubble-meaning")?.textContent?.trim() || "",
+      note: document.querySelector("#context-gloss-bubble .ctx-bubble-note")?.textContent?.trim() || "",
+      maskedCount: document.querySelectorAll("#context-gloss-bubble [data-l2-mask]").length,
+      hasCjk: /[\u3400-\u9fff]/.test(document.querySelector("#context-gloss-bubble .ctx-bubble-meaning")?.textContent || "")
+    }));
+    t.expect(l2Bubble).toEqual({
+      meaning: "pure luck or coincidence",
+      note: "Stresses an unplanned, lucky encounter.",
+      maskedCount: 0,
+      hasCjk: false
+    });
+    await page.mouse.click(10, 10);
+    await page.waitForFunction(() => !document.querySelector('#context-gloss-bubble[data-open="1"]'));
+    await page.click('[data-action="toggle-l2-first"]');
+
+    // 3. Long-pressing another word whose response has NO collocation omits .ctx-bubble-pattern completely.
+    const secondWord = await page.evaluate((skip) => {
+      const txt = document.querySelector(".example-en")?.textContent || "";
+      const words = txt.match(/[A-Za-z]{4,}/g) || [];
+      return words.find((w) => w.toLowerCase() !== skip.toLowerCase() && w.toLowerCase() !== "serendipity") || "";
+    }, firstWord);
+    if (secondWord) {
+      const pt2 = await wordCoords(".example-en", secondWord);
+      await page.mouse.move(pt2.x, pt2.y);
+      await page.mouse.down();
+      await page.waitForTimeout(480);
+      await page.mouse.up();
+      await page.waitForSelector('#context-gloss-bubble[data-open="1"] .ctx-bubble-meaning');
+      t.expect(await page.textContent("#context-gloss-bubble .ctx-bubble-meaning")).toBe("偶然发现");
+      t.expect(await page.locator("#context-gloss-bubble .ctx-bubble-pattern").count()).toBe(0);
+      await page.mouse.click(10, 10);
+      await page.waitForFunction(() => !document.querySelector('#context-gloss-bubble[data-open="1"]'));
+    }
+
+    // 4. Inside Intensive Reader, long-pressing English prose must NOT open #context-gloss-bubble.
+    await page.click('[data-action="module"][data-module="reader"]');
+    await page.waitForSelector(".reader-page");
+    await page.click('[data-reader-action="load-sample"]');
+    await page.waitForSelector(".pdf-en-prose p");
+    const readerPt = await wordCoords(".pdf-en-prose p", "the");
+    if (readerPt) {
+      await page.mouse.move(readerPt.x, readerPt.y);
+      await page.mouse.down();
+      await page.waitForTimeout(500);
+      await page.mouse.up();
+      t.expect(await page.locator('#context-gloss-bubble[data-open="1"]').count()).toBe(0);
+    }
+
+    t.expect(page.errors).toEqual([]);
+  });
 });
 
 suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {

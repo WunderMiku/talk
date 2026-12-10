@@ -19,6 +19,10 @@ import {
   normalizeThemeDeck
 } from "../../js/features/theme-salon.js";
 import {
+  extractSentenceAtOffset,
+  normalizeBubblePayload
+} from "../../js/features/context-bubble.js";
+import {
   isHallucinatedWord,
   normalizeSpelling,
   localizeTimelineWhen,
@@ -663,5 +667,32 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(nestedQuoteHtml.includes("&gt;")).toBe(false);
     t.expect(nestedQuoteHtml).toContain("Americano");
     t.expect(nestedQuoteHtml).toContain("Indented quote.");
+  });
+
+  s.test("context-bubble extracts full sentence around word and treats collocation as strictly optional", async (_state, t) => {
+    const para = "Dr. Smith paused. We often take quiet mornings for granted in busy cities. Later, everyone left.";
+    const idx = para.indexOf("granted");
+    t.expect(extractSentenceAtOffset(para, idx, idx + 7)).toBe("We often take quiet mornings for granted in busy cities.");
+
+    const withPattern = normalizeBubblePayload({
+      word: "granted",
+      pos: "adj.",
+      meaning: "理所当然的",
+      meaningEn: "assumed without appreciation",
+      collocation: "take ... for granted",
+      note: "固定搭配，表示把某事视为理所当然。",
+      noteEn: "Idiom meaning to undervalue something familiar."
+    }, "granted");
+    t.expect(withPattern.collocation).toBe("take ... for granted");
+    t.expect(withPattern.meaning).toBe("理所当然的");
+    t.expect(withPattern.meaningEn).toBe("assumed without appreciation");
+    t.expect(withPattern.noteEn).toBe("Idiom meaning to undervalue something familiar.");
+
+    // Empty / placeholder / bare-word collocations must normalize to empty string so UI hides the row.
+    const noPattern1 = normalizeBubblePayload({ word: "quiet", pos: "adj.", meaning: "安静的", collocation: "无", note: "暂无" }, "quiet");
+    const noPattern2 = normalizeBubblePayload({ word: "quiet", pos: "adj.", meaning: "安静的", collocation: "quiet", note: "" }, "quiet");
+    t.expect(noPattern1.collocation).toBe("");
+    t.expect(noPattern1.note).toBe("");
+    t.expect(noPattern2.collocation).toBe("");
   });
 });
