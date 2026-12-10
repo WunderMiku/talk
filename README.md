@@ -11,7 +11,7 @@
 ![backend](https://img.shields.io/badge/backend-none-0969da?style=flat-square)
 ![protocols](https://img.shields.io/badge/API-OpenAI%20%7C%20Claude%20%7C%20Gemini-1b4332?style=flat-square)
 ![themes](https://img.shields.io/badge/themes-8%20editorial%20styles-171813?style=flat-square)
-![tests](https://img.shields.io/badge/tests-18%20suites%20%C2%B7%20123%20offline-4c7a34?style=flat-square)
+![tests](https://img.shields.io/badge/tests-18%20suites%20%C2%B7%20124%20offline-4c7a34?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-555555?style=flat-square)
 
 <br>
@@ -225,7 +225,7 @@ js/views/                 首页、单词/意群/句子/寻词/翻译视图、�
 sw.js                     PWA App-Shell Service Worker（自动预缓存全部 ESM 子模块）
 vendor/                   随仓库提交的运行依赖（idb、Lenis、html-to-image）
 scripts/                  build-web.mjs / bump-build.mjs / setup-android-native.mjs / screenshots.mjs
-tests/                    单元测试 + Playwright 离线端到端测试套件（18 组 123 例，内置同源 Mock 模型服务）
+tests/                    单元测试 + Playwright 离线端到端测试套件（18 组 124 例，内置同源 Mock 模型服务）
 docs/ARCHITECTURE.md      分层架构、导航回退栈、7-IndexedDB 缓存与数据结构设计说明
 docs/TESTING.md           测试套件清单与编写指南
 ```
@@ -267,4 +267,4 @@ npm run bump           # 递增构建号并自动同步 index.html / sw.js / js/
 - **Predictable layered navigation**: keep-alive L0 tabs, multi-step native L1 push stack, drawer origin restore, unified back-unwind (`window.__TALK_UNWIND_BACK__`), inline wordbook controls, and 5-second undo delete.
 - **Native multi-protocol LLM client & 7-IDB local-first storage**: speaks **OpenAI-compatible**, **Anthropic (Claude Messages API)**, and **Google Gemini** natively from the browser with AES-256-GCM sealed key storage, optional GitHub Gist / Google Drive cloud sync, and **8 full editorial design themes** + Chinese / English / Pure English (self-hosted Fraunces + Newsreader literary serif pairing) modes.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layered architecture & cache/data-structure design, and [docs/TESTING.md](docs/TESTING.md) for the 18-suite (123-test) offline test harness.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layered architecture & cache/data-structure design, and [docs/TESTING.md](docs/TESTING.md) for the 18-suite (124-test) offline test harness.

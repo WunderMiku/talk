@@ -547,6 +547,93 @@ export function mergeReaderData(localReader, remoteReader, { mode = "merge", pri
 }
 
 /**
+ * Merges sentence analysis caches (talk.words.v1 / sentences) across devices.
+ * Preserves bilingual slots via mergeBilingualData, prefers higher schema/detail/segments,
+ * and handles overwrite mode cleanly.
+ */
+export function mergeSentenceCaches(localRecords, remoteRecords, { mode = "merge", primary = "local" } = {}) {
+  const localMap = new Map();
+  for (const r of Array.isArray(localRecords) ? localRecords : []) {
+    if (!r || typeof r !== "object" || !r.key || !r.data || typeof r.data !== "object") continue;
+    localMap.set(String(r.key).trim(), r);
+  }
+  const remoteMap = new Map();
+  for (const r of Array.isArray(remoteRecords) ? remoteRecords : []) {
+    if (!r || typeof r !== "object" || !r.key || !r.data || typeof r.data !== "object") continue;
+    remoteMap.set(String(r.key).trim(), r);
+  }
+
+  const pickRicher = (loc, rem) => {
+    const locRank = (Number(loc.schema) || 1) * 10 + detailScore(loc.detail) + (Array.isArray(loc.data?.segments) && loc.data.segments.length ? 5 : 0);
+    const remRank = (Number(rem.schema) || 1) * 10 + detailScore(rem.detail) + (Array.isArray(rem.data?.segments) && rem.data.segments.length ? 5 : 0);
+    const newerRem = (Number(rem.savedAt) || 0) > (Number(loc.savedAt) || 0);
+    const primaryRec = remRank > locRank ? rem : (locRank > remRank ? loc : (newerRem ? rem : loc));
+    const secondaryRec = primaryRec === rem ? loc : rem;
+    return {
+      key: primaryRec.key,
+      schema: Math.max(Number(loc.schema) || 1, Number(rem.schema) || 1, 2),
+      savedAt: Math.max(Number(loc.savedAt) || 0, Number(rem.savedAt) || 0) || Date.now(),
+      level: String(primaryRec.level || secondaryRec.level || "gaokao"),
+      detail: String(primaryRec.detail || secondaryRec.detail || "standard"),
+      data: mergeBilingualData(secondaryRec.data, primaryRec.data)
+    };
+  };
+
+  if (mode === "overwrite") {
+    const src = primary === "local" ? localMap : remoteMap;
+    const records = [...src.values()];
+    let added = 0;
+    let removed = 0;
+    let remoteAdded = 0;
+    let remoteRemoved = 0;
+    for (const key of src.keys()) {
+      if (!localMap.has(key)) added += 1;
+      if (!remoteMap.has(key)) remoteAdded += 1;
+    }
+    for (const key of localMap.keys()) if (!src.has(key)) removed += 1;
+    for (const key of remoteMap.keys()) if (!src.has(key)) remoteRemoved += 1;
+    return {
+      records,
+      stats: {
+        totalSentences: records.length,
+        sentencesAdded: added,
+        sentencesRemoved: removed,
+        remoteSentencesAdded: remoteAdded,
+        remoteSentencesRemoved: remoteRemoved
+      }
+    };
+  }
+
+  const allKeys = new Set([...localMap.keys(), ...remoteMap.keys()]);
+  const merged = [];
+  let added = 0;
+  let remoteAdded = 0;
+  for (const key of allKeys) {
+    const loc = localMap.get(key) || null;
+    const rem = remoteMap.get(key) || null;
+    if (loc && !rem) {
+      merged.push(loc);
+      remoteAdded += 1;
+    } else if (rem && !loc) {
+      merged.push(rem);
+      added += 1;
+    } else if (loc && rem) {
+      merged.push(pickRicher(loc, rem));
+    }
+  }
+  return {
+    records: merged,
+    stats: {
+      totalSentences: merged.length,
+      sentencesAdded: added,
+      sentencesRemoved: 0,
+      remoteSentencesAdded: remoteAdded,
+      remoteSentencesRemoved: 0
+    }
+  };
+}
+
+/**
  * Dry-Run Sync Planner — computes exact next snapshot & diff stats in memory
  * before showing the mandatory two-step confirmation UI.
  */
@@ -561,11 +648,12 @@ export function computeSyncPlan({
   const primary = direction === "push" ? "local" : "remote";
   const remoteSafe = remote && typeof remote === "object"
     ? remote
-    : { wordbooks: { version: 1, books: [] }, wordCache: [], reader: { docs: [], blocks: [] }, meta: null };
+    : { wordbooks: { version: 1, books: [] }, wordCache: [], sentenceCache: [], reader: { docs: [], blocks: [] }, meta: null };
 
   const wb = mergeWordbooks(local.wordbooks, remoteSafe.wordbooks, { mode, primary });
   const mergedTerms = wb.store.books.flatMap((b) => b.items.map((it) => it.term));
   const wc = mergeWordCaches(local.wordCache, remoteSafe.wordCache, mergedTerms, { mode, primary });
+  const sc = mergeSentenceCaches(local.sentenceCache, remoteSafe.sentenceCache, { mode, primary });
   const rd = includeReader
     ? mergeReaderData(local.reader, remoteSafe.reader, { mode, primary })
     : {
@@ -591,12 +679,14 @@ export function computeSyncPlan({
       wordCount: wb.stats.totalWords,
       bookCount: wb.stats.totalBooks,
       cacheCount: wc.stats.totalCaches,
+      sentenceCacheCount: sc.stats.totalSentences,
       readerDocCount: rd.stats.totalDocs,
       readerBlockCount: rd.stats.totalBlocks,
       includeReader: Boolean(includeReader)
     },
     wordbooks: wb.store,
     wordCache: wc.records,
+    sentenceCache: sc.records,
     reader: rd.reader
   };
 
@@ -610,10 +700,11 @@ export function computeSyncPlan({
     summary: {
       wordbooks: wb.stats,
       wordCache: wc.stats,
+      sentenceCache: sc.stats,
       reader: rd.stats,
       isDestructive: mode === "overwrite" && (
-        (direction === "pull" && (wb.stats.wordsRemoved > 0 || wc.stats.cachesRemoved > 0 || rd.stats.docsRemoved > 0)) ||
-        (direction === "push" && (wb.stats.remoteWordsRemoved > 0 || wc.stats.remoteCachesRemoved > 0 || rd.stats.remoteDocsRemoved > 0))
+        (direction === "pull" && (wb.stats.wordsRemoved > 0 || wc.stats.cachesRemoved > 0 || sc.stats.sentencesRemoved > 0 || rd.stats.docsRemoved > 0)) ||
+        (direction === "push" && (wb.stats.remoteWordsRemoved > 0 || wc.stats.remoteCachesRemoved > 0 || sc.stats.remoteSentencesRemoved > 0 || rd.stats.remoteDocsRemoved > 0))
       )
     }
   };
@@ -673,6 +764,7 @@ const GITHUB_API = "https://api.github.com";
 const GIST_MANIFEST_FILE = "talk-sync-manifest.json";
 const GIST_WORDBOOKS_FILE = "talk-sync-wordbooks.json";
 const GIST_CACHE_FILE = "talk-sync-cache.txt";
+const GIST_SENTENCES_FILE = "talk-sync-sentences.txt";
 const GIST_READER_FILE = "talk-sync-reader.txt";
 const GIST_DESCRIPTION = "talk. Cloud Sync Snapshot (private)";
 
@@ -759,6 +851,13 @@ export async function githubPullSnapshot(cfg) {
     if (Array.isArray(decoded)) wordCache = decoded;
   }
 
+  let sentenceCache = [];
+  if (files[GIST_SENTENCES_FILE]) {
+    const sentText = await readGistFileContent(files[GIST_SENTENCES_FILE], headers);
+    const decoded = await decompressJsonFromString(sentText, manifest?.encodings?.sentences || "json");
+    if (Array.isArray(decoded)) sentenceCache = decoded;
+  }
+
   let reader = { docs: [], blocks: [] };
   if (files[GIST_READER_FILE]) {
     const readerText = await readGistFileContent(files[GIST_READER_FILE], headers);
@@ -775,6 +874,7 @@ export async function githubPullSnapshot(cfg) {
       meta: manifest.meta || null,
       wordbooks,
       wordCache,
+      sentenceCache,
       reader
     }
   };
@@ -787,6 +887,8 @@ export async function githubPushSnapshot(cfg, snapshot) {
   const existingId = await findTalkGistId(token, cfg.githubGistId);
 
   const encCache = await compressJsonToString(snapshot.wordCache || []);
+  const sentencesList = Array.isArray(snapshot.sentenceCache) ? snapshot.sentenceCache : [];
+  const encSentences = sentencesList.length ? await compressJsonToString(sentencesList) : null;
   const includeReader = Boolean(snapshot.meta?.includeReader);
   const encReader = includeReader ? await compressJsonToString(snapshot.reader || { docs: [], blocks: [] }) : null;
 
@@ -796,6 +898,7 @@ export async function githubPushSnapshot(cfg, snapshot) {
     meta: snapshot.meta,
     encodings: {
       cache: encCache.encoding,
+      ...(encSentences ? { sentences: encSentences.encoding } : {}),
       ...(encReader ? { reader: encReader.encoding } : {})
     }
   };
@@ -805,6 +908,9 @@ export async function githubPushSnapshot(cfg, snapshot) {
     [GIST_WORDBOOKS_FILE]: { content: JSON.stringify(snapshot.wordbooks || { version: 1, books: [] }, null, 2) },
     [GIST_CACHE_FILE]: { content: encCache.content || "[]" }
   };
+  if (encSentences) {
+    files[GIST_SENTENCES_FILE] = { content: encSentences.content || "[]" };
+  }
   if (encReader) {
     files[GIST_READER_FILE] = { content: encReader.content || "{}" };
   }
@@ -1091,6 +1197,9 @@ export async function gdrivePullSnapshot(cfg) {
   const wordCache = envelope?.cachePayload
     ? await decompressJsonFromString(envelope.cachePayload, envelope?.encodings?.cache || "json")
     : (Array.isArray(envelope?.wordCache) ? envelope.wordCache : []);
+  const sentenceCache = envelope?.sentencesPayload
+    ? await decompressJsonFromString(envelope.sentencesPayload, envelope?.encodings?.sentences || "json")
+    : (Array.isArray(envelope?.sentenceCache) ? envelope.sentenceCache : []);
   const reader = envelope?.readerPayload
     ? await decompressJsonFromString(envelope.readerPayload, envelope?.encodings?.reader || "json")
     : (envelope?.reader || { docs: [], blocks: [] });
@@ -1104,6 +1213,7 @@ export async function gdrivePullSnapshot(cfg) {
       meta: envelope.meta || null,
       wordbooks: envelope.wordbooks || { version: 1, books: [] },
       wordCache: Array.isArray(wordCache) ? wordCache : [],
+      sentenceCache: Array.isArray(sentenceCache) ? sentenceCache : [],
       reader: reader && typeof reader === "object" ? reader : { docs: [], blocks: [] }
     }
   };
@@ -1114,6 +1224,8 @@ export async function gdrivePushSnapshot(cfg, snapshot) {
   if (!token) throw new Error("请先授权 Google Drive");
   const existing = await findGdriveFile(token);
   const encCache = await compressJsonToString(snapshot.wordCache || []);
+  const sentencesList = Array.isArray(snapshot.sentenceCache) ? snapshot.sentenceCache : [];
+  const encSentences = sentencesList.length ? await compressJsonToString(sentencesList) : null;
   const includeReader = Boolean(snapshot.meta?.includeReader);
   const encReader = includeReader ? await compressJsonToString(snapshot.reader || { docs: [], blocks: [] }) : null;
 
@@ -1123,10 +1235,12 @@ export async function gdrivePushSnapshot(cfg, snapshot) {
     meta: snapshot.meta,
     encodings: {
       cache: encCache.encoding,
+      ...(encSentences ? { sentences: encSentences.encoding } : {}),
       ...(encReader ? { reader: encReader.encoding } : {})
     },
     wordbooks: snapshot.wordbooks || { version: 1, books: [] },
     cachePayload: encCache.content,
+    ...(encSentences ? { sentencesPayload: encSentences.content } : {}),
     ...(encReader ? { readerPayload: encReader.content } : {})
   };
   const bodyJson = JSON.stringify(envelope);
@@ -1224,7 +1338,8 @@ export function parseLocalSyncBundle(rawText) {
   }
   const hasWordbooks = parsed.wordbooks && Array.isArray(parsed.wordbooks.books);
   const hasCache = Array.isArray(parsed.wordCache);
-  if (!hasWordbooks && !hasCache) {
+  const hasSentences = Array.isArray(parsed.sentenceCache);
+  if (!hasWordbooks && !hasCache && !hasSentences) {
     throw new Error("文件里没有找到 Talk 词册或缓存数据");
   }
   return {
@@ -1235,10 +1350,12 @@ export function parseLocalSyncBundle(rawText) {
       deviceName: "合并包文件",
       wordCount: hasWordbooks ? parsed.wordbooks.books.reduce((n, b) => n + (b.items?.length || 0), 0) : 0,
       cacheCount: hasCache ? parsed.wordCache.length : 0,
+      sentenceCacheCount: hasSentences ? parsed.sentenceCache.length : 0,
       includeReader: Boolean(parsed.reader?.docs?.length)
     },
     wordbooks: hasWordbooks ? parsed.wordbooks : { version: 1, books: [] },
     wordCache: hasCache ? parsed.wordCache : [],
+    sentenceCache: hasSentences ? parsed.sentenceCache : [],
     reader: parsed.reader && typeof parsed.reader === "object"
       ? { docs: Array.isArray(parsed.reader.docs) ? parsed.reader.docs : [], blocks: Array.isArray(parsed.reader.blocks) ? parsed.reader.blocks : [] }
       : { docs: [], blocks: [] }

@@ -131,6 +131,8 @@ export function createSettingsSheet({
   wordCacheStats,
   exportAllRecords = () => [],
   applySyncedRecords = async () => 0,
+  exportAllSentenceRecords = () => [],
+  applySyncedSentenceRecords = async () => 0,
   syncSavedFromWordbooks = () => {},
   themeCacheStatsSync,
   formatBytes,
@@ -996,6 +998,7 @@ export function createSettingsSheet({
     const isOverwrite = plan.mode === "overwrite";
     const wb = plan.summary.wordbooks;
     const wc = plan.summary.wordCache;
+    const sc = plan.summary.sentenceCache || { totalSentences: 0, sentencesAdded: 0, sentencesRemoved: 0, remoteSentencesAdded: 0, remoteSentencesRemoved: 0 };
     const rd = plan.summary.reader;
     const providerLabel = pending.provider === "bundle"
       ? "本地合并包"
@@ -1009,8 +1012,9 @@ export function createSettingsSheet({
 
     const addedWords = isPush ? wb.remoteWordsAdded : wb.wordsAdded;
     const removedWords = isPush ? wb.remoteWordsRemoved : wb.wordsRemoved;
-    const addedCaches = isPush ? wc.remoteCachesAdded : wc.cachesAdded;
-    const removedCaches = isPush ? wc.remoteCachesRemoved : wc.cachesRemoved;
+    const addedCaches = (isPush ? wc.remoteCachesAdded : wc.cachesAdded) + (isPush ? sc.remoteSentencesAdded : sc.sentencesAdded);
+    const removedCaches = (isPush ? wc.remoteCachesRemoved : wc.cachesRemoved) + (isPush ? sc.remoteSentencesRemoved : sc.sentencesRemoved);
+    const addedSentences = isPush ? sc.remoteSentencesAdded : sc.sentencesAdded;
     const hydratedCount = isPush ? wc.hydratedRemoteTerms : wc.hydratedLocalTerms;
     const addedDocs = isPush ? rd.remoteDocsAdded : rd.docsAdded;
     const removedDocs = isPush ? rd.remoteDocsRemoved : rd.docsRemoved;
@@ -1044,7 +1048,7 @@ export function createSettingsSheet({
         <div class="settings-card sync-diff-card">
           <div class="settings-card-head">
             <span class="settings-subhead">变更预览（尚未写入）</span>
-            <span class="mono">${wb.totalWords} 词 · ${wc.totalCaches} 缓存</span>
+            <span class="mono">${wb.totalWords} 词 · ${wc.totalCaches + sc.totalSentences} 缓存</span>
           </div>
           <div class="sync-diff-grid">
             <div class="sync-diff-item">
@@ -1055,7 +1059,7 @@ export function createSettingsSheet({
             <div class="sync-diff-item is-accent">
               <span class="sync-diff-label">缓存填充</span>
               <strong>${hydratedCount} 空白补齐</strong>
-              <small>新增 +${addedCaches} · 升级 ${wc.cachesUpgraded} · 主题例句 +${wc.themeExamplesMerged}</small>
+              <small>词条 +${isPush ? wc.remoteCachesAdded : wc.cachesAdded}${addedSentences || sc.totalSentences ? ` · 句子 +${addedSentences}` : ""} · 升级 ${wc.cachesUpgraded}</small>
             </div>
             ${plan.includeReader ? `
             <div class="sync-diff-item">
@@ -1187,10 +1191,11 @@ export function createSettingsSheet({
     const wb = window.TALK_WORDBOOKS;
     const wordbooks = wb?.exportSnapshot ? wb.exportSnapshot() : { version: 1, books: [] };
     const wordCache = exportAllRecords ? exportAllRecords() : [];
+    const sentenceCache = exportAllSentenceRecords ? exportAllSentenceRecords() : [];
     const reader = includeReader && window.TALK_READER?.exportSyncData
       ? await window.TALK_READER.exportSyncData()
       : { docs: [], blocks: [] };
-    return { wordbooks, wordCache, reader };
+    return { wordbooks, wordCache, sentenceCache, reader };
   }
 
   function saveLocalPreOverwriteBackup(local) {
@@ -2122,12 +2127,16 @@ export function createSettingsSheet({
               syncSavedFromWordbooks();
             }
             await applySyncedRecords(plan.nextSnapshot.wordCache, { mode: "merge" });
+            if (Array.isArray(plan.nextSnapshot.sentenceCache)) {
+              await applySyncedSentenceRecords(plan.nextSnapshot.sentenceCache, { mode: "merge" });
+            }
             if (plan.includeReader && window.TALK_READER?.importSyncData) {
               await window.TALK_READER.importSyncData(plan.nextSnapshot.reader, { mode: "merge" });
             }
           }
           cfg.lastSyncAt = Date.now();
-          cfg.lastSyncSummary = `推送 ${plan.nextSnapshot.meta.wordCount} 词 / ${plan.nextSnapshot.meta.cacheCount} 缓存`;
+          const sentMeta = plan.nextSnapshot.meta.sentenceCacheCount || 0;
+          cfg.lastSyncSummary = `推送 ${plan.nextSnapshot.meta.wordCount} 词 / ${plan.nextSnapshot.meta.cacheCount + sentMeta} 缓存`;
           syncStatusMessage = `已推送到云端（${cfg.lastSyncSummary}）`;
           toast("已推送到云端");
         } else {
@@ -2137,6 +2146,9 @@ export function createSettingsSheet({
             syncSavedFromWordbooks();
           }
           await applySyncedRecords(plan.nextSnapshot.wordCache, { mode: plan.mode });
+          if (Array.isArray(plan.nextSnapshot.sentenceCache)) {
+            await applySyncedSentenceRecords(plan.nextSnapshot.sentenceCache, { mode: plan.mode });
+          }
           if (plan.includeReader && window.TALK_READER?.importSyncData) {
             await window.TALK_READER.importSyncData(plan.nextSnapshot.reader, { mode: plan.mode });
           }

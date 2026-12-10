@@ -2,6 +2,7 @@ import { suite } from "../lib/harness.mjs";
 import {
   mergeWordbooks,
   mergeWordCaches,
+  mergeSentenceCaches,
   mergeReaderData,
   computeSyncPlan,
   buildGdriveAuthUrl,
@@ -211,5 +212,81 @@ suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_0
     t.expect(consolidated.records[0].key).toBe("solace");
     t.expect(consolidated.records[0].data.note).toBe("中文提示");
     t.expect(consolidated.records[0].data.noteEn).toBe("English usage note.");
+  });
+
+  s.test("mergeSentenceCaches & computeSyncPlan sync sentence-vault and bilingual sentence caches across devices", async (_state, t) => {
+    const localSent = [
+      {
+        key: "sent-hash-1",
+        schema: 2,
+        savedAt: 100,
+        level: "gaokao",
+        detail: "standard",
+        data: {
+          text: "Empty talk would lead a country astray.",
+          translation: "空谈误国。",
+          summary: "光说不干会误国。",
+          segments: [{ text: "Empty talk", role: "theme", gloss: "空谈" }]
+        }
+      }
+    ];
+    const remoteSent = [
+      {
+        key: "sent-hash-1",
+        schema: 2,
+        savedAt: 200,
+        level: "gaokao",
+        detail: "deep",
+        data: {
+          text: "Empty talk would lead a country astray.",
+          summaryEn: "Idle talk harms a nation.",
+          segments: [
+            { text: "Empty talk", role: "theme", glossEn: "idle talk" },
+            { text: " would lead a country astray.", role: "focus", glossEn: "misleads a nation" }
+          ]
+        }
+      },
+      {
+        key: "sent-hash-2",
+        schema: 2,
+        savedAt: 180,
+        level: "gaokao",
+        detail: "standard",
+        data: { text: "Hope is not a prediction.", translation: "希望不是预言。" }
+      }
+    ];
+
+    const merged = mergeSentenceCaches(localSent, remoteSent, { mode: "merge" });
+    t.expect(merged.records.length).toBe(2);
+    t.expect(merged.stats.sentencesAdded).toBe(1);
+    const s1 = merged.records.find((r) => r.key === "sent-hash-1");
+    t.expect(s1.detail).toBe("deep");
+    t.expect(s1.data.translation).toBe("空谈误国。");
+    t.expect(s1.data.summaryEn).toBe("Idle talk harms a nation.");
+
+    // computeSyncPlan routes legacy sentence: entries into sentence-vault and round-trips sentenceCache in bundles.
+    const plan = computeSyncPlan({
+      direction: "pull",
+      mode: "merge",
+      local: {
+        wordbooks: { version: 1, books: [{ id: "dense-stacks", name: "密集书库", system: true, items: [{ term: "sentence:Empty talk would lead a country astray." }] }] },
+        wordCache: [],
+        sentenceCache: localSent
+      },
+      remote: {
+        wordbooks: { version: 1, books: [{ id: "sentence-vault", name: "句本", system: true, kind: "sentences", items: [{ term: "sentence:Hope is not a prediction." }] }] },
+        wordCache: [],
+        sentenceCache: remoteSent,
+        meta: { exportedAt: new Date().toISOString() }
+      }
+    });
+    const sentBook = plan.nextSnapshot.wordbooks.books.find((b) => b.id === "sentence-vault");
+    t.expect(sentBook?.items.length).toBe(2);
+    t.expect(plan.nextSnapshot.sentenceCache.length).toBe(2);
+    t.expect(plan.nextSnapshot.meta.sentenceCacheCount).toBe(2);
+
+    const bundle = buildLocalSyncBundle({ local: { wordbooks: plan.nextSnapshot.wordbooks, wordCache: [], sentenceCache: remoteSent } });
+    const parsed = parseLocalSyncBundle(JSON.stringify(bundle));
+    t.expect(parsed.sentenceCache.length).toBe(2);
   });
 });

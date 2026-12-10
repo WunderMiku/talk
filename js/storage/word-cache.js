@@ -628,6 +628,48 @@ export function createWordCacheStore({
     return written;
   }
 
+  function exportAllSentenceRecords() {
+    return [...sentenceCache.values()]
+      .filter((entry) => entry?.key && entry?.data)
+      .map((entry) => ({
+        key: String(entry.key),
+        savedAt: Number(entry.savedAt) || 0,
+        level: String(entry.level || "gaokao"),
+        detail: String(entry.detail || "standard"),
+        schema: Number(entry.schema) || SENTENCE_CACHE_SCHEMA,
+        data: JSON.parse(JSON.stringify(entry.data))
+      }));
+  }
+
+  async function applySyncedSentenceRecords(records, { mode = "merge" } = {}) {
+    const list = Array.isArray(records) ? records : [];
+    if (mode === "overwrite") {
+      clearSentenceCache();
+    }
+    let written = 0;
+    for (const entry of list) {
+      if (!entry || typeof entry !== "object" || !entry.key || !entry.data || typeof entry.data !== "object") continue;
+      const key = String(entry.key).trim();
+      if (!key) continue;
+      const prev = sentenceCache.get(key);
+      const mergedData = prev?.data ? mergeBilingualData(prev.data, entry.data) : entry.data;
+      const record = {
+        key,
+        schema: Math.max(1, Number(prev?.schema) || 1, Number(entry.schema) || 1, SENTENCE_CACHE_SCHEMA),
+        savedAt: Math.max(Number(prev?.savedAt) || 0, Number(entry.savedAt) || 0) || Date.now(),
+        level: String(entry.level || prev?.level || "gaokao"),
+        detail: String(entry.detail || prev?.detail || "standard"),
+        data: mergedData
+      };
+      sentenceCache.set(key, record);
+      if (wordDb) {
+        try { await wordDb.put(SENTENCE_DB_STORE, record); } catch (_) { /* no-op */ }
+      }
+      written += 1;
+    }
+    return written;
+  }
+
   return {
     sentenceCache,
     initWordStore,
@@ -650,6 +692,8 @@ export function createWordCacheStore({
     importWordCache,
     exportAllRecords,
     applySyncedRecords,
+    exportAllSentenceRecords,
+    applySyncedSentenceRecords,
     wordCacheSummary,
     wordCacheStats,
     wordCacheEstimate,

@@ -49,7 +49,7 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 
 加一个场景 = 加一个 fixture，或在套件里用 `{ content: "..." }` 直接给字符串。
 
-## 套件（共 18 组 123 例）
+## 套件（共 18 组 124 例）
 
 | 套件 | 类型 | 覆盖 |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 | `llm-client.spec.mjs` | 单元 | OpenAI 兼容 / Anthropic (Claude) / Google Gemini 协议、SSE 流式、可选联网搜索 `webSearchSpec` 与 HTTP 400 自动回退、重试与扩展思考 |
 | `reader-parser.spec.mjs` | 单元 | 长文解析、标题提取、SHA-1 hash 与 `registerParser` 扩展点 |
 | `wordbooks.spec.mjs` | 单元 | 多书库迁移、导入导出、13 类学术文献标准分组归一、一键归回密集书库、独立「句本（`sentence-vault`）」自动分流迁移与 AI 零丢失分册不变式 |
-| `cloud-sync.spec.mjs` | 单元 | 词册并集与已分类优先合并、跨设备有词无缓存互补填充、深度升级与主题例句并集、精读文档可选合并及强制覆盖差异预检 |
+| `cloud-sync.spec.mjs` | 单元 | 词册与句本（`sentence-vault`）并集及已分类优先合并、跨设备有词无缓存互补填充、深度升级与主题例句并集、句子分析缓存（`sentenceCache`）双语合并与合并包往返、精读文档可选合并及强制覆盖差异预检 |
 | `shell.spec.mjs` | 单元 | 构建号同步、`sw.js` 预缓存覆盖完整性、全量 JS 语法校验、文档同步防漂移与 Android IME/键盘 Insets 校验 |
 | `word.spec.mjs` | E2E | 查词、自然英文大小写呈现、义项与例句渲染、刷新命中缓存、同根词与常见搭配抽屉、切换语言保留复制按钮 SVG、长音标动态压缩与顶栏问 AI / 底栏精简、跨词形收藏态同步、**全局英文句长按语境气泡（含同行合并搭配高亮、意群直钻、无搭配静默隐藏与精读区隔离）**、生成脚注 |
 | `chunk.spec.mjs` | E2E | 多词短语判为意群、全部区块渲染、刷新命中缓存、缓存仪表盘打开意群与重新生成/删除缓存 |
