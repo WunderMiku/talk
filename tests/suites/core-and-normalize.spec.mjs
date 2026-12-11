@@ -669,6 +669,24 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(nestedQuoteHtml.includes("&gt;")).toBe(false);
     t.expect(nestedQuoteHtml).toContain("Americano");
     t.expect(nestedQuoteHtml).toContain("Indented quote.");
+
+    // Malformed model brackets (`[[watched ... grow]`, `[[noticed that] / [[observed that]]`, `[[[witnessed]]]`) repair cleanly into separate anchors without leaking `[` or `]`.
+    const malformedSrc = [
+      "- [[watched ... grow] / seen ... grow — We've watched the races grow in popularity.",
+      "- [[witnessed] / seen — 见证转变",
+      "- [[noticed that] / [[observed that]] — 比单用 notice 正式一点",
+      "- [[[realized]]] / [come to realize]] — 逐渐意识到"
+    ].join("\n");
+    const repairedHtml = markdownLite(malformedSrc, true);
+    t.expect(repairedHtml).toContain('data-text="watched ... grow"');
+    t.expect(repairedHtml).toContain('data-text="witnessed"');
+    t.expect(repairedHtml).toContain('data-text="noticed that"');
+    t.expect(repairedHtml).toContain('data-text="observed that"');
+    t.expect(repairedHtml).toContain('data-text="realized"');
+    t.expect(repairedHtml).toContain('data-text="come to realize"');
+    t.expect(repairedHtml.includes("[watched")).toBe(false);
+    t.expect(repairedHtml.includes("[witnessed")).toBe(false);
+    t.expect(repairedHtml.includes("noticed that]")).toBe(false);
   });
 
   s.test("context-bubble extracts full sentence around word and treats collocation as strictly optional", async (_state, t) => {

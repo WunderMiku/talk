@@ -8,7 +8,7 @@
 import { esc, attr } from "../core/utils.js";
 
 export const ANCHOR_TYPES = { s: "sentence", c: "chunk", w: "word" };
-export const REVERSE_ANCHOR_RE = /\[\[([^\n]{1,140}?)\]\]/g;
+export const REVERSE_ANCHOR_RE = /\[\[([^\[\]\n]{1,140}?)\]\]/g;
 
 export function reverseAnchorWords(text) {
   return String(text || "").trim().split(/\s+/).filter(Boolean).length;
@@ -20,6 +20,7 @@ const SKIP_TERM_RE = /^(?:a|b|c|d|vs\.?|or|and|ok|no|yes|ai|ui|api|pdf|cefr|a1|a
 export function cleanBracketExpr(expr) {
   let clean = String(expr || "")
     .trim()
+    .replace(/^\[+|\]+$/g, "")
     .replace(/\*\*([^*\n]+)\*\*/g, "$1")
     .replace(/`([^`\n]+)`/g, "$1")
     .replace(POS_TAIL_RE, "")
@@ -79,8 +80,20 @@ function flattenNestedAnchorsInLine(line) {
   return out;
 }
 
+function repairMalformedAnchorsInLine(line) {
+  let s = flattenNestedAnchorsInLine(line);
+  if (!s.includes("[") || !s.includes("]")) return s;
+  // Collapse accidental triple+ brackets (e.g. [[[term]]] or [[[term]])
+  s = s.replace(/\[{3,}/g, "[[").replace(/\]{3,}/g, "]]");
+  // Repair unbalanced [[expr] missing one closing bracket (without eating valid [[expr]])
+  s = s.replace(/\[\[([^\[\]\n]{1,140}?)\](?!\])/g, "[[$1]]");
+  // Repair unbalanced [expr]] missing one opening bracket (without eating valid [[expr]])
+  s = s.replace(/(?<!\[)\[([^\[\]\n]{1,140}?)\]\]/g, "[[$1]]");
+  return s;
+}
+
 function normalizeAnchorLine(line) {
-  let out = flattenNestedAnchorsInLine(line);
+  let out = repairMalformedAnchorsInLine(line);
   if (!out.includes("[[")) return out;
   return out.replace(REVERSE_ANCHOR_RE, (full, rawInner) => {
     const raw = String(rawInner || "").trim();
@@ -106,15 +119,15 @@ function normalizeAnchorLine(line) {
 export function stripReverseAnchors(text) {
   return String(text || "")
     .split("\n")
-    .map(flattenNestedAnchorsInLine)
+    .map(repairMalformedAnchorsInLine)
     .join("\n")
     .replace(REVERSE_ANCHOR_RE, (_m, expr) => cleanBracketExpr(expr))
-    .replace(/\[\[([^\n]+?)\]\]/g, (_m, expr) => cleanBracketExpr(expr));
+    .replace(/\[\[([^\[\]\n]+?)\]\]/g, (_m, expr) => cleanBracketExpr(expr));
 }
 
 export function inlineMarkup(text) {
   const slots = [];
-  const working = flattenNestedAnchorsInLine(String(text || ""))
+  const working = repairMalformedAnchorsInLine(String(text || ""))
     .replace(REVERSE_ANCHOR_RE, (_match, expression) => {
       const clean = cleanBracketExpr(expression);
       if (!clean) return "";
@@ -122,7 +135,7 @@ export function inlineMarkup(text) {
       const index = slots.push(clean) - 1;
       return `\u0000${index}\u0000`;
     })
-    .replace(/\[\[([^\n]+?)\]\]/g, (_match, expression) => cleanBracketExpr(expression));
+    .replace(/\[\[([^\[\]\n]+?)\]\]/g, (_match, expression) => cleanBracketExpr(expression));
   let html = esc(working);
   html = html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/~~([^~\n]+)~~/g, "<del>$1</del>");
@@ -162,7 +175,7 @@ export function ensureMarkdownAnchors(source) {
       return `[[${clean}]]${trailing}`;
     };
     return replaceOutsideAnchors(line, (chunk) => {
-      let next = chunk.replace(/\[([A-Za-z][^\[\]\n]{1,140}?)\](?!\()/g, (m, raw) => {
+      let next = chunk.replace(/(?<!\[)\[([A-Za-z][^\[\]\n]{1,140}?)\](?!\]|\()/g, (m, raw) => {
         const clean = cleanBracketExpr(raw);
         if (!clean || /[\u4e00-\u9fff]/.test(clean)) return m;
         if (clean.length <= 48 && reverseAnchorWords(clean) <= 5 && !/[.!?;:]$/.test(clean) && !SKIP_TERM_RE.test(clean)) {
