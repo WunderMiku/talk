@@ -200,7 +200,7 @@ flowchart LR
 
 | 层级 | 键 / 结构 | 职责与淘汰策略 |
 | --- | --- | --- |
-| `localStorage`（同步首帧） | `talk.theme.v1` / `talk.lang.v1` | 主题 ID 与语言模式（`zh` / `en` / `pure-en`），首帧渲染前同步读取避免闪屏 |
+| `localStorage`（同步首帧） | `talk.theme.v1` / `talk.darkTheme.v1` / `talk.colorScheme.v1` / `talk.lang.v1` | 日间主题、深夜主题、明暗模式（`system` / `light` / `dark`）与语言模式（`zh` / `en` / `pure-en`），首帧渲染前同步解析 `<meta name="color-scheme">` 防白屏闪屏 |
 | `sessionStorage` / `localStorage` | `talk.model.v1` / `talk.cloudSync.v1` | 渠道配置与云同步配置；所有敏感密钥落盘前经 `vault.js` 封为 `sealed:v1:<iv>.<ct>`，默认仅存会话，勾选「记住密钥」才写本地 |
 | `localStorage`（轻量配置） | `talk.prefs.v1` / `talk.history.v1` / `talk.saved.v1` / `talk.share.v1` / `talk.exampleStyles.v1` / `talk.themeDisplay.v1` / `talk.themeDaily.v1` / `talk.diagnostics.v1` / `talk.cloudSync.preOverwriteBackup` | 阅读偏好（含 `reverseWebSearch`、`l2First`、`deckAutoSpeak`）、最近 10 条历史、收藏快照、分享勾选、主题例句风格、沙龙队列与脱敏诊断日志；强制覆盖同步前自动写入 `preOverwriteBackup` 兜底快照 |
 | 进程内存（运行时） | `wordCache` / `sentenceCache` / `recordByteCache` (`WeakMap`) | 启动全量预热至 `Map`，页面查词与「缓存管理」零异步阻塞、零重复 `JSON.stringify` |
@@ -370,7 +370,7 @@ python3 -m http.server 8080     # 或任意静态服务器
 
 ## 自动化测试
 
-`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **18 组 124 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini 与可选联网搜索 `webSearchSpec` / HTTP 400 回退）、核心工具与自然英文大小写数据归一化、主题沙龙词册优先联动去重/每日自动一印/手动加印与仅手动切换版本、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词（含常见搭配抽屉、词册叠加关闭还原、切换语言保留复制图标 SVG、长音标动态压缩与顶栏「问 AI」/底栏精简、意群/屈折词形/标点与全主题收藏态实时同步、**全局英文句长按语境气泡与同行合并搭配高亮及意群直钻**）、意群、语境寻词多轮追问/模型动态上下文启发式追问（`>>>` 尾标流式隐藏解析与无推荐静默隐藏）/可选联网搜索开关与实时检索进度来源卡片/重试/单词表格长按上浮进入/问 AI 页内浮层不离开原词页/原生推入与桌面端对话滚动及底部输入框固定/纯英不误包注释/中文不科普中文词本身/单词·意群·整句锚点精确分流、句子三视角切分、长文精读子页面栈/语言切换自动补全缺失译注与经典外刊 A4 打印版式、词汇书库（含内联新建/重命名/换册/删册零弹窗）、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与减弱动态可见性、平板词条顶部人体工程学留白、**浏览动线全链路回归（原生多步推入栈、抽屉来源恢复、统一逐层回退 `window.__TALK_UNWIND_BACK__`、精读模态回退、重复点击激活 Tab 归位、寻词删除 5 秒撤销 Toast、记忆历史/书库顶栏 Tab）**、全 8 主题宽屏沙龙与三模式滑块对齐/层级对比、Folio Press 英伦辞书无默认荧光色残留、L0 三 Tab 保活草稿与 `deckAutoSpeak` 持久化、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷、后台查词与词册批量刷新防抢焦点抢页、RSS 订阅/首页固定/全文抓取直达精读、Pure English 文艺衬线字体与防方框回落，以及抽屉下拉手势关闭回归。细节见 [TESTING.md](TESTING.md)。
+`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **18 组 125 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini 与可选联网搜索 `webSearchSpec` / HTTP 400 回退）、核心工具与自然英文大小写数据归一化、主题沙龙词册优先联动去重/每日自动一印/手动加印与仅手动切换版本、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词（含常见搭配抽屉、词册叠加关闭还原、切换语言保留复制图标 SVG、长音标动态压缩与顶栏「问 AI」/底栏精简、意群/屈折词形/标点与全主题收藏态实时同步、**全局英文句长按语境气泡与同行合并搭配高亮及意群直钻**）、意群、语境寻词多轮追问/模型动态上下文启发式追问（`>>>` 尾标流式隐藏解析与无推荐静默隐藏）/可选联网搜索开关与实时检索进度来源卡片/重试/单词表格长按上浮进入/问 AI 页内浮层不离开原词页/原生推入与桌面端对话滚动及底部输入框固定/纯英不误包注释/中文不科普中文词本身/单词·意群·整句锚点精确分流、句子三视角切分、长文精读子页面栈/语言切换自动补全缺失译注与经典外刊 A4 打印版式、词汇书库（含内联新建/重命名/换册/删册零弹窗）、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与减弱动态可见性、平板词条顶部人体工程学留白、**浏览动线全链路回归（原生多步推入栈、抽屉来源恢复、统一逐层回退 `window.__TALK_UNWIND_BACK__`、精读模态回退、重复点击激活 Tab 归位、寻词删除 5 秒撤销 Toast、记忆历史/书库顶栏 Tab）**、全 8 主题宽屏沙龙与三模式滑块对齐/层级对比、Folio Press 英伦辞书无默认荧光色残留、L0 三 Tab 保活草稿与 `deckAutoSpeak` 持久化、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷、后台查词与词册批量刷新防抢焦点抢页、RSS 订阅/首页固定/全文抓取直达精读、Pure English 文艺衬线字体与防方框回落，以及抽屉下拉手势关闭回归。细节见 [TESTING.md](TESTING.md)。
 
 ## 手工验收清单
 

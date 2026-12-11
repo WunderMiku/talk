@@ -76,7 +76,10 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(afterScroll).toBe(beforeScroll);
 
     // One-tap theme switch updates active card in place without jumping scroll.
-    await page.click('.theme-grid [data-action="theme"][data-theme="swiss-lab"]');
+    const swissCard = page.locator('.theme-grid [data-action="theme"][data-theme="swiss-lab"]');
+    await swissCard.scrollIntoViewIfNeeded();
+    const beforeThemeScroll = await page.evaluate(() => document.querySelector("#sheet-scroll")?.scrollTop || 0);
+    await swissCard.click();
     const afterTheme = await page.evaluate(() => ({
       theme: document.documentElement.dataset.theme,
       activeCard: document.querySelector('.theme-grid [data-action="theme"].is-active')?.dataset.theme || "",
@@ -84,7 +87,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     }));
     t.expect(afterTheme.theme).toBe("swiss-lab");
     t.expect(afterTheme.activeCard).toBe("swiss-lab");
-    t.expect(afterTheme.scrollTop).toBe(beforeScroll);
+    t.expect(afterTheme.scrollTop).toBe(beforeThemeScroll);
     t.expect(page.errors).toEqual([]);
   });
 

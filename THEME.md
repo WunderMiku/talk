@@ -20,7 +20,7 @@ in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); this file only covers themes.
 Load order in `index.html`: `css/styles.css` → `css/theme.css` →
 `css/themes/still.css` → `css/themes/constructivist.css` → `css/themes/swiss-lab.css` →
 `css/themes/topo-acid.css` → `css/themes/archive-grid.css` → `css/themes/retro-stub.css` →
-`css/themes/folio-press.css` (all theme sheets ship with `media="not all"` and only the active theme unlocks to `media="all"`) → `css/print-reader.css` (also lazy-loaded `media="not all"` until the Intensive Reader opens — never put shared drawer/shell styles here) → `css/pure-en-serif.css` → `css/native-app.css`,
+`css/themes/folio-press.css` → `css/themes/nocturne.css` (all theme sheets ship with `media="not all"` and only the active theme unlocks to `media="all"`) → `css/print-reader.css` (also lazy-loaded `media="not all"` until the Intensive Reader opens — never put shared drawer/shell styles here) → `css/pure-en-serif.css` → `css/native-app.css`,
 then `js/data.js`, `js/theme.js`, `js/content.js`, `js/prompts.js`, `js/llm-client.js`,
 `js/i18n.js`, `vendor/idb.js`, `js/wordbooks.js`, `js/doc-parser.js`, `js/doc-reader.js`,
 `js/native-bridge.js`, and `<script type="module" src="js/app.js">`. Theme files therefore
@@ -60,22 +60,25 @@ The one-tap theme grid in **设置 → 外观** is generated from the registry, 
 change is needed. Selection is stored in `talk.theme.v1`; `js/theme.js` applies it
 before the app renders and updates the browser `theme-color` meta tag.
 
-## The eight themes
+## Light & Dark themes (8 light + Nocturne night mode)
+
+Light and dark themes are managed as two separate tracks in **设置 → 外观**, controlled by `talk.colorScheme.v1` (`system` / `light` / `dark`), `talk.theme.v1` (daytime theme), and `talk.darkTheme.v1` (nighttime theme), with flash-free `<meta name="color-scheme" content="light dark">` boot and live OS `prefers-color-scheme` sync.
 
 Constructivist carries one piece of art beyond type and colour: a red silhouette of a
 monumental figure, traced from the 80th anniversary emblem and set into the
 bottom corner as a multiply-blended watermark.
 
-| id | label | voice | geometry |
-| --- | --- | --- | --- |
-| `paper` | Paper | paper and highlighter, the default | soft radii, quiet rules |
-| `still` | Still | minimal modern: whitespace, one ink, soft shadows | hairline cards, 14-20px radii, press-scale feedback |
-| `constructivist` | Constructivist | red/black poster, diagonal blocks | hard cuts, stamps |
-| `swiss-lab` | Swiss Lab | lab index, cool and clinical | hairlines, ticks, numbering |
-| `topo-acid` | Topo Acid | industrial field terminal | square, cut corners, one signal yellow |
-| `archive-grid` | Archive Grid | analysis OS windows, paper + one acid green | square windows, mono labels, scan line |
-| `retro-stub` | Retro Stub | ticket stubs and collage, cream + teal + one red stamp | cut corners, double rules, perforations |
-| `folio-press` | Folio Press | British dictionary press: warm rag paper, racing green, claret & gilt | crisp bookplate radii, double rules, self-hosted literary serifs |
+| id | label | mode | voice | geometry |
+| --- | --- | --- | --- | --- |
+| `paper` | Paper | light | paper and highlighter, the default | soft radii, quiet rules |
+| `still` | Still | light | minimal modern: whitespace, one ink, soft shadows | hairline cards, 14-20px radii, press-scale feedback |
+| `constructivist` | Constructivist | light | red/black poster, diagonal blocks | hard cuts, stamps |
+| `swiss-lab` | Swiss Lab | light | lab index, cool and clinical | hairlines, ticks, numbering |
+| `topo-acid` | Topo Acid | light | industrial field terminal | square, cut corners, one signal yellow |
+| `archive-grid` | Archive Grid | light | analysis OS windows, paper + one acid green | square windows, mono labels, scan line |
+| `retro-stub` | Retro Stub | light | ticket stubs and collage, cream + teal + one red stamp | cut corners, double rules, perforations |
+| `folio-press` | Folio Press | light | British dictionary press: warm rag paper, racing green, claret & gilt | crisp bookplate radii, double rules, self-hosted literary serifs |
+| `nocturne` | Nocturne | dark | midnight study: warm charcoal paper (`#121412`), parchment ink (`#e5e1d5`), sage green & brass | low-glare dark surfaces across all workspaces; print/PDF stays light paper |
 
 Topo Acid is the most opinionated one, so it is the best example of what a theme
 may own: it flattens every radius with a single `[data-theme="topo-acid"] *`

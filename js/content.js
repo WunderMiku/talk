@@ -640,3 +640,36 @@ window.TALK_CONTENT.themeCopy["folio-press"] = {
     ]
   }
 };
+
+window.TALK_CONTENT.themeCopy.nocturne = {
+  home: {
+    eyebrow: "NOCTURNE · NIGHT READING",
+    titleLead: "夜读，",
+    titleAccent: "静思。",
+    lede: "调暗纸面、放轻对比——在安静的夜色里，把每个词和句子慢慢读透。",
+    searchKicker: "夜览检字",
+    searchPlaceholder: "查一个词、一句搭配，或此刻想表达的语境…",
+    recentLabel: "灯下近阅",
+    dailySectionKicker: "今夜一词",
+    dailySectionTitle: "每日一词",
+    moodSectionKicker: "按语境漫游",
+    moodSectionTitle: "夜读词展",
+    footerLeft: "夜色安静，词义清晰",
+    footerRight: "深夜书房 · 低眩光排印"
+  },
+  translator: {
+    kicker: "多语域改写 · 中 / EN",
+    titleLead: "一句话，",
+    titleAccent: "换种语调。",
+    lede: "不打扰原意，只在克制与自然之间，找到最贴切的那一种说法。",
+    inputPlaceholder: "写下一句想推敲的中文或英文…",
+    empty: "它会安静排出五种不同语域的版本。"
+  },
+  themeSalon: {
+    kicker: "夜读 · 主题沙龙",
+    brand: "NOCTURNE",
+    masthead: "NIGHT STUDY",
+    editionLabel: "夜读特辑",
+    leadLabel: "NOCTURNE"
+  }
+};

@@ -13,7 +13,10 @@
  */
 (function () {
   const STORAGE_KEY = "talk.theme.v1";
+  const DARK_STORAGE_KEY = "talk.darkTheme.v1";
+  const SCHEME_STORAGE_KEY = "talk.colorScheme.v1";
   const DEFAULT_THEME = "paper";
+  const DEFAULT_DARK_THEME = "nocturne";
 
   const themes = {
     still: {
@@ -97,6 +100,7 @@
     "folio-press": {
       id: "folio-press",
       label: "Folio Press",
+      mode: "light",
       themeColor: "#f6f1e6",
       accent: "#1c4a38",
       accentFill: "#1c4a38",
@@ -104,11 +108,72 @@
       copyKey: "folio-press",
       description: "英伦辞书：温润书纸、英国赛车绿与经典衬线排印",
       exampleStyle: "克制优雅、注重措辞分寸的英式书面英语"
+    },
+    nocturne: {
+      id: "nocturne",
+      label: "Nocturne",
+      mode: "dark",
+      themeColor: "#121412",
+      accent: "#7ecba5",
+      accentFill: "#4e9a76",
+      css: "css/themes/nocturne.css",
+      copyKey: "nocturne",
+      description: "深夜书房：温润暗炭纸、暖米白字与夜松绿点缀",
+      exampleStyle: "沉静、从容、适合夜读的现代书面英语"
     }
   };
 
+  function isDarkThemeId(id) {
+    return themes[id]?.mode === "dark";
+  }
+
   function list() {
     return Object.values(themes);
+  }
+
+  function lightThemes() {
+    return Object.values(themes).filter((t) => t.mode !== "dark");
+  }
+
+  function darkThemes() {
+    return Object.values(themes).filter((t) => t.mode === "dark");
+  }
+
+  function systemPrefersDark() {
+    try {
+      return Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getColorScheme() {
+    try {
+      const saved = localStorage.getItem(SCHEME_STORAGE_KEY);
+      if (saved === "light" || saved === "dark") return saved;
+    } catch (_) { /* ignore */ }
+    return "system";
+  }
+
+  function isDark() {
+    const scheme = getColorScheme();
+    return scheme === "dark" || (scheme === "system" && systemPrefersDark());
+  }
+
+  function selectedLightTheme() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved && themes[saved] && !isDarkThemeId(saved)) return saved;
+    } catch (_) { /* ignore */ }
+    return DEFAULT_THEME;
+  }
+
+  function selectedDarkTheme() {
+    try {
+      const saved = localStorage.getItem(DARK_STORAGE_KEY);
+      if (saved && themes[saved] && isDarkThemeId(saved)) return saved;
+    } catch (_) { /* ignore */ }
+    return DEFAULT_DARK_THEME;
   }
 
   function metaOf(id) {
@@ -149,28 +214,115 @@
     });
   }
 
-  function apply(id) {
+  const schemeListeners = new Set();
+
+  function emitThemeChange(theme) {
+    const detail = { theme, scheme: getColorScheme(), isDark: theme.mode === "dark" };
+    schemeListeners.forEach((fn) => {
+      try { fn(detail); } catch (_) { /* ignore */ }
+    });
+    try {
+      window.dispatchEvent(new CustomEvent("talk:theme-change", { detail }));
+    } catch (_) { /* ignore */ }
+  }
+
+  function syncColorSchemeMeta(scheme, darkActive) {
+    const metaCs = document.querySelector('meta[name="color-scheme"]');
+    if (metaCs) metaCs.setAttribute("content", scheme === "system" ? "light dark" : scheme);
+    document.documentElement.dataset.colorScheme = darkActive ? "dark" : "light";
+  }
+
+  function activateTheme(id) {
     const theme = metaOf(id);
     ensureStyles(theme);
     syncThemeStyles(theme);
     document.documentElement.dataset.theme = theme.id;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", theme.themeColor);
-    try { localStorage.setItem(STORAGE_KEY, theme.id); } catch (_) { /* no-op */ }
+    syncColorSchemeMeta(getColorScheme(), theme.mode === "dark");
+    emitThemeChange(theme);
     return theme;
   }
 
+  function apply(id, { syncScheme = true } = {}) {
+    const theme = metaOf(id);
+    const dark = theme.mode === "dark";
+    try {
+      if (dark) localStorage.setItem(DARK_STORAGE_KEY, theme.id);
+      else localStorage.setItem(STORAGE_KEY, theme.id);
+      if (syncScheme) {
+        const curScheme = getColorScheme();
+        if (dark && !isDark()) {
+          localStorage.setItem(SCHEME_STORAGE_KEY, "dark");
+        } else if (!dark && isDark()) {
+          localStorage.setItem(SCHEME_STORAGE_KEY, "light");
+        } else if (curScheme === "light" && dark) {
+          localStorage.setItem(SCHEME_STORAGE_KEY, "dark");
+        } else if (curScheme === "dark" && !dark) {
+          localStorage.setItem(SCHEME_STORAGE_KEY, "light");
+        }
+      }
+    } catch (_) { /* no-op */ }
+    return activateTheme(theme.id);
+  }
+
+  function setColorScheme(next) {
+    const scheme = next === "light" || next === "dark" ? next : "system";
+    try {
+      if (scheme === "system") localStorage.removeItem(SCHEME_STORAGE_KEY);
+      else localStorage.setItem(SCHEME_STORAGE_KEY, scheme);
+    } catch (_) { /* no-op */ }
+    const dark = scheme === "dark" || (scheme === "system" && systemPrefersDark());
+    return activateTheme(dark ? selectedDarkTheme() : selectedLightTheme());
+  }
+
+  function syncFromState() {
+    const dark = isDark();
+    return activateTheme(dark ? selectedDarkTheme() : selectedLightTheme());
+  }
+
+  function onSchemeChange(fn) {
+    if (typeof fn !== "function") return () => {};
+    schemeListeners.add(fn);
+    return () => schemeListeners.delete(fn);
+  }
+
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved && themes[saved]) apply(saved);
+    syncFromState();
   } catch (_) { /* no-op */ }
+
+  try {
+    const mql = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+    if (mql) {
+      const onMediaChange = () => {
+        if (getColorScheme() === "system") syncFromState();
+      };
+      if (typeof mql.addEventListener === "function") mql.addEventListener("change", onMediaChange);
+      else if (typeof mql.addListener === "function") mql.addListener(onMediaChange);
+    }
+    window.addEventListener("storage", (e) => {
+      if (e.key === SCHEME_STORAGE_KEY || e.key === STORAGE_KEY || e.key === DARK_STORAGE_KEY) {
+        syncFromState();
+      }
+    });
+  } catch (_) { /* ignore */ }
 
   window.TALK_THEME = {
     themes,
     list,
+    lightThemes,
+    darkThemes,
     metaOf,
     current,
     apply,
-    DEFAULT_THEME
+    getColorScheme,
+    setColorScheme,
+    isDark,
+    systemPrefersDark,
+    selectedLightTheme,
+    selectedDarkTheme,
+    onSchemeChange,
+    DEFAULT_THEME,
+    DEFAULT_DARK_THEME
   };
 })();

@@ -737,9 +737,37 @@ export function createSettingsSheet({
       </details>`;
   }
 
+  function renderThemeCardHtml(theme, currentThemeId, savedLightId, savedDarkId) {
+    const active = currentThemeId === theme.id;
+    const isDarkCard = theme.mode === "dark";
+    const standby = !active && (isDarkCard ? savedDarkId === theme.id : savedLightId === theme.id);
+    const accentSwatch = theme.accentFill || theme.accent || "#171813";
+    const baseSwatch = theme.themeColor && theme.themeColor !== accentSwatch ? theme.themeColor : "#efe5cf";
+    const stateLabel = active ? "使用中" : (standby ? (isDarkCard ? "深夜默认" : "日间默认") : "");
+    return `<button class="theme-card${active ? " is-active" : ""}${standby ? " is-standby" : ""}" type="button" role="listitem" data-action="theme" data-theme="${attr(theme.id)}" data-theme-mode="${isDarkCard ? "dark" : "light"}" aria-pressed="${active}">
+      <span class="theme-card-bar" aria-hidden="true">
+        <i class="bar-bg" style="background:${attr(baseSwatch)}"></i>
+        <i class="bar-accent" style="background:${attr(accentSwatch)}"></i>
+      </span>
+      <span class="theme-card-head">
+        <strong>${esc(theme.label)}</strong>
+        <span class="theme-card-state">${esc(stateLabel)}</span>
+      </span>
+      <small>${esc(theme.description || "")}</small>
+    </button>`;
+  }
+
   function appearanceSettingsHtml(draft) {
     const lang = window.TALK_I18N?.lang || "zh";
-    const currentThemeId = window.TALK_THEME.current().id;
+    const themeApi = window.TALK_THEME;
+    const currentThemeId = themeApi.current().id;
+    const scheme = themeApi.getColorScheme ? themeApi.getColorScheme() : "system";
+    const sysDark = themeApi.systemPrefersDark ? themeApi.systemPrefersDark() : false;
+    const savedLightId = themeApi.selectedLightTheme ? themeApi.selectedLightTheme() : "paper";
+    const savedDarkId = themeApi.selectedDarkTheme ? themeApi.selectedDarkTheme() : "nocturne";
+    const lightList = themeApi.lightThemes ? themeApi.lightThemes() : Object.values(themeApi.themes);
+    const darkList = themeApi.darkThemes ? themeApi.darkThemes() : [];
+    const sysNote = sysDark ? "当前系统：深色" : "当前系统：浅色";
     return `
       <section class="settings-card">
         <div class="settings-block">
@@ -753,32 +781,40 @@ export function createSettingsSheet({
             <button class="level-chip${lang === "pure-en" ? " active" : ""}" type="button" data-action="lang" data-lang="pure-en" aria-pressed="${lang === "pure-en"}">Pure English</button>
           </div>
         </div>
+        <div class="settings-card-divider"></div>
+        <div class="settings-block">
+          <div class="settings-row-label">
+            <strong>明暗模式</strong>
+            <span>浅色与深夜主题分开配置 · ${sysNote}</span>
+          </div>
+          <div class="level-row compact" role="group" aria-label="明暗模式">
+            <button class="level-chip${scheme === "system" ? " active" : ""}" type="button" data-action="color-scheme" data-scheme="system" aria-pressed="${scheme === "system"}">跟随系统</button>
+            <button class="level-chip${scheme === "light" ? " active" : ""}" type="button" data-action="color-scheme" data-scheme="light" aria-pressed="${scheme === "light"}">浅色</button>
+            <button class="level-chip${scheme === "dark" ? " active" : ""}" type="button" data-action="color-scheme" data-scheme="dark" aria-pressed="${scheme === "dark"}">深夜</button>
+          </div>
+        </div>
       </section>
 
       <section class="settings-card">
         <div class="settings-card-head">
-          <span class="settings-subhead">外观主题</span>
-          <span class="mono">点选即切换</span>
+          <span class="settings-subhead">浅色主题</span>
+          <span class="mono">日间使用</span>
         </div>
-        <div class="theme-grid" role="list" aria-label="外观主题">
-          ${Object.values(window.TALK_THEME.themes).map((theme) => {
-            const active = currentThemeId === theme.id;
-            const accentSwatch = theme.accentFill || theme.accent || "#171813";
-            const baseSwatch = theme.themeColor && theme.themeColor !== accentSwatch ? theme.themeColor : "#efe5cf";
-            return `<button class="theme-card${active ? " is-active" : ""}" type="button" role="listitem" data-action="theme" data-theme="${attr(theme.id)}" aria-pressed="${active}">
-              <span class="theme-card-bar" aria-hidden="true">
-                <i class="bar-bg" style="background:${attr(baseSwatch)}"></i>
-                <i class="bar-accent" style="background:${attr(accentSwatch)}"></i>
-              </span>
-              <span class="theme-card-head">
-                <strong>${esc(theme.label)}</strong>
-                <span class="theme-card-state">${active ? "使用中" : ""}</span>
-              </span>
-              <small>${esc(theme.description || "")}</small>
-            </button>`;
-          }).join("")}
+        <div class="theme-grid" role="list" aria-label="浅色主题">
+          ${lightList.map((theme) => renderThemeCardHtml(theme, currentThemeId, savedLightId, savedDarkId)).join("")}
         </div>
       </section>
+
+      ${darkList.length ? `
+      <section class="settings-card">
+        <div class="settings-card-head">
+          <span class="settings-subhead">深夜主题</span>
+          <span class="mono">夜读低眩光</span>
+        </div>
+        <div class="theme-grid" role="list" aria-label="深夜主题">
+          ${darkList.map((theme) => renderThemeCardHtml(theme, currentThemeId, savedLightId, savedDarkId)).join("")}
+        </div>
+      </section>` : ""}
 
       <section class="settings-card">
         <div class="settings-card-head">
@@ -1722,24 +1758,43 @@ export function createSettingsSheet({
             : "界面已切换为中文"
       );
     },
-    theme({ event, target }) {
+    "color-scheme"({ event, target }) {
       event.preventDefault();
-      const nextTheme = target.dataset.theme;
-      if (!nextTheme || window.TALK_THEME.current().id === nextTheme) return;
-      window.TALK_THEME.apply(nextTheme);
+      const next = target.dataset.scheme || "system";
+      const themeApi = window.TALK_THEME;
+      if (!themeApi?.setColorScheme) return;
+      themeApi.setColorScheme(next);
       applyContentCopy();
       refreshThemedPage();
       if (state.route?.name === "word") {
         const current = getWord(state.route);
         if (current) scheduleThemeExamples(current);
       }
-      // Update theme cards & sheet chrome in place so scroll position never jumps.
-      $$('[data-action="theme"]').forEach((card) => {
-        const active = card.dataset.theme === nextTheme;
+      const curId = themeApi.current().id;
+      const curScheme = themeApi.getColorScheme();
+      const savedLight = themeApi.selectedLightTheme?.() || "paper";
+      const savedDark = themeApi.selectedDarkTheme?.() || "nocturne";
+      const isEn = Boolean(window.TALK_I18N?.isEnglish);
+      $$('[data-action="color-scheme"]', overlayRoot).forEach((btn) => {
+        const on = btn.dataset.scheme === curScheme;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", String(on));
+      });
+      $$('[data-action="theme"]', overlayRoot).forEach((card) => {
+        const active = card.dataset.theme === curId;
+        const isDarkCard = card.dataset.themeMode === "dark";
+        const standby = !active && (isDarkCard ? savedDark === card.dataset.theme : savedLight === card.dataset.theme);
         card.classList.toggle("is-active", active);
+        card.classList.toggle("is-standby", standby);
         card.setAttribute("aria-pressed", String(active));
         const badge = $(".theme-card-state", card);
-        if (badge) badge.textContent = active ? (window.TALK_I18N?.isEnglish ? "In use" : "使用中") : "";
+        if (badge) {
+          badge.textContent = active
+            ? (isEn ? "In use" : "使用中")
+            : standby
+              ? (isDarkCard ? (isEn ? "Night" : "深夜默认") : (isEn ? "Day" : "日间默认"))
+              : "";
+        }
       });
       const settingsCopy = copyFor("settings");
       const sheetTitle = $(".sheet-title", overlayRoot);
@@ -1750,7 +1805,56 @@ export function createSettingsSheet({
       $$('[data-action="settings-tab"]', overlayRoot).forEach((btn) => {
         if (tabLabelMap[btn.dataset.tab]) btn.textContent = tabLabelMap[btn.dataset.tab];
       });
-      if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(overlayRoot || document.body);
+      if (isEn) window.TALK_I18N.apply(overlayRoot || document.body);
+    },
+    theme({ event, target }) {
+      event.preventDefault();
+      const nextTheme = target.dataset.theme;
+      if (!nextTheme || window.TALK_THEME.current().id === nextTheme) return;
+      const themeApi = window.TALK_THEME;
+      themeApi.apply(nextTheme);
+      applyContentCopy();
+      refreshThemedPage();
+      if (state.route?.name === "word") {
+        const current = getWord(state.route);
+        if (current) scheduleThemeExamples(current);
+      }
+      const curScheme = themeApi.getColorScheme ? themeApi.getColorScheme() : "system";
+      const savedLight = themeApi.selectedLightTheme ? themeApi.selectedLightTheme() : "paper";
+      const savedDark = themeApi.selectedDarkTheme ? themeApi.selectedDarkTheme() : "nocturne";
+      const isEn = Boolean(window.TALK_I18N?.isEnglish);
+      // Update scheme pills, theme cards & sheet chrome in place so scroll position never jumps.
+      $$('[data-action="color-scheme"]', overlayRoot).forEach((btn) => {
+        const on = btn.dataset.scheme === curScheme;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", String(on));
+      });
+      $$('[data-action="theme"]').forEach((card) => {
+        const active = card.dataset.theme === nextTheme;
+        const isDarkCard = card.dataset.themeMode === "dark";
+        const standby = !active && (isDarkCard ? savedDark === card.dataset.theme : savedLight === card.dataset.theme);
+        card.classList.toggle("is-active", active);
+        card.classList.toggle("is-standby", standby);
+        card.setAttribute("aria-pressed", String(active));
+        const badge = $(".theme-card-state", card);
+        if (badge) {
+          badge.textContent = active
+            ? (isEn ? "In use" : "使用中")
+            : standby
+              ? (isDarkCard ? (isEn ? "Night" : "深夜默认") : (isEn ? "Day" : "日间默认"))
+              : "";
+        }
+      });
+      const settingsCopy = copyFor("settings");
+      const sheetTitle = $(".sheet-title", overlayRoot);
+      if (sheetTitle) sheetTitle.textContent = settingsCopy.title;
+      const sheetKicker = $(".sheet-head .mono", overlayRoot);
+      if (sheetKicker) sheetKicker.textContent = settingsCopy.kicker;
+      const tabLabelMap = Object.fromEntries(settingsCopy.tabs || []);
+      $$('[data-action="settings-tab"]', overlayRoot).forEach((btn) => {
+        if (tabLabelMap[btn.dataset.tab]) btn.textContent = tabLabelMap[btn.dataset.tab];
+      });
+      if (isEn) window.TALK_I18N.apply(overlayRoot || document.body);
     },
     async "copy-diagnostics"() {
       const text = diagText();
