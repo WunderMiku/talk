@@ -11,7 +11,7 @@
 ![backend](https://img.shields.io/badge/backend-none-0969da?style=flat-square)
 ![protocols](https://img.shields.io/badge/API-OpenAI%20%7C%20Claude%20%7C%20Gemini-1b4332?style=flat-square)
 ![themes](https://img.shields.io/badge/themes-8%20light%20%2B%20Nocturne%20dark-171813?style=flat-square)
-![tests](https://img.shields.io/badge/tests-18%20suites%20%C2%B7%20125%20offline-4c7a34?style=flat-square)
+![tests](https://img.shields.io/badge/tests-18%20suites%20%C2%B7%20128%20offline-4c7a34?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-555555?style=flat-square)
 
 <br>
@@ -86,7 +86,7 @@
   <img src="docs/screenshots/spotlight-workspaces.jpg" width="920" alt="talk. 外刊精读伴读浮坞与多风格并行译稿工作区">
 </p>
 
-- **外刊精读本**：粘贴长文 / Markdown 或从 **RSS 订阅源**一键抓取全文，进入独立精读册子（支持原文/降阶对照、「专注英文」遮罩、切换语言自动并发补全缺失译注与 A4 装订 PDF 导出）；轻点生词唤起底部伴读浮坞，不打断阅读流即可查词并收入书库。
+- **外刊精读本**：粘贴长文 / Markdown 或从 **RSS 订阅源**一键抓取全文，进入独立精读册子（支持原文/降阶对照、「专注英文」遮罩、切换语言自动并发补全缺失译注与 A4 装订 PDF 导出）；轻点生词唤起底部伴读浮坞，不打断阅读流即可查词并收入书库；顶栏细进度条随滚动显示**阅读进度**、重新打开自动回到上次读到的位置，**Aa 面板**可调字号 / 行距 / 字体（无衬线·衬线）/ 窄栏版心，浮坞「划线」支持 3 色荧光笔与批注（随精读文档云同步，可在「我的批注」中定位 / 编辑 / 删除）。
 - **多风格翻译台**：一句话一次并行产出最多 5 种语域（极简口语 / 地道习语 / 书面正式 / 网络流行 / 优雅文句），未勾选风格不写入提示词，实打实省 Token，自动 / 中→英 / 英→英结果永久缓存本地。
 - **首页轻仪式**：极简每日一词（自动屏蔽贬义词 + 东西方节日彩蛋）、首页固定 RSS 编辑部来信，以及 AI 策展「主题词展」（联动词册未展词汇且仅手动翻版）与 1080px 分享长图。
 
@@ -216,7 +216,7 @@ js/theme.js               八套主题注册表与惰性 CSS 激活
 js/i18n.js                中文 / English / Pure English 三档语言映射与沉浸模式
 js/wordbooks.js           词汇书库引擎（多书库、AI 零丢失分册、导入导出）
 js/doc-parser.js          长文精读解析器（Markdown / 纯文本）
-js/doc-reader.js          长文精读子页面工作区、多语言缺失译注自动补全、行内速查 Dock 与 PDF 导出
+js/doc-reader.js          长文精读子页面工作区、多语言缺失译注自动补全、行内速查 Dock、阅读进度与位置记忆、Aa 排版面板、划线批注与 PDF 导出
 js/native-bridge.js       Capacitor Android 原生返回键、状态栏与恢复重绘桥接
 js/core/                  通用工具、图标、脱敏诊断日志与 data-action 分发器
 js/storage/               AES-GCM 密钥封存、设置/历史、通用 IndexedDB KV、词条/句子统一双语缓存与云同步引擎
@@ -226,7 +226,7 @@ js/views/                 首页、单词/意群/句子/寻词/翻译视图、�
 sw.js                     PWA App-Shell Service Worker（自动预缓存全部 ESM 子模块）
 vendor/                   随仓库提交的运行依赖（idb、Lenis、html-to-image）
 scripts/                  build-web.mjs / bump-build.mjs / setup-android-native.mjs / screenshots.mjs
-tests/                    单元测试 + Playwright 离线端到端测试套件（18 组 125 例，内置同源 Mock 模型服务）
+tests/                    单元测试 + Playwright 离线端到端测试套件（18 组 128 例，内置同源 Mock 模型服务）
 docs/ARCHITECTURE.md      分层架构、导航回退栈、7-IndexedDB 缓存与数据结构设计说明
 docs/TESTING.md           测试套件清单与编写指南
 ```
@@ -268,4 +268,4 @@ npm run bump           # 递增构建号并自动同步 index.html / sw.js / js/
 - **Predictable layered navigation**: keep-alive L0 tabs, multi-step native L1 push stack, drawer origin restore, unified back-unwind (`window.__TALK_UNWIND_BACK__`), inline wordbook controls, and 5-second undo delete.
 - **Native multi-protocol LLM client & 7-IDB local-first storage**: speaks **OpenAI-compatible**, **Anthropic (Claude Messages API)**, and **Google Gemini** natively from the browser with AES-256-GCM sealed key storage, optional GitHub Gist / Google Drive cloud sync, and **8 full editorial design themes** + Chinese / English / Pure English (self-hosted Fraunces + Newsreader literary serif pairing) modes.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layered architecture & cache/data-structure design, and [docs/TESTING.md](docs/TESTING.md) for the 18-suite (125-test) offline test harness.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layered architecture & cache/data-structure design, and [docs/TESTING.md](docs/TESTING.md) for the 18-suite (128-test) offline test harness.

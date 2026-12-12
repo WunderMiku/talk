@@ -3,6 +3,8 @@
    Renders reading docs in a pushed .reader-workspace sub-page
    over #workspace-root while keeping the Reader landing L0 live;
    auto-regenerates missing per-language overviews/blocks on switch.
+   Reading comfort layer: scroll-driven reading progress, position memory
+   (doc.readPos), Aa typography prefs, and highlights/notes (doc.marks).
    Bridges cleanly with app.js via window.__TALK_BRIDGE__
    ============================================================ */
 (function () {
@@ -294,6 +296,11 @@ A more mature generation of tools will learn when to get out of the way—and wh
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function shorten(str, max = 120) {
+    const s = String(str ?? "").replace(/\s+/g, " ").trim();
+    return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
   }
 
   function escapeRegex(str) {
@@ -1286,15 +1293,17 @@ A more mature generation of tools will learn when to get out of the way—and wh
         <div class="reader-topbar">
           <div class="reader-topbar-left">
             <button type="button" class="reader-back-btn" data-reader-action="back-input">← 换一篇</button>
-            <span class="reader-progress-chip">${doneCount} / ${passages.length}</span>
+            <span class="reader-progress-chip" title="${doneCount < passages.length ? "精读分析进度" : "阅读进度"}">${doneCount < passages.length ? `${doneCount} / ${passages.length}` : `<span data-read-pct>0%</span>`}</span>
           </div>
           <div class="reader-topbar-right">
+            <button type="button" class="reader-mini-btn reader-typo-btn" data-reader-action="typo-toggle" aria-label="阅读排版与批注" aria-haspopup="dialog" aria-expanded="false">Aa</button>
             ${hasAnySimplified ? `<button type="button" class="reader-mini-btn ${readerState.showSimplified ? "active" : ""}" data-reader-action="toggle-show-simplified">${readerState.showSimplified ? "降阶版" : "原文版"}</button>` : ""}
             ${pureEnDoc ? "" : `<button type="button" class="reader-mini-btn ${readerState.focusEn ? "active" : ""}" data-reader-action="toggle-focus-en">${readerState.focusEn ? "已遮译文" : "专注英文"}</button>`}
             <button type="button" class="reader-export-btn" data-reader-action="open-modal">导出 PDF</button>
           </div>
         </div>
         ${pct < 100 ? `<div class="reader-progress-bar"><div class="reader-progress-fill" style="width:${pct}%"></div></div>` : ""}
+        <div class="reader-read-bar" aria-hidden="true"><i class="reader-read-fill"></i></div>
       </div>
       <section class="reader-doc-wrap ${readerState.focusEn ? "reader-focus-en" : ""} ${readerState.opts.bindingMargin ? "reader-binding-margin" : ""}">
         <div class="pdf-root">
@@ -1329,6 +1338,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
           <button type="button" class="reader-dock-btn is-primary" data-reader-action="dock-word">查词</button>
           <button type="button" class="reader-dock-btn" data-reader-action="dock-chunk">意群</button>
           <button type="button" class="reader-dock-btn" data-reader-action="dock-sentence">拆这句</button>
+          <button type="button" class="reader-dock-btn reader-dock-mark" data-reader-action="dock-mark">划线</button>
         </div>
       </div>
     `;
@@ -1347,6 +1357,448 @@ A more mature generation of tools will learn when to get out of the way—and wh
   function ensureReaderStyles() {
     const link = document.querySelector('link[href^="css/print-reader.css"]');
     if (link && link.media !== "all") link.media = "all";
+  }
+
+  /* ---------- Reading preferences (Aa panel) ----------
+     Screen-only typography knobs stored in localStorage and applied as
+     data-attributes + CSS variables on .reader-workspace (never in theme files). */
+  const PREFS_KEY = "talk.readerPrefs.v1";
+  const FS_STEPS = [14.5, 16, 18, 20, 22];
+  const LH_STEPS = [1.62, 1.78, 1.95];
+  const LH_LABELS = ["紧凑", "标准", "舒展"];
+  const FONT_CHOICES = [["auto", "跟随主题"], ["sans", "无衬线"], ["serif", "衬线"]];
+
+  function loadReaderPrefs() {
+    const base = { fs: null, lh: null, font: "auto", narrow: false };
+    try {
+      const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
+      if (!raw || typeof raw !== "object") return base;
+      const int = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : null);
+      return {
+        fs: int(raw.fs, FS_STEPS.length - 1),
+        lh: int(raw.lh, LH_STEPS.length - 1),
+        font: ["sans", "serif"].includes(raw.font) ? raw.font : "auto",
+        narrow: Boolean(raw.narrow)
+      };
+    } catch (_) {
+      return base;
+    }
+  }
+
+  const readerPrefs = loadReaderPrefs();
+
+  function saveReaderPrefs() {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(readerPrefs)); } catch (_) { /* no-op */ }
+  }
+
+  function effectiveFsIndex() {
+    return readerPrefs.fs ?? (isPureEn() ? 2 : 1);
+  }
+
+  function ensureSerifStyles() {
+    const link = document.querySelector('link[href^="css/pure-en-serif.css"]');
+    if (link && link.media !== "all") link.media = "all";
+  }
+
+  function applyReaderPrefs(ws) {
+    if (!ws) return;
+    const set = (name, on, value) => {
+      if (on) ws.dataset[name] = value;
+      else delete ws.dataset[name];
+    };
+    set("rpFs", readerPrefs.fs !== null, String(readerPrefs.fs));
+    set("rpLh", readerPrefs.lh !== null, String(readerPrefs.lh));
+    set("rpFont", readerPrefs.font !== "auto", readerPrefs.font);
+    set("rpNarrow", readerPrefs.narrow, "1");
+    if (readerPrefs.fs !== null) ws.style.setProperty("--reader-fs", `${FS_STEPS[readerPrefs.fs]}px`);
+    else ws.style.removeProperty("--reader-fs");
+    if (readerPrefs.lh !== null) ws.style.setProperty("--reader-lh", String(LH_STEPS[readerPrefs.lh]));
+    else ws.style.removeProperty("--reader-lh");
+    if (readerPrefs.font === "serif") ensureSerifStyles();
+  }
+
+  function typoPanelHtml() {
+    const fsIdx = effectiveFsIndex();
+    const lhIdx = readerPrefs.lh ?? 1;
+    const dots = FS_STEPS.map((_, i) => `<i class="${i === fsIdx ? "on" : ""}"></i>`).join("");
+    const pills = (action, items, activeKey) => items.map(([key, label]) =>
+      `<button type="button" class="reader-typo-pill${String(key) === String(activeKey) ? " active" : ""}" data-reader-action="${action}" data-val="${key}" aria-pressed="${String(key) === String(activeKey)}">${label}</button>`
+    ).join("");
+    const markCount = activeMarks().length;
+    return `
+      <div class="reader-typo-row">
+        <span class="reader-typo-label">字号</span>
+        <div class="reader-typo-size">
+          <button type="button" class="reader-typo-step" data-reader-action="typo-fs" data-val="-1" aria-label="减小字号"${fsIdx <= 0 ? " disabled" : ""}><span style="font-size:12px">A</span></button>
+          <span class="reader-typo-dots" aria-hidden="true">${dots}</span>
+          <button type="button" class="reader-typo-step" data-reader-action="typo-fs" data-val="1" aria-label="增大字号"${fsIdx >= FS_STEPS.length - 1 ? " disabled" : ""}><span style="font-size:18px">A</span></button>
+        </div>
+      </div>
+      <div class="reader-typo-row">
+        <span class="reader-typo-label">行距</span>
+        <div class="reader-typo-pills">${pills("typo-lh", LH_LABELS.map((l, i) => [i, l]), lhIdx)}</div>
+      </div>
+      <div class="reader-typo-row">
+        <span class="reader-typo-label">字体</span>
+        <div class="reader-typo-pills">${pills("typo-font", FONT_CHOICES, readerPrefs.font)}</div>
+      </div>
+      <div class="reader-typo-row reader-typo-row--wide">
+        <span class="reader-typo-label">版心</span>
+        <div class="reader-typo-pills">${pills("typo-width", [["0", "标准"], ["1", "窄栏"]], readerPrefs.narrow ? "1" : "0")}</div>
+      </div>
+      <div class="reader-typo-foot">
+        <button type="button" class="reader-typo-link" data-reader-action="marks-open">我的批注 · ${markCount} 条</button>
+        <button type="button" class="reader-typo-link" data-reader-action="typo-reset">恢复默认</button>
+      </div>`;
+  }
+
+  function closeTypoPanel(root) {
+    const panel = root?.querySelector?.(".reader-typo-panel");
+    if (!panel) return false;
+    panel.remove();
+    root.querySelector('[data-reader-action="typo-toggle"]')?.setAttribute("aria-expanded", "false");
+    return true;
+  }
+
+  function renderTypoPanel(ws) {
+    let panel = ws.querySelector(".reader-typo-panel");
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.className = "reader-typo-panel";
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-label", "阅读排版");
+      ws.appendChild(panel);
+    }
+    panel.innerHTML = typoPanelHtml();
+    if (isEnUi()) window.TALK_I18N.apply(panel);
+    const btn = ws.querySelector('[data-reader-action="typo-toggle"]');
+    btn?.setAttribute("aria-expanded", "true");
+    if (btn) {
+      const wsRect = ws.getBoundingClientRect();
+      panel.style.top = `${Math.round(btn.getBoundingClientRect().bottom - wsRect.top + 8)}px`;
+    }
+  }
+
+  function toggleTypoPanel(ws) {
+    if (!closeTypoPanel(ws)) renderTypoPanel(ws);
+  }
+
+  /* ---------- Highlights & notes (per-document marks) ----------
+     A mark = { id, b: passage index, p: paragraph index, s/e: word-index range,
+     q: quoted text (used to re-anchor when simplified/original text differs),
+     c: colour 0..2, n: note, at, del? }. Stored on the doc record (synced). */
+  const MARK_LABELS = ["琥珀", "苔绿", "绯红"];
+  let docExtrasTimer = 0;
+
+  function activeMarks() {
+    return (Array.isArray(readerState.doc?.marks) ? readerState.doc.marks : []).filter((m) => m && !m.del);
+  }
+
+  function scheduleDocExtrasSave() {
+    window.clearTimeout(docExtrasTimer);
+    docExtrasTimer = window.setTimeout(() => { flushDocExtras(); }, 700);
+  }
+
+  /* Persist marks + reading position without touching updatedAt (keeps recent ordering). */
+  async function flushDocExtras() {
+    window.clearTimeout(docExtrasTimer);
+    docExtrasTimer = 0;
+    const doc = readerState.doc;
+    if (!doc?.docHash || readerState.isBuiltinSample) return;
+    const rec = await dbGetDoc(doc.docHash);
+    if (!rec) return;
+    if (Array.isArray(doc.marks)) rec.marks = doc.marks;
+    if (doc.readPos) rec.readPos = doc.readPos;
+    await dbPutDoc(rec);
+  }
+
+  function markWordsOf(mark, root) {
+    const sheet = root.querySelector(`[data-block-sheet="${mark.b}"]`);
+    const para = sheet?.querySelectorAll(".pdf-en-prose p")[mark.p];
+    if (!para) return [];
+    const words = [...para.querySelectorAll(".pdf-w")];
+    const text = (list) => list.map((w) => w.textContent.trim().toLowerCase()).join(" ");
+    const want = String(mark.q || "").trim().toLowerCase();
+    const direct = words.filter((w) => {
+      const i = Number(w.dataset.wi);
+      return i >= mark.s && i <= mark.e;
+    });
+    if (!want || text(direct) === want) return direct;
+    const n = want.split(/\s+/).length;
+    for (let i = 0; i + n <= words.length; i += 1) {
+      if (text(words.slice(i, i + n)) === want) return words.slice(i, i + n);
+    }
+    return [];
+  }
+
+  function applyMarksDom(root) {
+    if (!root) return;
+    root.querySelectorAll(".pdf-w.pdf-mark").forEach((w) => {
+      w.classList.remove("pdf-mark", "mc-0", "mc-1", "mc-2", "is-mark-end", "has-note");
+      delete w.dataset.mark;
+    });
+    for (const mark of activeMarks()) {
+      const words = markWordsOf(mark, root);
+      words.forEach((w, i) => {
+        w.classList.add("pdf-mark", `mc-${mark.c || 0}`);
+        w.dataset.mark = mark.id;
+        if (i === words.length - 1) {
+          w.classList.add("is-mark-end");
+          if (mark.n) w.classList.add("has-note");
+        }
+      });
+    }
+  }
+
+  function markRangeFromDock() {
+    const para = dockState.paraEl;
+    if (!para || dockState.startIdx < 0) return null;
+    const sheet = para.closest("[data-block-sheet]");
+    const prose = para.closest(".pdf-en-prose");
+    if (!sheet || !prose) return null;
+    const words = [...para.querySelectorAll(".pdf-w")].filter((w) => {
+      const i = Number(w.dataset.wi);
+      return i >= dockState.startIdx && i <= dockState.endIdx;
+    });
+    if (!words.length) return null;
+    return {
+      b: Number(sheet.dataset.blockSheet),
+      p: [...prose.querySelectorAll("p")].indexOf(para),
+      s: dockState.startIdx,
+      e: dockState.endIdx,
+      q: words.map((w) => w.textContent.trim()).join(" ")
+    };
+  }
+
+  function overlappingMarks(range) {
+    return activeMarks().filter((m) => m.b === range.b && m.p === range.p && m.s <= range.e && m.e >= range.s);
+  }
+
+  function upsertMark(range, color) {
+    const doc = readerState.doc;
+    if (!doc) return null;
+    if (!Array.isArray(doc.marks)) doc.marks = [];
+    const hits = overlappingMarks(range);
+    const note = hits.map((m) => m.n).filter(Boolean).join("\n");
+    const now = Date.now();
+    for (const m of hits) { m.del = true; m.at = now; }
+    const mark = {
+      id: `m${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      ...range,
+      c: color,
+      n: note,
+      at: now
+    };
+    doc.marks.push(mark);
+    scheduleDocExtrasSave();
+    return mark;
+  }
+
+  function patchMark(id, patch) {
+    const mark = (readerState.doc?.marks || []).find((m) => m.id === id);
+    if (!mark) return null;
+    Object.assign(mark, patch, { at: Date.now() });
+    scheduleDocExtrasSave();
+    return mark;
+  }
+
+  function closeMarkEditor(root) {
+    const pop = root?.querySelector?.(".reader-mark-pop");
+    if (!pop) return false;
+    const ta = pop.querySelector("textarea");
+    const id = pop.dataset.markId;
+    if (ta && id) {
+      const mark = (readerState.doc?.marks || []).find((m) => m.id === id);
+      const next = ta.value.trim().slice(0, 600);
+      if (mark && !mark.del && (mark.n || "") !== next) {
+        patchMark(id, { n: next });
+        applyMarksDom(root);
+      }
+    }
+    pop.remove();
+    return true;
+  }
+
+  function openMarkEditor(root, id) {
+    const mark = (readerState.doc?.marks || []).find((m) => m.id === id && !m.del);
+    if (!mark) return;
+    closeMarkEditor(root);
+    hideLookupDock(root);
+    const pop = document.createElement("div");
+    pop.className = "reader-mark-pop";
+    pop.dataset.markId = id;
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "划线与批注");
+    pop.innerHTML = `
+      <div class="reader-mark-quote mc-${mark.c || 0}"><span class="notranslate" translate="no" lang="en">${esc(shorten(mark.q, 140))}</span></div>
+      <div class="reader-mark-colors" role="group" aria-label="划线颜色">
+        ${MARK_LABELS.map((label, i) => `<button type="button" class="reader-mark-dot mc-${i}${(mark.c || 0) === i ? " active" : ""}" data-reader-action="mark-color" data-val="${i}" aria-label="${label}" aria-pressed="${(mark.c || 0) === i}"></button>`).join("")}
+        <span class="reader-mark-spacer"></span>
+        <button type="button" class="reader-typo-link is-danger" data-reader-action="mark-delete">删除划线</button>
+      </div>
+      <textarea class="reader-mark-note" rows="3" maxlength="600" placeholder="写点批注（可留空）"></textarea>
+      <div class="reader-mark-actions">
+        <button type="button" class="reader-primary-btn" data-reader-action="mark-done">完成</button>
+      </div>`;
+    pop.querySelector("textarea").value = mark.n || "";
+    root.appendChild(pop);
+    if (isEnUi()) window.TALK_I18N.apply(pop);
+  }
+
+  function locateMark(root, id) {
+    const el = root.querySelector(`.pdf-w[data-mark="${id}"]`);
+    if (!el) return false;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    root.querySelectorAll(".pdf-w.is-mark-flash").forEach((n) => n.classList.remove("is-mark-flash"));
+    root.querySelectorAll(`.pdf-w[data-mark="${id}"]`).forEach((n) => n.classList.add("is-mark-flash"));
+    window.setTimeout(() => {
+      root.querySelectorAll(".pdf-w.is-mark-flash").forEach((n) => n.classList.remove("is-mark-flash"));
+    }, 1200);
+    return true;
+  }
+
+  function sectionLabel(root, b) {
+    const txt = root?.querySelector?.(`[data-block-sheet="${b}"] .pdf-sec-num`)?.textContent?.trim();
+    return txt || "本文";
+  }
+
+  function marksSheetHtml(root) {
+    const marks = activeMarks().sort((a, b) => a.b - b.b || a.p - b.p || a.s - b.s);
+    const body = marks.length
+      ? marks.map((m) => `
+        <div class="reader-marks-item">
+          <button type="button" class="reader-marks-quote mc-${m.c || 0}" data-reader-action="marks-locate" data-mark-id="${esc(m.id)}"><span class="notranslate" translate="no" lang="en">${esc(shorten(m.q, 160))}</span></button>
+          ${m.n ? `<p class="reader-marks-note">${esc(m.n)}</p>` : ""}
+          <div class="reader-marks-tools">
+            <span class="reader-marks-meta">${esc(sectionLabel(root, m.b))}</span>
+            <button type="button" class="reader-typo-link" data-reader-action="marks-edit" data-mark-id="${esc(m.id)}">${m.n ? "编辑" : "加批注"}</button>
+            <button type="button" class="reader-typo-link is-danger" data-reader-action="marks-remove" data-mark-id="${esc(m.id)}">删除</button>
+          </div>
+        </div>`).join("")
+      : `<p class="reader-marks-empty">还没有划线。长按选中文中的词或短语，在底部浮坞点「划线」即可。</p>`;
+    return `
+      <div class="reader-marks-head">
+        <strong>我的批注 <span class="reader-marks-count">${marks.length}</span></strong>
+        <button type="button" class="reader-dock-close" data-reader-action="marks-close" aria-label="关闭">×</button>
+      </div>
+      <div class="reader-marks-body">${body}</div>`;
+  }
+
+  function renderMarksSheet(root) {
+    closeTypoPanel(root);
+    let sheet = root.querySelector(".reader-marks-sheet");
+    if (!sheet) {
+      sheet = document.createElement("div");
+      sheet.className = "reader-marks-sheet";
+      sheet.setAttribute("role", "dialog");
+      sheet.setAttribute("aria-label", "我的批注");
+      root.appendChild(sheet);
+    }
+    sheet.innerHTML = marksSheetHtml(root);
+    if (isEnUi()) window.TALK_I18N.apply(sheet);
+  }
+
+  /* ---------- Reading progress & position memory ----------
+     The thin bar under the top bar tracks how far the READER has scrolled
+     (analysis progress keeps its own bar/chip). The position is stored as
+     "passage index + relative offset inside it" so it survives re-layout. */
+  let readProgressRaf = 0;
+  let readPosTimer = 0;
+  const RESTORE_WINDOW_MS = 8000;
+
+  function readerChromeBottom(ws) {
+    const chrome = ws.querySelector(".reader-chrome");
+    return chrome ? chrome.getBoundingClientRect().bottom : 0;
+  }
+
+  function updateReadProgress(ws) {
+    const host = getReaderScrollHost(ws);
+    if (!host) return 0;
+    const max = host.scrollHeight - host.clientHeight;
+    const ratio = max > 8 ? Math.min(1, Math.max(0, host.scrollTop / max)) : 0;
+    const fill = ws.querySelector(".reader-read-fill");
+    if (fill) fill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    const label = ws.querySelector("[data-read-pct]");
+    if (label) label.textContent = `${Math.round(ratio * 100)}%`;
+    return ratio;
+  }
+
+  function captureReadPos(ws) {
+    const ratio = updateReadProgress(ws);
+    const probe = readerChromeBottom(ws) + 12;
+    let hit = null;
+    for (const sheet of ws.querySelectorAll("[data-block-sheet]")) {
+      const rect = sheet.getBoundingClientRect();
+      if (rect.top <= probe) hit = { sheet, rect };
+      else break;
+    }
+    if (!hit) return { b: -1, o: 0, pct: Number(ratio.toFixed(3)), at: Date.now() };
+    const o = Math.min(1, Math.max(0, (probe - hit.rect.top) / Math.max(1, hit.rect.height)));
+    return {
+      b: Number(hit.sheet.dataset.blockSheet),
+      o: Number(o.toFixed(3)),
+      pct: Number(ratio.toFixed(3)),
+      at: Date.now()
+    };
+  }
+
+  function onReaderScroll(ws) {
+    if (!readProgressRaf) {
+      readProgressRaf = window.requestAnimationFrame(() => {
+        readProgressRaf = 0;
+        updateReadProgress(ws);
+      });
+    }
+    if (readerState.restorePos || !readerState.doc) return;
+    window.clearTimeout(readPosTimer);
+    readPosTimer = window.setTimeout(() => {
+      if (readerState.view !== "doc" || !readerState.doc || !ws.isConnected) return;
+      readerState.doc.readPos = captureReadPos(ws);
+      scheduleDocExtrasSave();
+    }, 900);
+  }
+
+  function bindReaderScroll(ws) {
+    const host = getReaderScrollHost(ws);
+    if (!host || host.dataset.readScrollBound === "1") return;
+    host.dataset.readScrollBound = "1";
+    host.addEventListener("scroll", () => onReaderScroll(ws), { passive: true });
+    const release = () => { readerState.restorePos = null; };
+    ["touchstart", "wheel", "keydown", "pointerdown"].forEach((evt) => host.addEventListener(evt, release, { passive: true }));
+  }
+
+  function pickRestorePos(doc) {
+    const pos = doc?.readPos;
+    if (!pos || !Number.isFinite(pos.b) || pos.b < 0 || !(pos.pct > 0.02)) return null;
+    return { b: pos.b, o: Number(pos.o) || 0, until: Date.now() + RESTORE_WINDOW_MS, notified: false };
+  }
+
+  function applyRestorePos(ws) {
+    const pos = readerState.restorePos;
+    if (!pos) return;
+    if (Date.now() > pos.until) { readerState.restorePos = null; return; }
+    const host = getReaderScrollHost(ws);
+    const sheet = ws.querySelector(`[data-block-sheet="${pos.b}"]`);
+    if (!host || !sheet) return;
+    const rect = sheet.getBoundingClientRect();
+    const probe = readerChromeBottom(ws) + 12;
+    host.scrollTop += rect.top + pos.o * rect.height - probe;
+    if (!pos.notified) {
+      pos.notified = true;
+      bridge()?.toast?.(`已回到上次读到的位置 · ${sectionLabel(ws, pos.b)}`);
+    }
+  }
+
+  /* Run a layout-changing callback while keeping the same passage under the top bar. */
+  function withReadingAnchor(ws, fn) {
+    const pos = captureReadPos(ws);
+    fn();
+    if (pos.b >= 0) {
+      readerState.restorePos = { b: pos.b, o: pos.o, until: Date.now() + 500, notified: true };
+      applyRestorePos(ws);
+      readerState.restorePos = null;
+    }
+    updateReadProgress(ws);
   }
 
   function syncReaderDocChrome() {
@@ -1456,6 +1908,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
       ws.innerHTML = '<div class="reader-workspace-scroll"></div>';
       workspaceRoot.appendChild(ws);
       attachReaderEdgeBack(ws);
+      applyReaderPrefs(ws);
     }
 
     const scrollHost = getReaderScrollHost(ws);
@@ -1468,6 +1921,13 @@ A more mature generation of tools will learn when to get out of the way—and wh
 
     syncReaderDocChrome();
     bindReaderDom(ws);
+    bindReaderScroll(ws);
+    applyMarksDom(ws);
+    applyRestorePos(ws);
+    updateReadProgress(ws);
+    if (ws.querySelector(".reader-typo-panel")) {
+      ws.querySelector('[data-reader-action="typo-toggle"]')?.setAttribute("aria-expanded", "true");
+    }
     if (isEnUi()) window.TALK_I18N.apply(ws);
 
     if (isNew) {
@@ -1481,6 +1941,13 @@ A more mature generation of tools will learn when to get out of the way—and wh
   }
 
   function closeReaderDoc({ immediate = false } = {}) {
+    const leavingWs = document.querySelector("#workspace-root .reader-workspace");
+    if (leavingWs && readerState.doc && readerState.view === "doc" && !readerState.restorePos) {
+      closeMarkEditor(leavingWs);
+      readerState.doc.readPos = captureReadPos(leavingWs);
+    }
+    readerState.restorePos = null;
+    flushDocExtras();
     readerState.abortController?.abort();
     readerState.runSeq += 1;
     readerState.view = "input";
@@ -1651,7 +2118,11 @@ A more mature generation of tools will learn when to get out of the way—and wh
     readerState.blockResults = new Map();
 
     // Stage A: Overview (check per-language cache first)
-    const cachedDoc = force ? null : await dbGetDoc(doc.docHash);
+    const storedDoc = await dbGetDoc(doc.docHash);
+    const cachedDoc = force ? null : storedDoc;
+    if (!wasInDoc || prevDocHash !== doc.docHash) readerState.restorePos = pickRestorePos(storedDoc || doc);
+    if (storedDoc && !doc.marks && Array.isArray(storedDoc.marks)) doc.marks = storedDoc.marks;
+    if (storedDoc && !doc.readPos && storedDoc.readPos) doc.readPos = storedDoc.readPos;
     const cachedOverview = getDocOverviewForLang(cachedDoc);
     if (cachedOverview) {
       readerState.overview = cachedOverview;
@@ -1779,6 +2250,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     readerState.runSeq += 1;
     readerState.isBuiltinSample = false;
     readerState.doc = stored;
+    readerState.restorePos = pickRestorePos(stored);
     const langOv = getDocOverviewForLang(stored);
     readerState.overview = langOv;
     readerState.overviewState = langOv ? "done" : "idle";
@@ -2034,6 +2506,11 @@ A more mature generation of tools will learn when to get out of the way—and wh
     if (!phrase) return;
     const sentence = extractSentenceForWord(dockState.paraEl, phrase, anchor);
     updateLookupDock(root, { phrase, sentence, anchorEl: anchor });
+    const markBtn = root.querySelector(".reader-dock-mark");
+    if (markBtn) {
+      const range = markRangeFromDock();
+      markBtn.textContent = range && overlappingMarks(range).length ? "批注" : "划线";
+    }
   }
 
   function bindReaderDom(root) {
@@ -2314,6 +2791,8 @@ A more mature generation of tools will learn when to get out of the way—and wh
       if (root.dataset.page !== "reader") return;
       const target = e.target.closest("[data-reader-action]");
       if (!target) {
+        if (!e.target.closest(".reader-typo-panel")) closeTypoPanel(root);
+        if (!e.target.closest(".reader-mark-pop, .reader-marks-sheet")) closeMarkEditor(root);
         if (e.target.id === "reader-export-modal") {
           readerState.modalOpen = false;
           renderIntoScreen();
@@ -2607,6 +3086,70 @@ A more mature generation of tools will learn when to get out of the way—and wh
         }
       } else if (act === "dock-close") {
         hideLookupDock(root);
+      } else if (act === "typo-toggle") {
+        closeMarkEditor(root);
+        toggleTypoPanel(root);
+      } else if (act === "typo-fs" || act === "typo-lh" || act === "typo-font" || act === "typo-width" || act === "typo-reset") {
+        const val = target.dataset.val || "";
+        withReadingAnchor(root, () => {
+          if (act === "typo-fs") {
+            readerPrefs.fs = Math.min(FS_STEPS.length - 1, Math.max(0, effectiveFsIndex() + Number(val || 0)));
+          } else if (act === "typo-lh") {
+            readerPrefs.lh = Math.min(LH_STEPS.length - 1, Math.max(0, Number(val) || 0));
+          } else if (act === "typo-font") {
+            readerPrefs.font = ["sans", "serif"].includes(val) ? val : "auto";
+          } else if (act === "typo-width") {
+            readerPrefs.narrow = val === "1";
+          } else {
+            Object.assign(readerPrefs, { fs: null, lh: null, font: "auto", narrow: false });
+          }
+          saveReaderPrefs();
+          applyReaderPrefs(root);
+        });
+        renderTypoPanel(root);
+      } else if (act === "marks-open") {
+        renderMarksSheet(root);
+      } else if (act === "marks-close") {
+        root.querySelector(".reader-marks-sheet")?.remove();
+      } else if (act === "marks-locate") {
+        root.querySelector(".reader-marks-sheet")?.remove();
+        locateMark(root, target.dataset.markId || "");
+      } else if (act === "marks-edit") {
+        root.querySelector(".reader-marks-sheet")?.remove();
+        openMarkEditor(root, target.dataset.markId || "");
+      } else if (act === "marks-remove") {
+        patchMark(target.dataset.markId || "", { del: true });
+        applyMarksDom(root);
+        renderMarksSheet(root);
+      } else if (act === "dock-mark") {
+        const range = markRangeFromDock();
+        if (!range) return;
+        const hits = overlappingMarks(range);
+        const mark = hits[0] || upsertMark(range, 0);
+        if (!mark) return;
+        applyMarksDom(root);
+        openMarkEditor(root, mark.id);
+      } else if (act === "mark-color") {
+        const pop = target.closest(".reader-mark-pop");
+        const id = pop?.dataset.markId || "";
+        const c = Math.min(2, Math.max(0, Number(target.dataset.val) || 0));
+        if (patchMark(id, { c })) {
+          pop.querySelectorAll(".reader-mark-dot").forEach((d) => {
+            const on = Number(d.dataset.val) === c;
+            d.classList.toggle("active", on);
+            d.setAttribute("aria-pressed", String(on));
+          });
+          pop.querySelector(".reader-mark-quote").className = `reader-mark-quote mc-${c}`;
+          applyMarksDom(root);
+        }
+      } else if (act === "mark-delete") {
+        const id = target.closest(".reader-mark-pop")?.dataset.markId || "";
+        patchMark(id, { del: true });
+        closeMarkEditor(root);
+        applyMarksDom(root);
+        bridge()?.toast?.("已删除划线");
+      } else if (act === "mark-done") {
+        closeMarkEditor(root);
       } else if (act === "open-modal") {
         readerState.modalOpen = true;
         renderIntoScreen();

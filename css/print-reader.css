@@ -3183,3 +3183,357 @@ html[data-lang-mode="pure-en"] .reader-dock-gloss-nuance {
 }
 
 
+
+/* ============================================================
+   Reader comfort layer — reading progress, Aa typography panel,
+   highlights & notes. Screen only; colours come from theme tokens
+   (mark hues are translucent so they read on light and Nocturne alike).
+   ============================================================ */
+.reader-workspace {
+  --mark-0: rgba(222, 170, 40, 0.34);
+  --mark-1: rgba(78, 154, 118, 0.30);
+  --mark-2: rgba(214, 96, 104, 0.28);
+}
+
+.reader-read-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.reader-read-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--accent-ink, var(--text-primary));
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
+}
+
+.reader-typo-btn {
+  min-width: 34px;
+  padding: 0 8px;
+  font-family: var(--serif, Georgia, serif);
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+
+.reader-typo-panel,
+.reader-mark-pop,
+.reader-marks-sheet {
+  position: absolute;
+  z-index: 60;
+  background: var(--surface-raised, var(--card));
+  color: var(--text-primary);
+  border: 1.2px solid var(--border-strong, var(--line-strong));
+  border-radius: var(--radius-md, 14px);
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.35);
+  animation: reader-pop-in 180ms ease-out;
+}
+
+.reader-typo-panel {
+  right: var(--page-gutter, 16px);
+  left: auto;
+  width: min(320px, calc(100% - 2 * var(--page-gutter, 16px)));
+  padding: 12px 14px 10px;
+  display: grid;
+  gap: 10px;
+}
+
+.reader-typo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.reader-typo-label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--text-tertiary, var(--muted));
+}
+
+.reader-typo-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reader-typo-step,
+.reader-typo-pill {
+  border: 1.2px solid var(--border-soft, var(--line));
+  background: var(--surface-page, var(--paper));
+  color: var(--text-primary);
+  border-radius: var(--radius-sm, 8px);
+  font-size: 12px;
+  font-weight: 600;
+  height: 30px;
+  min-width: 34px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.reader-typo-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.reader-typo-pill.active {
+  background: var(--accent-wash);
+  border-color: var(--accent-ink, var(--border-strong));
+  color: var(--accent-ink, var(--text-primary));
+}
+
+.reader-typo-pills {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.reader-typo-dots {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.reader-typo-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong, var(--line-strong));
+}
+
+.reader-typo-dots i.on {
+  background: var(--accent-ink, var(--text-primary));
+  transform: scale(1.3);
+}
+
+.reader-typo-row--wide {
+  display: none;
+}
+
+@media (min-width: 700px) {
+  .reader-typo-row--wide { display: flex; }
+}
+
+.reader-typo-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-soft, var(--line));
+}
+
+.reader-typo-link {
+  background: none;
+  border: 0;
+  padding: 4px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-ink, var(--text-primary));
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.reader-typo-link.is-danger {
+  color: var(--danger, #b4483f);
+}
+
+/* ---- Typography prefs: screen reading only (print keeps its own fixed rules) ---- */
+@media screen {
+  .reader-workspace[data-rp-fs] .pdf-en-prose p { font-size: var(--reader-fs); }
+  .reader-workspace[data-rp-lh] .pdf-en-prose p { line-height: var(--reader-lh); }
+  .reader-workspace[data-rp-font="serif"] .pdf-en-prose p {
+    font-family: "TalkNewsreader", "TalkCjkLiterary", Georgia, serif;
+  }
+  .reader-workspace[data-rp-font="sans"] .pdf-en-prose p {
+    font-family: var(--sans, system-ui, sans-serif);
+  }
+}
+
+@media screen and (min-width: 700px) {
+  .reader-workspace[data-rp-narrow] .pdf-root {
+    max-width: 680px;
+    margin-inline: auto;
+  }
+}
+
+/* ---- Highlights ---- */
+.pdf-w.pdf-mark {
+  background: var(--mark-0);
+  border-radius: 2px;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.pdf-w.pdf-mark.mc-1 { background: var(--mark-1); }
+.pdf-w.pdf-mark.mc-2 { background: var(--mark-2); }
+
+/* Fill the inter-word space so a multi-word highlight reads as one stroke */
+.pdf-w.pdf-mark:not(.is-mark-end) { box-shadow: 0.3em 0 0 0 var(--mark-0); }
+.pdf-w.pdf-mark.mc-1:not(.is-mark-end) { box-shadow: 0.3em 0 0 0 var(--mark-1); }
+.pdf-w.pdf-mark.mc-2:not(.is-mark-end) { box-shadow: 0.3em 0 0 0 var(--mark-2); }
+
+.pdf-w.has-note::after {
+  content: "✎";
+  font-size: 0.62em;
+  margin-left: 2px;
+  vertical-align: super;
+  color: var(--accent-ink, var(--text-secondary));
+  opacity: 0.85;
+}
+
+.pdf-w.is-mark-flash {
+  animation: reader-mark-flash 1s ease-out;
+}
+
+.reader-mark-pop {
+  left: var(--page-gutter, 16px);
+  right: var(--page-gutter, 16px);
+  bottom: calc(14px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+  max-width: 560px;
+  margin-inline: auto;
+}
+
+.reader-mark-quote,
+.reader-marks-quote {
+  display: block;
+  text-align: left;
+  width: 100%;
+  border: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  background: var(--mark-0);
+}
+.reader-mark-quote.mc-1, .reader-marks-quote.mc-1 { background: var(--mark-1); }
+.reader-mark-quote.mc-2, .reader-marks-quote.mc-2 { background: var(--mark-2); }
+.reader-marks-quote { cursor: pointer; }
+
+.reader-mark-colors {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.reader-mark-spacer { flex: 1 1 auto; }
+
+.reader-mark-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--mark-0);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong, var(--line-strong));
+}
+.reader-mark-dot.mc-1 { background: var(--mark-1); }
+.reader-mark-dot.mc-2 { background: var(--mark-2); }
+.reader-mark-dot.active { border-color: var(--text-primary); }
+
+.reader-mark-note {
+  width: 100%;
+  resize: none;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  color: var(--text-primary);
+  background: var(--surface-page, var(--paper));
+  border: 1.2px solid var(--border-soft, var(--line));
+  border-radius: var(--radius-sm, 8px);
+}
+
+.reader-mark-actions { display: flex; justify-content: flex-end; }
+
+.reader-marks-sheet {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 72%;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md, 14px) var(--radius-md, 14px) 0 0;
+  border-bottom: 0;
+  max-width: 640px;
+  margin-inline: auto;
+}
+
+.reader-marks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 8px;
+  font-size: 15px;
+}
+
+.reader-marks-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-tertiary, var(--muted));
+}
+
+.reader-marks-body {
+  overflow-y: auto;
+  padding: 0 16px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+  display: grid;
+  gap: 12px;
+}
+
+.reader-marks-note {
+  margin: 6px 2px 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary, var(--muted));
+  white-space: pre-wrap;
+}
+
+.reader-marks-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.reader-marks-meta {
+  margin-right: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-tertiary, var(--muted));
+}
+
+.reader-marks-empty {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary, var(--muted));
+  padding: 8px 0 4px;
+}
+
+@keyframes reader-pop-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes reader-mark-flash {
+  0%, 100% { box-shadow: none; }
+  30% { box-shadow: 0 0 0 4px var(--accent-wash, rgba(217, 255, 107, 0.7)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-typo-panel, .reader-mark-pop, .reader-marks-sheet, .pdf-w.is-mark-flash { animation: none; }
+}
+
+@media print {
+  .reader-read-bar, .reader-typo-panel, .reader-mark-pop, .reader-marks-sheet { display: none !important; }
+  .pdf-w.has-note::after { content: none; }
+}

@@ -463,6 +463,30 @@ export function mergeWordCaches(localRecords, remoteRecords, wordbookTerms = [],
 /**
  * Pure-function Intensive Reader docs & blocks merge (optional sync scope).
  */
+/**
+ * Reader per-document extras (highlights/notes + reading position) merge
+ * independently of which side wins the doc body: marks are unioned by id
+ * (newer `at` wins, tombstones `del` win ties) and the latest readPos is kept.
+ */
+export function mergeDocExtras(winner, l, r) {
+  const byId = new Map();
+  for (const m of [...(Array.isArray(l?.marks) ? l.marks : []), ...(Array.isArray(r?.marks) ? r.marks : [])]) {
+    if (!m?.id) continue;
+    const prev = byId.get(m.id);
+    const at = Number(m.at) || 0;
+    const prevAt = Number(prev?.at) || 0;
+    if (!prev || at > prevAt || (at === prevAt && m.del && !prev.del)) byId.set(m.id, m);
+  }
+  const posL = l?.readPos;
+  const posR = r?.readPos;
+  const pos = (Number(posR?.at) || 0) > (Number(posL?.at) || 0) ? posR : posL;
+  if (!byId.size && !pos) return winner;
+  const out = { ...winner };
+  if (byId.size) out.marks = [...byId.values()];
+  if (pos) out.readPos = pos;
+  return out;
+}
+
 export function mergeReaderData(localReader, remoteReader, { mode = "merge", primary = "local" } = {}) {
   const lDocs = new Map((Array.isArray(localReader?.docs) ? localReader.docs : []).filter((d) => d?.docHash).map((d) => [d.docHash, d]));
   const rDocs = new Map((Array.isArray(remoteReader?.docs) ? remoteReader.docs : []).filter((d) => d?.docHash).map((d) => [d.docHash, d]));
@@ -509,7 +533,7 @@ export function mergeReaderData(localReader, remoteReader, { mode = "merge", pri
       docsAddedToLocal += 1;
     } else {
       const pickR = (!l.overview && Boolean(r.overview)) || ((Number(r.updatedAt) || 0) > (Number(l.updatedAt) || 0));
-      outDocs.set(hash, pickR ? r : l);
+      outDocs.set(hash, mergeDocExtras(pickR ? r : l, l, r));
     }
   }
 

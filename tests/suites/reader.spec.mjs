@@ -336,4 +336,88 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     t.expect((await page.textContent("#workspace-root .reader-workspace")).includes("尚未生成")).toBe(false);
     t.expect(page.errors).toEqual([]);
   });
+  s.test("tracks reading progress separately from analysis and persists Aa typography preferences", async (state, t) => {
+    const page = await state.env.newPage();
+    await page.open("/#/reader");
+    await page.click('[data-reader-action="load-sample"]');
+    await page.waitForSelector(".pdf-sheet--text");
+
+    await page.evaluate(() => {
+      const host = document.querySelector("#workspace-root .reader-workspace-scroll");
+      host.scrollTop = host.scrollHeight;
+    });
+    await page.waitForFunction(() => {
+      const fill = document.querySelector(".reader-read-fill");
+      return fill && /scaleX\(0\.9|scaleX\(1\)/.test(fill.style.transform);
+    });
+    t.expect(await page.textContent("[data-read-pct]")).toMatch(/^(9\d|100)%$/);
+
+    await page.click('[data-reader-action="typo-toggle"]');
+    await page.waitForSelector(".reader-typo-panel");
+    await page.click('[data-reader-action="typo-fs"][data-val="1"]');
+    await page.click('[data-reader-action="typo-fs"][data-val="1"]');
+    await page.click('[data-reader-action="typo-font"][data-val="serif"]');
+    const typo = await page.evaluate(() => {
+      const p = document.querySelector(".pdf-en-prose p");
+      const cs = getComputedStyle(p);
+      return { fs: cs.fontSize, family: cs.fontFamily, saved: JSON.parse(localStorage.getItem("talk.readerPrefs.v1")) };
+    });
+    t.expect(typo.fs).toBe("20px");
+    t.expect(typo.family).toContain("TalkNewsreader");
+    t.expect(typo.saved.fs).toBe(3);
+    t.expect(typo.saved.font).toBe("serif");
+
+    await page.click('[data-reader-action="typo-reset"]');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".pdf-en-prose p")).fontSize === "16px");
+    t.expect(await page.evaluate(() => JSON.parse(localStorage.getItem("talk.readerPrefs.v1")).fs)).toBe(null);
+    t.expect(page.errors).toEqual([]);
+  });
+
+  s.test("highlights a phrase with a note, survives re-render and reopen, and lists it in 我的批注", async (state, t) => {
+    const page = await state.env.newPage();
+    await page.open("/#/reader");
+    await page.fill("#reader-textarea", SAMPLE_ARTICLE);
+    await page.click('[data-reader-action="start-read"]');
+    await page.waitForSelector(".pdf-en-prose .pdf-w");
+
+    await page.locator(".pdf-en-prose .pdf-w").first().click();
+    await page.waitForSelector("#reader-lookup-dock:not([hidden])");
+    t.expect(await page.textContent('[data-reader-action="dock-mark"]')).toBe("划线");
+    await page.click('[data-reader-action="dock-mark"]');
+    await page.waitForSelector(".reader-mark-pop");
+    await page.click('[data-reader-action="mark-color"][data-val="1"]');
+    await page.fill(".reader-mark-note", "开篇定调");
+    await page.click('[data-reader-action="mark-done"]');
+
+    t.expect(await page.locator(".pdf-w.pdf-mark.mc-1").count()).toBe(1);
+    t.expect(await page.locator(".pdf-w.pdf-mark.has-note").count()).toBe(1);
+
+    // A full re-render (toggle focus) must keep the mark.
+    await page.click('[data-reader-action="toggle-focus-en"]');
+    await page.waitForSelector(".pdf-w.pdf-mark.mc-1");
+
+    await page.click('[data-reader-action="typo-toggle"]');
+    await page.click('[data-reader-action="marks-open"]');
+    await page.waitForSelector(".reader-marks-item");
+    t.expect(await page.textContent(".reader-marks-note")).toBe("开篇定调");
+
+    // Close and reopen from the recent library: marks are persisted on the doc record.
+    await page.click('[data-reader-action="marks-close"]');
+    await page.click('[data-reader-action="back-input"]');
+    await page.waitForSelector(".reader-recent-row");
+    await page.waitForTimeout(300);
+    await page.click('[data-reader-action="open-recent"]');
+    await page.waitForSelector(".pdf-w.pdf-mark.mc-1");
+    t.expect(await page.locator(".pdf-w.pdf-mark.has-note").count()).toBe(1);
+
+    // Tapping the same word again offers 批注 (edit) instead of creating a duplicate.
+    await page.locator(".pdf-w.pdf-mark").first().click();
+    await page.waitForSelector("#reader-lookup-dock:not([hidden])");
+    t.expect(await page.textContent('[data-reader-action="dock-mark"]')).toBe("批注");
+    await page.click('[data-reader-action="dock-mark"]');
+    await page.waitForSelector(".reader-mark-pop");
+    await page.click('[data-reader-action="mark-delete"]');
+    t.expect(await page.locator(".pdf-w.pdf-mark").count()).toBe(0);
+    t.expect(page.errors).toEqual([]);
+  });
 });

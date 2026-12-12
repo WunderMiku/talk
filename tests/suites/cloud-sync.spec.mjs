@@ -4,6 +4,7 @@ import {
   mergeWordCaches,
   mergeSentenceCaches,
   mergeReaderData,
+  mergeDocExtras,
   computeSyncPlan,
   buildGdriveAuthUrl,
   buildApkReturnIntentUrl,
@@ -288,5 +289,16 @@ suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_0
     const bundle = buildLocalSyncBundle({ local: { wordbooks: plan.nextSnapshot.wordbooks, wordCache: [], sentenceCache: remoteSent } });
     const parsed = parseLocalSyncBundle(JSON.stringify(bundle));
     t.expect(parsed.sentenceCache.length).toBe(2);
+  });
+  s.test("mergeReaderData unions per-document highlights by id (tombstones win) and keeps the latest reading position", async (_state, t) => {
+    const local = { docs: [{ docHash: "d1", updatedAt: 300, marks: [{ id: "a", q: "x", at: 10 }, { id: "b", q: "y", at: 20 }], readPos: { b: 1, o: 0.2, at: 50 } }], blocks: [] };
+    const remote = { docs: [{ docHash: "d1", updatedAt: 100, marks: [{ id: "a", q: "x", at: 30, del: true }, { id: "c", q: "z", at: 5 }], readPos: { b: 2, o: 0.5, at: 90 } }], blocks: [] };
+    const merged = mergeReaderData(local, remote, { mode: "merge" }).reader.docs[0];
+    t.expect(merged.updatedAt).toBe(300);
+    t.expect(merged.marks.length).toBe(3);
+    t.expect(merged.marks.find((m) => m.id === "a").del).toBe(true);
+    t.expect(merged.marks.find((m) => m.id === "c").q).toBe("z");
+    t.expect(merged.readPos.b).toBe(2);
+    t.expect(mergeDocExtras({ docHash: "d" }, {}, {}).marks).toBe(undefined);
   });
 });
