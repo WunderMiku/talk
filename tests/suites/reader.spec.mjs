@@ -69,6 +69,7 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     t.expect(await page.textContent(".pdf-cover-title-zh")).toMatch("开放权重模型的商业逻辑");
 
     await page.click('[data-reader-action="back-input"]');
+    await page.waitForFunction(() => document.querySelectorAll("#workspace-root .reader-workspace").length === 0);
     await page.waitForSelector(".reader-recent-row");
     t.expect(await page.locator(".reader-recent-row").count()).toBe(1);
 
@@ -84,8 +85,11 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     ].join("\n");
     await page.fill("#reader-textarea", multiParaSingleNl);
     await page.click('[data-reader-action="start-read"]');
-    await page.waitForSelector(".pdf-sheet--text .pdf-en-prose p");
-    const renderedParas = await page.locator(".pdf-sheet--text .pdf-en-prose p").count();
+    await page.waitForFunction(() => {
+      const ws = document.querySelector("#workspace-root .reader-workspace:not(.is-closing)");
+      return Boolean(ws?.querySelector(".pdf-sheet--study") && ws.textContent?.includes("First paragraph"));
+    });
+    const renderedParas = await page.locator("#workspace-root .reader-workspace:not(.is-closing) .pdf-sheet--text .pdf-en-prose p").count();
     t.expect(renderedParas).toBe(3);
     t.expect(page.errors).toEqual([]);
   });
@@ -613,9 +617,10 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
 
     // 4. Close & reopen article -> saved explanations persist offline with ZERO additional LLM calls.
     await page.click('[data-reader-action="back-input"]');
+    await page.waitForFunction(() => document.querySelectorAll("#workspace-root .reader-workspace").length === 0);
     await page.waitForSelector(".reader-recent-row");
     await page.click('[data-reader-action="open-recent"]');
-    await page.waitForSelector("#reader-mark-digest .pdf-digest-terms");
+    await page.waitForSelector("#workspace-root .reader-workspace:not(.is-closing) #reader-mark-digest .pdf-digest-terms");
     t.expect(state.env.server.mock.requestsOf("docMarksExplain").length).toBe(1);
     t.expect(page.errors).toEqual([]);
   });
