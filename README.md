@@ -11,7 +11,7 @@
 ![backend](https://img.shields.io/badge/backend-none-0969da?style=flat-square)
 ![protocols](https://img.shields.io/badge/API-OpenAI%20%7C%20Claude%20%7C%20Gemini-1b4332?style=flat-square)
 ![themes](https://img.shields.io/badge/themes-8%20light%20%2B%20Nocturne%20dark-171813?style=flat-square)
-![tests](https://img.shields.io/badge/tests-19%20suites%20%C2%B7%20139%20offline-4c7a34?style=flat-square)
+![tests](https://img.shields.io/badge/tests-19%20suites%20%C2%B7%20140%20offline-4c7a34?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-555555?style=flat-square)
 
 <br>
@@ -48,7 +48,7 @@
 ## 核心优势一览
 
 <p align="center">
-  <img src="docs/screenshots/bento-capabilities.jpg" width="920" alt="talk. 核心优势 Bento 视图：句中长按合并搭配气泡、零构建外壳、三大原生协议、三视角拆句、7 个域隔离 IndexedDB 与 139 离线测试">
+  <img src="docs/screenshots/bento-capabilities.jpg" width="920" alt="talk. 核心优势 Bento 视图：句中长按合并搭配气泡、零构建外壳、三大原生协议、三视角拆句、7 个域隔离 IndexedDB 与 140 离线测试">
 </p>
 
 ---
@@ -227,7 +227,7 @@ js/views/                 首页、单词/意群/句子/寻词/翻译/语境刷�
 sw.js                     PWA App-Shell Service Worker（自动预缓存全部 ESM 子模块）
 vendor/                   随仓库提交的运行依赖（idb、Lenis、html-to-image）
 scripts/                  build-web.mjs / bump-build.mjs / setup-android-native.mjs / gen-native-floor.mjs / fetch-assets.sh / screenshots.mjs
-tests/                    单元测试 + Playwright 离线端到端测试套件（19 组 139 例，内置同源 Mock 模型服务）
+tests/                    单元测试 + Playwright 离线端到端测试套件（19 组 140 例，内置同源 Mock 模型服务）
 docs/ARCHITECTURE.md      分层架构、导航回退栈、7-IndexedDB 缓存与数据结构设计说明
 docs/TESTING.md           测试套件清单与编写指南
 ```
@@ -270,4 +270,4 @@ npm run bump           # 递增构建号并自动同步 index.html / sw.js / js/
 - **Predictable layered navigation**: keep-alive L0 tabs, multi-step native L1 push stack, drawer origin restore, unified back-unwind (`window.__TALK_UNWIND_BACK__`), and 5-second undo delete.
 - **Native multi-protocol LLM client, TTS & 7-IDB local-first storage**: speaks **OpenAI-compatible**, **Anthropic (Claude Messages API)**, and **Google Gemini** natively from the browser with AES-256-GCM sealed key storage, Qwen TTS (11 built-in presets + custom bundles), optional GitHub Gist / Google Drive cloud sync & offline `.talksync.json` merge bundles (wordbooks, Sentence Vault, word/sentence caches, optional Reader marks/readPos/markDigest), and **9 editorial themes (8 light + Nocturne dark mode with system/light/dark scheme tracks)** + Chinese / English / Pure English (self-hosted Fraunces + Newsreader literary serif pairing) modes.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layered architecture & cache/data-structure design, and [docs/TESTING.md](docs/TESTING.md) for the 19-suite (139-test) offline test harness.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layered architecture & cache/data-structure design, and [docs/TESTING.md](docs/TESTING.md) for the 19-suite (140-test) offline test harness.

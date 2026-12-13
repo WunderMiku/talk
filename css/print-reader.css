@@ -773,7 +773,7 @@
   font-size: 16px;
   line-height: 1.78;
   color: var(--text-primary);
-  margin-bottom: 12px;
+  margin-bottom: max(16px, 0.95em);
 }
 
 .pdf-en-prose p:last-child {
@@ -843,7 +843,7 @@
 }
 
 .pdf-zh-body p + p {
-  margin-top: 8px;
+  margin-top: 10px;
 }
 
 .reader-focus-en .pdf-zh-body {
@@ -3854,7 +3854,7 @@ html[data-lang-mode="pure-en"] .reader-dock-gloss-nuance {
   padding: 0 !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  margin-bottom: 14px;
+  margin-bottom: max(16px, 0.95em);
 }
 
 .reader-workspace.is-reading-mode .pdf-spread {

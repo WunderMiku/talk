@@ -57,4 +57,48 @@ suite("reader · parser (unit)", { timeout: 10_000 }, (s) => {
     t.expect(a.docHash.length).toBe(40);
     t.expect(typeof parser.registerParser).toBe("function");
   });
+
+  s.test("preserves single-newline paragraphs while rejoining hard-wrapped 72-col prose", async (_state, t) => {
+    const parser = loadParser();
+    const singleNl = [
+      "Essays on Friction",
+      "For years, the prevailing orthodoxy in artificial intelligence held that frontier capabilities could only survive behind proprietary walls.",
+      "However, the rapid ascent of open-weight model developers has fundamentally disrupted this assumption.",
+      "Distribution and workflow integration now matter far more than raw weights."
+    ].join("\n");
+    const doc1 = parser.parseText(singleNl, { level: "cet6" });
+    const paras1 = doc1.blocks.filter((b) => b.type === "passage").flatMap((b) => b.text.split(/\n{2,}/));
+    t.expect(paras1.length).toBe(3);
+    t.expect(paras1[0].startsWith("For years")).toBe(true);
+    t.expect(paras1[1].startsWith("However,")).toBe(true);
+    t.expect(paras1[2].startsWith("Distribution")).toBe(true);
+
+    // Short dialogue lines separated by single \n also stay distinct paragraphs.
+    const dialogue = [
+      "# Quiet Room",
+      "He paused at the door.",
+      '"Are you sure?" she asked.',
+      '"Not completely," he replied.'
+    ].join("\n");
+    const doc2 = parser.parseText(dialogue, { level: "cet6" });
+    const paras2 = doc2.blocks.filter((b) => b.type === "passage").flatMap((b) => b.text.split(/\n{2,}/));
+    t.expect(paras2.length).toBe(3);
+
+    // 72-column hard-wrapped Markdown paragraphs still rejoin mid-sentence wraps cleanly.
+    const hardWrapped = [
+      "# Hard Wrapped",
+      "",
+      "In 1965, British mathematician I. J. Good hypothesized a pivotal",
+      "threshold in artificial intelligence where machines could design",
+      "even better machines without human intervention.",
+      "",
+      "Decades later, that thought experiment has migrated from seminar",
+      "rooms into boardrooms and national policy debates."
+    ].join("\n");
+    const doc3 = parser.parseText(hardWrapped, { level: "cet6" });
+    const paras3 = doc3.blocks.filter((b) => b.type === "passage").flatMap((b) => b.text.split(/\n{2,}/));
+    t.expect(paras3.length).toBe(2);
+    t.expect(paras3[0]).toMatch("pivotal threshold in artificial intelligence");
+    t.expect(paras3[1]).toMatch("seminar rooms into boardrooms");
+  });
 });

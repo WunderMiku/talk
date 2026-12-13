@@ -329,16 +329,50 @@ A more mature generation of tools will learn when to get out of the way—and wh
     return /[A-Za-z]/.test(s) && !/[\u4e00-\u9fff]/.test(s);
   }
 
-  function sanitizeBlockData(data) {
+  function preserveParagraphStructure(sourceText, simplifiedText) {
+    const simp = String(simplifiedText || "").trim();
+    if (!simp) return simp;
+    const srcParas = String(sourceText || "").split(/\n+/).map((p) => p.trim()).filter(Boolean);
+    if (srcParas.length <= 1) return simp;
+    const simpParas = simp.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+    if (simpParas.length >= srcParas.length) return simpParas.join("\n\n");
+    const splitSents = (txt) => txt.split(/(?<=[.!?]["”’')\]]?)\s+/).map((s) => s.trim()).filter(Boolean);
+    const simpSents = splitSents(simpParas.join(" "));
+    if (simpSents.length < srcParas.length) return simp;
+    const srcCounts = srcParas.map((p) => Math.max(1, splitSents(p).length));
+    const totalSrc = srcCounts.reduce((a, b) => a + b, 0);
+    const out = [];
+    let cursor = 0;
+    for (let i = 0; i < srcParas.length; i++) {
+      const remainingParas = srcParas.length - i;
+      const remainingSents = simpSents.length - cursor;
+      const take = i === srcParas.length - 1
+        ? remainingSents
+        : Math.max(1, Math.min(remainingSents - (remainingParas - 1), Math.round((srcCounts[i] / totalSrc) * simpSents.length)));
+      out.push(simpSents.slice(cursor, cursor + take).join(" "));
+      cursor += take;
+    }
+    return out.filter(Boolean).join("\n\n");
+  }
+
+  function sanitizeBlockData(data, { allowSimplified = true, sourceText = "" } = {}) {
     if (!data || typeof data !== "object") return data;
-    if (data.simplifiedText && !isValidEnglishSimplified(data.simplifiedText)) {
+    if (!allowSimplified) {
       delete data.simplifiedText;
       delete data.replacements;
-    } else if (Array.isArray(data.replacements)) {
-      data.replacements = data.replacements.filter(
-        (r) => r && isValidEnglishTerm(r.simplified) && isValidEnglishTerm(r.original)
-      );
-      if (!data.replacements.length) delete data.replacements;
+    } else if (data.simplifiedText && !isValidEnglishSimplified(data.simplifiedText)) {
+      delete data.simplifiedText;
+      delete data.replacements;
+    } else {
+      if (data.simplifiedText && sourceText) {
+        data.simplifiedText = preserveParagraphStructure(sourceText, data.simplifiedText);
+      }
+      if (Array.isArray(data.replacements)) {
+        data.replacements = data.replacements.filter(
+          (r) => r && isValidEnglishTerm(r.simplified) && isValidEnglishTerm(r.original)
+        );
+        if (!data.replacements.length) delete data.replacements;
+      }
     }
     return data;
   }
@@ -581,8 +615,10 @@ A more mature generation of tools will learn when to get out of the way—and wh
     html += esc(text.slice(pos));
 
     const paraHtml = html
-      .split(/\n{2,}/)
-      .map((p) => `<p>${wrapClickableWords(p.trim())}</p>`)
+      .split(/\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => `<p>${wrapClickableWords(p)}</p>`)
       .join("");
 
     return { paraHtml, orderedNotes: clean };
@@ -1015,7 +1051,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
       } else if (res.status === "error") {
         spreadHtml = `
           ${sec.heading ? `<h2 class="pdf-heading">${esc(sec.heading)}</h2>` : ""}
-          <div class="pdf-en-prose notranslate" translate="no" lang="en">${sec.block.text.split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join("")}</div>
+          <div class="pdf-en-prose notranslate" translate="no" lang="en">${sec.block.text.split(/\n+/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p)}</p>`).join("")}</div>
           <div class="pdf-block-state" style="margin-top:12px;">
             <span>本段精读失败：${esc(res.error || "网络或模型错误")}</span>
             <button type="button" class="reader-mini-btn reader-retry-btn" data-reader-action="retry-block" data-block-index="${sec.block.index}">重试本段</button>
@@ -1024,7 +1060,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
       } else {
         spreadHtml = `
           ${sec.heading ? `<h2 class="pdf-heading">${esc(sec.heading)}</h2>` : ""}
-          <div class="pdf-en-prose notranslate" translate="no" lang="en">${sec.block.text.split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join("")}</div>
+          <div class="pdf-en-prose notranslate" translate="no" lang="en">${sec.block.text.split(/\n+/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p)}</p>`).join("")}</div>
           <div class="pdf-block-state" style="margin-top:12px;">
             <span>正在结合全文语境精读本段…</span>
           </div>
@@ -1731,7 +1767,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
       const res = readerState.doc === doc ? readerState.blockResults.get(blk.index) : null;
       const useSimp = readerState.doc === doc && readerState.showSimplified && isValidEnglishSimplified(res?.data?.simplifiedText);
       const rawBlockText = useSimp ? res.data.simplifiedText : blk.text;
-      const paras = String(rawBlockText || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+      const paras = String(rawBlockText || "").split(/\n+/).map((p) => p.trim()).filter(Boolean);
       const paraText = paras[m.p] || paras.find((p) => m.q && p.toLowerCase().includes(String(m.q).toLowerCase())) || "";
       if (!paraText) continue;
 
@@ -2650,7 +2686,10 @@ A more mature generation of tools will learn when to get out of the way—and wh
         { signal, maxTokens: 4096 }
       );
       if (seq !== readerState.runSeq || readerState.view !== "doc") return;
-      const data = sanitizeBlockData(rawData);
+      const data = sanitizeBlockData(rawData, {
+        allowSimplified: Boolean(readerState.simplifyOnInput),
+        sourceText: blk.text
+      });
       readerState.blockResults.set(blk.index, { status: "done", data });
       await dbPutBlock(readerBlockCacheHash(doc.docHash), blk.hash, blk.index, data);
       renderIntoScreen();
@@ -3616,12 +3655,13 @@ A more mature generation of tools will learn when to get out of the way—and wh
       } else if (act === "mark-done") {
         closeMarkEditor(root);
       } else if (act === "toggle-reading-mode") {
-        readerState.readingMode = !readerState.readingMode;
-        closeTypoPanel(root);
-        closeMarkEditor(root);
-        applyReadingModeDom(root);
-        if (!readerState.readingMode) refreshMarkDigestDom(root);
-        updateReadProgress(root);
+        withReadingAnchor(root, () => {
+          readerState.readingMode = !readerState.readingMode;
+          closeTypoPanel(root);
+          closeMarkEditor(root);
+          applyReadingModeDom(root);
+          if (!readerState.readingMode) refreshMarkDigestDom(root);
+        });
       } else if (act === "finish-reading-mode") {
         readerState.readingMode = false;
         closeTypoPanel(root);

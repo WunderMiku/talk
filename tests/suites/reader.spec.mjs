@@ -74,6 +74,19 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
 
     await page.click('[data-reader-action="delete-recent"]');
     await page.waitForFunction(() => document.querySelectorAll(".reader-recent-row").length === 0);
+
+    // Pasting multiple paragraphs separated by single \n must render distinct <p> elements (never merged into 1 wall of text).
+    const multiParaSingleNl = [
+      "Three Distinct Paragraphs",
+      "First paragraph discusses why clear paragraph boundaries help readers locate words rapidly.",
+      "Second paragraph contrasts single-newline pasted prose with hard-wrapped plain text files.",
+      "Third paragraph confirms that every original paragraph remains its own readable block."
+    ].join("\n");
+    await page.fill("#reader-textarea", multiParaSingleNl);
+    await page.click('[data-reader-action="start-read"]');
+    await page.waitForSelector(".pdf-sheet--text .pdf-en-prose p");
+    const renderedParas = await page.locator(".pdf-sheet--text .pdf-en-prose p").count();
+    t.expect(renderedParas).toBe(3);
     t.expect(page.errors).toEqual([]);
   });
 

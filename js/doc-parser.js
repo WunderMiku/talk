@@ -89,6 +89,67 @@
     return parts;
   }
 
+  const TERMINAL_PUNCT_RE = /[.!?。！？…]["”’'»)\]]*$/;
+  const LIST_ITEM_RE = /^(?:[-*•·]|\d+[.)]|[A-Za-z][.)])\s+/;
+  const SENTENCE_START_RE = /^["“‘'«(\[]?[A-Z0-9\u4e00-\u9fff]/;
+
+  /* Distinguish normal single-newline paragraphs (web/Word/Notes/textarea) from
+     hard-wrapped 72/80-column Markdown or PDF copy-paste so multi-paragraph input
+     is never collapsed into a single wall-of-text paragraph. */
+  function splitLinesIntoParagraphs(lines) {
+    if (!lines.length) return [];
+    if (lines.length === 1) return [lines[0]];
+
+    // Any long line (>115 chars) means soft-wrapped prose: every newline is a paragraph break.
+    if (lines.some((l) => l.length > 115)) {
+      return lines.slice();
+    }
+
+    let strongWrapPairs = 0;
+    let softWrapPairs = 0;
+    const lengths = [];
+    for (let i = 0; i < lines.length - 1; i++) {
+      const prev = lines[i];
+      const next = lines[i + 1];
+      lengths.push(prev.length);
+      if (TERMINAL_PUNCT_RE.test(prev) || LIST_ITEM_RE.test(next)) continue;
+      if (prev.length >= 36 && (/^[a-z]/.test(next) || /[,;—–\-]$/.test(prev))) {
+        strongWrapPairs++;
+      } else if (prev.length >= 55 && /[A-Za-z0-9]$/.test(prev)) {
+        softWrapPairs++;
+      }
+    }
+
+    // No genuine mid-sentence hard-wrap evidence -> keep every line as its own paragraph.
+    if (strongWrapPairs === 0 && softWrapPairs < 2) {
+      return lines.slice();
+    }
+
+    // Hard-wrapped prose (e.g. 72-col Markdown or PDF columns): rejoin mid-sentence wraps
+    // while breaking on list items and short trailing lines ending with sentence punctuation.
+    const sortedLens = lengths.slice().sort((a, b) => a - b);
+    const medianLen = sortedLens[Math.floor(sortedLens.length / 2)] || 72;
+    const shortLineCutoff = Math.max(32, medianLen * 0.78);
+
+    const out = [];
+    let buf = [lines[0]];
+    for (let i = 1; i < lines.length; i++) {
+      const prev = lines[i - 1];
+      const next = lines[i];
+      const shouldBreak =
+        LIST_ITEM_RE.test(next) ||
+        (TERMINAL_PUNCT_RE.test(prev) && prev.length < shortLineCutoff && SENTENCE_START_RE.test(next));
+      if (shouldBreak) {
+        out.push(buf.join(" "));
+        buf = [next];
+      } else {
+        buf.push(next);
+      }
+    }
+    if (buf.length) out.push(buf.join(" "));
+    return out;
+  }
+
   function parseText(rawText, { titleHint = "", level = "cet6" } = {}) {
     const normalized = String(rawText || "")
       .replace(/^\uFEFF/, "")
@@ -108,10 +169,13 @@
 
     const flushPara = () => {
       if (!paraLines.length) return;
-      const joined = cleanInlineMd(paraLines.join(" "));
+      const batch = paraLines;
       paraLines = [];
-      if (joined && !/^[-*_]{3,}$/.test(joined)) {
-        rawItems.push({ type: "para", text: joined });
+      for (const piece of splitLinesIntoParagraphs(batch)) {
+        const cleaned = cleanInlineMd(piece);
+        if (cleaned && !/^[-*_]{3,}$/.test(cleaned)) {
+          rawItems.push({ type: "para", text: cleaned });
+        }
       }
     };
 
