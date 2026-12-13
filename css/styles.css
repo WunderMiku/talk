@@ -7018,6 +7018,13 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   transition: none !important;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .translation-workspace,
+  .reader-workspace {
+    transition: none;
+  }
+}
+
 .reader-workspace-scroll {
   flex: 1 1 auto;
   min-height: 0;

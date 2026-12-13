@@ -683,6 +683,12 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     await page.open("/#/reader");
     await page.click('[data-reader-action="load-sample"]');
     await page.waitForSelector(".pdf-en-prose p .pdf-w");
+    await page.waitForFunction(() => {
+      const ws = document.querySelector("#workspace-root .reader-workspace.show");
+      if (!ws) return false;
+      const r = ws.getBoundingClientRect();
+      return r.left >= 0 && r.left < 120;
+    });
 
     // 1. Desktop mouse drag-selection across 2+ words must keep #reader-lookup-dock visible after mouseup + click.
     const dragPts = await page.evaluate(() => {
