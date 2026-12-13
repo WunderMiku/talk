@@ -34,6 +34,7 @@ export const PREFERENCE_FIELDS = [
   "reverseWebSearch",
   "l2First",
   "deckAutoSpeak",
+  "deckQuizAutoAdvance",
   "salonAutoDaily"
 ];
 export const EXAMPLE_STYLE_KEY = "talk.exampleStyles.v1";
@@ -76,6 +77,7 @@ export const DEFAULT_SETTINGS = {
   reverseWebSearch: false,
   l2First: false,
   deckAutoSpeak: false,
+  deckQuizAutoAdvance: false,
   salonAutoDaily: true
 };
 

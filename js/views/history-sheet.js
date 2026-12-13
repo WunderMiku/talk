@@ -380,6 +380,7 @@ export function createHistorySheet({
       <div class="wb-list-header">
         <button class="wb-text-btn wb-back-link" type="button" data-action="wb-back-shelf">← ${esc(wb.displayBookName ? wb.displayBookName(book) : book.name)} <span class="wb-list-meta">${book.items.length}</span></button>
         <div class="wb-text-actions">
+          ${book.items.length >= 1 ? `<button class="wb-text-btn is-quiz" type="button" data-action="wb-context-quiz" data-book-id="${attr(book.id)}">语境刷词</button>` : ""}
           ${batchBtnHtml}
           ${book.items.length >= 2 && hasModelConfig() ? `<button class="wb-text-btn is-accent" type="button" data-action="wb-ai-sort" data-book-id="${attr(book.id)}" ${wordbookSorting ? "disabled" : ""}>${wordbookSorting ? "分册中…" : "AI 分册"}</button>` : ""}
           <div class="wb-menu-wrap">
@@ -1031,6 +1032,30 @@ export function createHistorySheet({
       wordbookMenuOpen = false;
       const bid = target.dataset.bookId || "";
       window.__TALK_BRIDGE__?.openReaderWithBook?.(bid);
+    },
+    "wb-context-quiz"({ event, target }) {
+      event.preventDefault();
+      tapFeedback();
+      const bid = String(target.dataset.bookId || activeWordbookId || "").trim();
+      const book = bid ? window.TALK_WORDBOOKS?.getBook(bid) : null;
+      if (!book || !Array.isArray(book.items) || !book.items.length || !openWordbookDeck) return;
+      const returnSheet = captureSheetOrigin();
+      const onPopRestore = returnSheet
+        ? () => {
+            window.setTimeout(() => {
+              if (!state.sheetOpen) restoreSheetOrigin?.(returnSheet);
+            }, 40);
+          }
+        : null;
+      closeSheet({ immediate: true });
+      void openWordbookDeck({
+        bookId: book.id,
+        bookName: window.TALK_WORDBOOKS?.displayBookName ? window.TALK_WORDBOOKS.displayBookName(book) : book.name,
+        items: book.items.map((it) => it.term),
+        index: 0,
+        mode: "quiz",
+        onPop: onPopRestore
+      });
     },
     "saved-item"({ event, target }) {
       event.preventDefault();

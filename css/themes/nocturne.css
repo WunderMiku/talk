@@ -678,6 +678,94 @@
   background: linear-gradient(90deg, #1b1e1b 0%, #242924 50%, #1b1e1b 100%);
 }
 
+/* Context-first deck quiz surfaces in Nocturne */
+[data-theme="nocturne"] .wb-deck-progress-fill {
+  background: var(--nc-sage-bright);
+}
+
+[data-theme="nocturne"] .deck-quiz-screen {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+[data-theme="nocturne"] .dq-pill-btn {
+  background: #1a1e1a;
+  border-color: rgba(229, 225, 213, 0.18);
+  color: var(--ink);
+}
+
+[data-theme="nocturne"] .dq-pill-btn.is-active,
+[data-theme="nocturne"] .dq-btn-primary {
+  background: var(--nc-sage-deep);
+  border-color: rgba(126, 203, 165, 0.42);
+  color: #edf5f0;
+}
+
+[data-theme="nocturne"] .dq-source-pill {
+  background: #1a1e1a;
+  border-color: rgba(229, 225, 213, 0.14);
+  color: var(--muted);
+}
+
+[data-theme="nocturne"] .dq-source-pill.is-reader {
+  background: rgba(78, 154, 118, 0.2);
+  border-color: rgba(126, 203, 165, 0.34);
+  color: #d9efe4;
+}
+
+[data-theme="nocturne"] .dq-passage-card,
+[data-theme="nocturne"] .dq-opt,
+[data-theme="nocturne"] .dq-feedback,
+[data-theme="nocturne"] .dq-uncached-box,
+[data-theme="nocturne"] .dq-stat-cell,
+[data-theme="nocturne"] .dq-btn-secondary {
+  background: #191c19;
+  border-color: rgba(229, 225, 213, 0.14);
+  color: var(--ink);
+}
+
+[data-theme="nocturne"] .dq-hit {
+  background: rgba(78, 154, 118, 0.28);
+  border-bottom-color: var(--nc-sage-bright);
+  color: #f0ece1;
+}
+
+[data-theme="nocturne"] .dq-opt.is-correct {
+  background: rgba(78, 154, 118, 0.2);
+  border-color: rgba(126, 203, 165, 0.56);
+}
+
+[data-theme="nocturne"] .dq-opt.is-correct .dq-opt-key {
+  background: var(--nc-sage-deep);
+  border-color: rgba(126, 203, 165, 0.52);
+  color: #edf5f0;
+}
+
+[data-theme="nocturne"] .dq-opt.is-correct .dq-opt-mark,
+[data-theme="nocturne"] .dq-feedback.is-correct .dq-verdict-title {
+  color: var(--nc-sage-bright);
+}
+
+[data-theme="nocturne"] .dq-opt.is-wrong {
+  background: rgba(208, 108, 92, 0.18);
+  border-color: rgba(228, 134, 118, 0.52);
+}
+
+[data-theme="nocturne"] .dq-opt.is-wrong .dq-opt-key {
+  background: #7c352c;
+  border-color: rgba(228, 134, 118, 0.5);
+  color: #fdeae7;
+}
+
+[data-theme="nocturne"] .dq-opt.is-wrong .dq-opt-mark,
+[data-theme="nocturne"] .dq-feedback.is-wrong .dq-verdict-title {
+  color: #ee9d8f;
+}
+
+[data-theme="nocturne"] .dq-auto-toggle.is-on .dq-auto-dot {
+  background: var(--nc-sage-bright);
+}
+
 @supports not (scrollbar-color: auto) {
   [data-theme="nocturne"] ::-webkit-scrollbar-thumb {
     background: rgba(229, 225, 213, 0.24);

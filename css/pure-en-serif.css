@@ -573,6 +573,15 @@ html[data-lang-mode="pure-en"][data-pure-en-fonts="fallback"][data-theme] {
   }
 }
 
+html[data-lang-mode="pure-en"] .dq-passage {
+  font-family: var(--pure-en-serif);
+}
+
+html[data-lang-mode="pure-en"] .dq-solo-word,
+html[data-lang-mode="pure-en"] .dq-summary-title {
+  font-family: var(--pure-en-display);
+}
+
 @media print {
   html[data-lang-mode="pure-en"] body,
   html[data-lang-mode="pure-en"] .pdf-sec-title,

@@ -679,6 +679,17 @@ export function createSettingsSheet({
         <div class="settings-card-divider"></div>
         <label class="pref-toggle inline-toggle">
           <span class="pref-copy">
+            <strong>语境刷词答对自动切下一词</strong>
+            <span>默认关闭，选对后停留在当前页看解析；开启后答对约 0.9 秒自动切入下一词</span>
+          </span>
+          <span class="pref-switch">
+            <input type="checkbox" data-setting="deckQuizAutoAdvance" ${draft.deckQuizAutoAdvance ? "checked" : ""} />
+            <span class="pref-slider" aria-hidden="true"></span>
+          </span>
+        </label>
+        <div class="settings-card-divider"></div>
+        <label class="pref-toggle inline-toggle">
+          <span class="pref-copy">
             <strong>主题沙龙每日一印</strong>
             <span>每天首次打开时优先结合词册未展词汇自动印一版新特刊（去重），仍可随时手动「再印一版」</span>
           </span>

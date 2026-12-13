@@ -99,7 +99,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "382"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "383"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -617,6 +617,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     cacheGetWord,
     cacheGetChunk,
     cacheGetSentence,
+    exportAllRecords,
+    exportAllSentenceRecords,
+    persistSettings,
     sentenceLevelOf,
     sentenceKey,
     activeProfile,
@@ -646,6 +649,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     openSentenceLayer,
     openWordbookDeck,
     stepActiveDeck,
+    handleDeckQuizKeydown,
     popWordLayer,
     closeAllWordLayers
   } = layers;
@@ -3071,6 +3075,14 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       }
       const input = $("#search-input");
       if (input && document.activeElement === input) input.blur();
+    }
+
+    if (state.wordLayers.length && !state.sheetOpen) {
+      const active = document.activeElement;
+      const inField = Boolean(
+        active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || active.isContentEditable)
+      );
+      if (!inField && handleDeckQuizKeydown(event)) return;
     }
 
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {

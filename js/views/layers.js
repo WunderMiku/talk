@@ -15,6 +15,8 @@ import {
 import { icon } from "../core/icons.js";
 import { ensureWord, ensureChunk, missingCacheLang } from "../model/normalize.js";
 import { attachDeckSwipeGesture } from "../features/wordbook-deck.js";
+import { buildDeckQuizQuestion } from "../features/deck-quiz.js";
+import { deckQuizPageHtml, deckQuizSummaryHtml } from "./deck-quiz-view.js";
 
 export function uniqueWords(items, exclude = "") {
   const skip = normalizeWord(exclude);
@@ -56,6 +58,9 @@ export function createLayerController({
   cacheGetWord,
   cacheGetChunk,
   cacheGetSentence,
+  exportAllRecords,
+  exportAllSentenceRecords,
+  persistSettings,
   sentenceLevelOf,
   sentenceKey,
   activeProfile,
@@ -458,6 +463,8 @@ export function createLayerController({
     applyCacheDisplay();
     refreshCacheBorders(container);
     container.scrollTop = 0;
+    const owner = (state.wordLayers || []).find((r) => r.el === container.parentElement);
+    if (owner?.deck) syncDeckModePill(owner);
     if (animate && !reduceMotion) {
       const first = $(".sheet-content, .result-page", container);
       if (first) {
@@ -1014,8 +1021,183 @@ export function createLayerController({
     window.requestAnimationFrame(syncOffset);
   }
 
+  function clearDeckAutoAdvance(record) {
+    if (record?.deck?.autoAdvanceTimer) {
+      window.clearTimeout(record.deck.autoAdvanceTimer);
+      record.deck.autoAdvanceTimer = 0;
+    }
+  }
+
+  function defaultQuizLang() {
+    const uiLang = window.TALK_I18N?.lang || "zh";
+    return uiLang === "zh" ? "zh" : "en";
+  }
+
+  async function ensureDeckCorpus(record, { force = false } = {}) {
+    if (!record?.deck) return { readerDocs: [], readerBlocks: [], sentenceRecords: [], wordRecords: [] };
+    if (!force && record.deck.corpus) return record.deck.corpus;
+    let readerDocs = [];
+    let readerBlocks = [];
+    try {
+      const exported = await window.TALK_READER?.exportSyncData?.();
+      readerDocs = Array.isArray(exported?.docs) ? exported.docs : [];
+      readerBlocks = Array.isArray(exported?.blocks) ? exported.blocks : [];
+    } catch (_) { /* reader unavailable */ }
+
+    const wordMap = new Map();
+    const putWordRec = (rec) => {
+      const data = rec?.data || rec;
+      const w = String(data?.chunk || data?.word || "").trim();
+      if (!w) return;
+      const k = `${data?.chunk ? "chunk" : "word"}:${w.toLowerCase()}`;
+      if (!wordMap.has(k)) wordMap.set(k, { data });
+    };
+    for (const rec of (typeof exportAllRecords === "function" ? exportAllRecords() : [])) putWordRec(rec);
+    for (const w of Object.values(DATA.words || {})) putWordRec({ data: ensureWord(w) });
+    for (const c of Object.values(DATA.chunks || {})) putWordRec({ data: ensureChunk(c) });
+
+    const sentenceRecords = [
+      ...(typeof exportAllSentenceRecords === "function" ? exportAllSentenceRecords() : []),
+      ...(Array.isArray(DATA.sentences) ? DATA.sentences.map((s) => ({ data: s })) : [])
+    ];
+
+    const corpus = {
+      readerDocs,
+      readerBlocks,
+      sentenceRecords,
+      wordRecords: [...wordMap.values()]
+    };
+    record.deck.corpus = corpus;
+    return corpus;
+  }
+
+  function syncDeckModePill(record) {
+    if (!record?.deck || !record.el?.isConnected) return;
+    if (record.el.classList.contains("is-quiz-mode")) return;
+    const actionsEl = $(".topbar .top-actions", record.el);
+    if (!actionsEl) return;
+    actionsEl.querySelectorAll(".dq-topbar-switch").forEach((el) => el.remove());
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `dq-pill-btn dq-topbar-switch${record.deck.mode === "quiz" ? " is-active" : ""}`;
+    if (record.deck.mode === "quiz") {
+      btn.dataset.action = "deck-quiz-back";
+      btn.title = "回到语境考题";
+      btn.textContent = "回测验";
+    } else {
+      btn.dataset.action = "deck-toggle-mode";
+      btn.title = "切换语境刷词模式";
+      btn.textContent = "语境";
+    }
+    actionsEl.prepend(btn);
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(btn);
+  }
+
+  function paintDeckQuiz(record, { preserveScroll = false } = {}) {
+    if (!record?.deck || !record.el?.isConnected) return;
+    const scrollEl = $(".layer-scroll", record.el);
+    if (!scrollEl) return;
+    const prevScroll = preserveScroll ? scrollEl.scrollTop : 0;
+    const origin = deckDisplayName(record.deck, "词册速刷");
+    const total = record.deck.items.length;
+    const idx = record.deck.index;
+    const relation = `${idx + 1} / ${Math.max(1, total)}`;
+
+    record.el.classList.add("is-quiz-mode");
+    record.el.dataset.page = "deck-quiz";
+    record.el.dataset.layerKind = "deck-quiz";
+
+    if (record.deck.quizState?.summaryOpen) {
+      const answeredMap = record.deck.session?.answered || new Map();
+      let correctCount = 0;
+      let readerHits = 0;
+      for (const item of answeredMap.values()) {
+        if (item.correct) correctCount += 1;
+        if (item.fromReader) readerHits += 1;
+      }
+      scrollEl.innerHTML = deckQuizSummaryHtml({
+        origin,
+        total,
+        answeredCount: answeredMap.size,
+        correctCount,
+        readerHits,
+        missedCount: record.deck.session?.missed?.size || 0
+      });
+    } else {
+      scrollEl.innerHTML = deckQuizPageHtml({
+        origin,
+        relation,
+        quiz: record.deck.quiz,
+        quizState: record.deck.quizState || {},
+        quizLang: record.deck.quizLang || defaultQuizLang(),
+        autoAdvance: Boolean(state.settings?.deckQuizAutoAdvance),
+        isLast: idx >= total - 1
+      });
+    }
+
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(scrollEl);
+    scrollEl.scrollTop = preserveScroll ? prevScroll : 0;
+    record.content = scrollEl.innerHTML;
+    updateDeckBar(record);
+  }
+
+  async function renderDeckQuizIntoRecord(record, rawTerm) {
+    if (!record?.deck || !record.el?.isConnected) return;
+    clearDeckAutoAdvance(record);
+    const entry = resolveDeckEntry(rawTerm);
+    if (!entry.text || entry.kind === "sentence") {
+      record.deck.revealedCard = true;
+      await renderDeckCardIntoRecord(record, rawTerm, { animate: false });
+      return;
+    }
+
+    const expectedToken = record.deck.token;
+    const origin = deckDisplayName(record.deck, "词册速刷");
+    const relation = `${(record.deck.index ?? 0) + 1} / ${record.deck.items.length || 1}`;
+    record.kind = entry.kind;
+    record.origin = origin;
+    record.relation = relation;
+    record.query = entry.text;
+    record.word = entry.text;
+    record.loading = false;
+    record.deck.revealedCard = false;
+
+    const corpus = await ensureDeckCorpus(record);
+    if (!record.el.isConnected || record.el.classList.contains("is-closing") || !state.wordLayers.includes(record) || record.deck?.token !== expectedToken) {
+      return;
+    }
+
+    const quiz = buildDeckQuizQuestion({
+      term: entry.text,
+      kind: entry.kind,
+      corpus,
+      bookItems: record.deck.items,
+      lexicon: DATA.lexicon
+    });
+    record.deck.quiz = quiz;
+    record.deck.quizState = {
+      chosenId: null,
+      expanded: false,
+      activeContextIdx: 0,
+      summaryOpen: false
+    };
+    scheduleDeckAutoSpeak(record, entry.text);
+    paintDeckQuiz(record);
+  }
+
   async function renderDeckItemIntoRecord(record, rawTerm, { animate = false } = {}) {
     if (!record?.el?.isConnected) return;
+    clearDeckAutoAdvance(record);
+    if (record.deck?.mode === "quiz" && !record.deck.revealedCard) {
+      await renderDeckQuizIntoRecord(record, rawTerm);
+      return;
+    }
+    await renderDeckCardIntoRecord(record, rawTerm, { animate });
+  }
+
+  async function renderDeckCardIntoRecord(record, rawTerm, { animate = false } = {}) {
+    if (!record?.el?.isConnected) return;
+    record.el.classList.remove("is-quiz-mode");
     const entry = resolveDeckEntry(rawTerm);
     if (!entry.text) return;
     const depth = record.depth;
@@ -1136,6 +1318,7 @@ export function createLayerController({
 
   function stepDeckRecord(record, delta) {
     if (!record?.deck || !record.el?.isConnected) return false;
+    clearDeckAutoAdvance(record);
     const { items, index } = record.deck;
     const nextIndex = index + Number(delta || 0);
     if (nextIndex < 0) {
@@ -1144,12 +1327,19 @@ export function createLayerController({
       return false;
     }
     if (nextIndex >= items.length) {
+      if (record.deck.mode === "quiz" && !record.deck.quizState?.summaryOpen) {
+        record.deck.revealedCard = false;
+        record.deck.quizState = { ...(record.deck.quizState || {}), summaryOpen: true };
+        paintDeckQuiz(record);
+        return true;
+      }
       record.deckGesture?.playBoundaryBounce?.("end");
       toast?.("已是词册末词");
       return false;
     }
     record.deck.index = nextIndex;
     record.deck.token += 1;
+    record.deck.revealedCard = false;
     void renderDeckItemIntoRecord(record, items[nextIndex], { animate: false });
     return true;
   }
@@ -1160,14 +1350,82 @@ export function createLayerController({
     return stepDeckRecord(top, delta);
   }
 
+  function topDeckRecord() {
+    const top = state.wordLayers[state.wordLayers.length - 1];
+    return top?.deck && top.el?.isConnected ? top : null;
+  }
+
+  function pickDeckQuizOption(record, optId) {
+    if (!record?.deck || record.deck.mode !== "quiz" || record.deck.revealedCard) return;
+    const quiz = record.deck.quiz;
+    const qState = record.deck.quizState;
+    if (!quiz || !qState || qState.chosenId || qState.summaryOpen) return;
+    const chosen = (quiz.options || []).find((o) => o.id === optId);
+    if (!chosen) return;
+    clearDeckAutoAdvance(record);
+    qState.chosenId = chosen.id;
+    const rawTerm = record.deck.items[record.deck.index] || quiz.term;
+    const activeCtx = quiz.contexts?.[qState.activeContextIdx || 0] || null;
+    const fromReader = Boolean(activeCtx && String(activeCtx.sourceKind || "").startsWith("reader"));
+    record.deck.session.answered.set(rawTerm, { correct: Boolean(chosen.correct), fromReader });
+    if (chosen.correct) record.deck.session.missed.delete(rawTerm);
+    else record.deck.session.missed.add(rawTerm);
+
+    paintDeckQuiz(record, { preserveScroll: true });
+    window.requestAnimationFrame(() => {
+      const fb = $(".dq-feedback", record.el);
+      fb?.scrollIntoView?.({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+    });
+
+    if (chosen.correct && state.settings?.deckQuizAutoAdvance) {
+      const expectedToken = record.deck.token;
+      record.deck.autoAdvanceTimer = window.setTimeout(() => {
+        if (!record.el?.isConnected || record.deck?.token !== expectedToken) return;
+        record.deck.autoAdvanceTimer = 0;
+        stepDeckRecord(record, 1);
+      }, 880);
+    }
+  }
+
+  function handleDeckQuizKeydown(event) {
+    const top = topDeckRecord();
+    if (!top || top.deck.mode !== "quiz" || top.deck.revealedCard || top.deck.quizState?.summaryOpen) return false;
+    if (event.metaKey || event.ctrlKey || event.altKey) return false;
+    const key = event.key;
+    if (key >= "1" && key <= "4") {
+      const idx = Number(key) - 1;
+      const opt = top.deck.quiz?.options?.[idx];
+      if (opt && !top.deck.quizState?.chosenId) {
+        event.preventDefault();
+        pickDeckQuizOption(top, opt.id);
+        return true;
+      }
+    }
+    if (key === "Enter" && top.deck.quizState?.chosenId) {
+      event.preventDefault();
+      stepDeckRecord(top, 1);
+      return true;
+    }
+    return false;
+  }
+
   function attachDeckChrome(record, deckInfo) {
     if (!record?.el || !deckInfo) return;
     record.deck = {
       bookId: String(deckInfo.bookId || ""),
       bookName: String(deckInfo.bookName || "词汇书库"),
       items: [...(deckInfo.items || [])],
+      allItems: [...(deckInfo.allItems || deckInfo.items || [])],
       index: Math.max(0, Math.min((deckInfo.items?.length || 1) - 1, Number(deckInfo.index) || 0)),
-      token: Number(deckInfo.token) || 1
+      token: Number(deckInfo.token) || 1,
+      mode: deckInfo.mode === "quiz" ? "quiz" : "card",
+      quizLang: deckInfo.quizLang === "en" || deckInfo.quizLang === "zh" ? deckInfo.quizLang : defaultQuizLang(),
+      revealedCard: Boolean(deckInfo.revealedCard),
+      corpus: deckInfo.corpus || null,
+      quiz: null,
+      quizState: { chosenId: null, expanded: false, activeContextIdx: 0, summaryOpen: false },
+      session: { answered: new Map(), missed: new Set() },
+      autoAdvanceTimer: 0
     };
     record.el.classList.add("has-deck");
     const bar = document.createElement("div");
@@ -1194,7 +1452,7 @@ export function createLayerController({
     updateDeckBar(record);
   }
 
-  async function openWordbookDeck({ bookId = "", bookName = "词汇书库", items = [], index = 0, onPop = null } = {}) {
+  async function openWordbookDeck({ bookId = "", bookName = "词汇书库", items = [], index = 0, mode = "card", onPop = null } = {}) {
     const cleanItems = (Array.isArray(items) ? items : [])
       .map((item) => String(typeof item === "string" ? item : item?.term || "").trim())
       .filter(Boolean);
@@ -1220,8 +1478,10 @@ export function createLayerController({
       bookId,
       bookName,
       items: cleanItems,
+      allItems: cleanItems,
       index: startIndex,
-      token: 1
+      token: 1,
+      mode
     });
 
     await renderDeckItemIntoRecord(record, cleanItems[startIndex], { animate: false });
@@ -1261,7 +1521,17 @@ export function createLayerController({
       options: rec.options || {},
       scrollTop: $(".layer-scroll", rec.el)?.scrollTop || rec.scrollTop || 0,
       deck: rec.deck
-        ? { bookId: rec.deck.bookId, bookName: rec.deck.bookName, items: [...rec.deck.items], index: rec.deck.index, token: rec.deck.token }
+        ? {
+            bookId: rec.deck.bookId,
+            bookName: rec.deck.bookName,
+            items: [...rec.deck.items],
+            allItems: [...(rec.deck.allItems || rec.deck.items)],
+            index: rec.deck.index,
+            token: rec.deck.token,
+            mode: rec.deck.mode,
+            quizLang: rec.deck.quizLang,
+            revealedCard: Boolean(rec.deck.revealedCard)
+          }
         : null
     }));
   }
@@ -1294,6 +1564,11 @@ export function createLayerController({
       });
       if (snap.deck) {
         attachDeckChrome(rec, snap.deck);
+        if (snap.deck.mode === "quiz" && !snap.deck.revealedCard) {
+          void renderDeckQuizIntoRecord(rec, rec.deck.items[rec.deck.index]);
+        } else {
+          syncDeckModePill(rec);
+        }
       }
       const scroll = $(".layer-scroll", rec.el);
       if (scroll && Number.isFinite(snap.scrollTop) && snap.scrollTop > 0) {
@@ -1311,7 +1586,10 @@ export function createLayerController({
   function popWordLayer({ fromSwipe = false } = {}) {
     const item = state.wordLayers.pop();
     if (!item) return;
-    if (item.deck) cancelDeckAutoSpeak();
+    if (item.deck) {
+      clearDeckAutoAdvance(item);
+      cancelDeckAutoSpeak();
+    }
     item.deckGesture?.destroy?.();
     item.destroyEdgeBack?.();
     item.destroyScrollTitle?.();
@@ -1357,6 +1635,7 @@ export function createLayerController({
     if (!state.wordLayers.length && !layerRoot.firstElementChild) return;
     cancelDeckAutoSpeak();
     state.wordLayers.forEach((item) => {
+      clearDeckAutoAdvance(item);
       item.deckGesture?.destroy?.();
       item.destroyEdgeBack?.();
       item.destroyScrollTitle?.();
@@ -1400,6 +1679,139 @@ export function createLayerController({
       event.preventDefault();
       tapFeedback();
       stepActiveDeck(1);
+    },
+    "deck-toggle-mode"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      if (!top) return;
+      clearDeckAutoAdvance(top);
+      const nextMode = top.deck.mode === "quiz" ? "card" : "quiz";
+      top.deck.mode = nextMode;
+      top.deck.revealedCard = false;
+      top.deck.token += 1;
+      void renderDeckItemIntoRecord(top, top.deck.items[top.deck.index], { animate: false });
+    },
+    "deck-quiz-back"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      if (!top) return;
+      top.deck.mode = "quiz";
+      top.deck.revealedCard = false;
+      if (top.deck.quiz) {
+        paintDeckQuiz(top);
+      } else {
+        top.deck.token += 1;
+        void renderDeckQuizIntoRecord(top, top.deck.items[top.deck.index]);
+      }
+    },
+    "deck-quiz-lang"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      if (!top || top.deck.mode !== "quiz") return;
+      top.deck.quizLang = top.deck.quizLang === "en" ? "zh" : "en";
+      paintDeckQuiz(top, { preserveScroll: true });
+    },
+    "deck-quiz-pick"({ event, target }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      const optId = String(target.dataset.optId || "").trim();
+      if (!top || !optId) return;
+      pickDeckQuizOption(top, optId);
+    },
+    "deck-quiz-next"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      stepActiveDeck(1);
+    },
+    "deck-quiz-reveal"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      if (!top) return;
+      clearDeckAutoAdvance(top);
+      const rawTerm = top.deck.items[top.deck.index];
+      if (!top.deck.quizState?.chosenId && rawTerm) {
+        top.deck.session.missed.add(rawTerm);
+      }
+      top.deck.revealedCard = true;
+      top.deck.corpus = null; // Invalidate corpus so newly fetched caches appear on later cards.
+      top.deck.token += 1;
+      void renderDeckCardIntoRecord(top, rawTerm, { animate: true });
+    },
+    "deck-quiz-cycle-ctx"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      if (!top?.deck?.quiz?.contexts?.length) return;
+      const len = top.deck.quiz.contexts.length;
+      top.deck.quizState.activeContextIdx = ((top.deck.quizState.activeContextIdx || 0) + 1) % len;
+      top.deck.quizState.expanded = false;
+      paintDeckQuiz(top, { preserveScroll: true });
+    },
+    "deck-quiz-expand"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      if (!top?.deck?.quizState) return;
+      top.deck.quizState.expanded = !top.deck.quizState.expanded;
+      paintDeckQuiz(top, { preserveScroll: true });
+    },
+    "deck-quiz-speak"({ event, target }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      const ctx = top?.deck?.quiz?.contexts?.[top.deck.quizState?.activeContextIdx || 0];
+      const text = top?.deck?.quizState?.expanded ? (ctx?.fullText || ctx?.excerpt) : ctx?.excerpt;
+      if (text) speakText?.(text, target);
+    },
+    "deck-quiz-speak-word"({ event, target }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      const term = top?.deck?.quiz?.displayTerm || top?.query || "";
+      if (term) speakText?.(term, target);
+    },
+    "deck-quiz-toggle-auto"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      if (!top) return;
+      state.settings.deckQuizAutoAdvance = !state.settings.deckQuizAutoAdvance;
+      persistSettings?.(state.settings);
+      paintDeckQuiz(top, { preserveScroll: true });
+      toast?.(state.settings.deckQuizAutoAdvance ? "已开启：答对自动切下一词" : "已关闭：答对停留当前页");
+    },
+    "deck-quiz-retry-missed"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      if (!top) return;
+      const missed = [...(top.deck.session?.missed || [])];
+      if (!missed.length) return;
+      top.deck.items = missed;
+      top.deck.index = 0;
+      top.deck.token += 1;
+      top.deck.revealedCard = false;
+      top.deck.session = { answered: new Map(), missed: new Set() };
+      void renderDeckQuizIntoRecord(top, missed[0]);
+    },
+    "deck-quiz-restart"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      if (!top) return;
+      const all = [...(top.deck.allItems || top.deck.items || [])];
+      if (!all.length) return;
+      top.deck.items = all;
+      top.deck.index = 0;
+      top.deck.token += 1;
+      top.deck.revealedCard = false;
+      top.deck.session = { answered: new Map(), missed: new Set() };
+      void renderDeckQuizIntoRecord(top, all[0]);
     },
     "retry-layer"({ event }) {
       event.preventDefault();
@@ -1454,6 +1866,7 @@ export function createLayerController({
     snapshotWordLayers,
     restoreWordLayers,
     stepActiveDeck,
+    handleDeckQuizKeydown,
     openWordLayerFromButton,
     openKeyLayer,
     popWordLayer,
