@@ -766,6 +766,28 @@
   background: var(--nc-sage-bright);
 }
 
+/* Reader article-end grouped highlight digest in Nocturne */
+[data-theme="nocturne"] .pdf-mark-digest .reader-primary-btn.pdf-digest-btn,
+[data-theme="nocturne"] .pdf-reading-finish .reader-primary-btn.pdf-reading-finish-btn {
+  background: var(--nc-sage-deep);
+  border-color: rgba(126, 203, 165, 0.42);
+  color: #edf5f0;
+}
+
+[data-theme="nocturne"] .pdf-mark-digest .reader-ghost-btn.pdf-digest-btn {
+  background: #1b1f1b;
+  border-color: rgba(229, 225, 213, 0.16);
+  color: var(--ink);
+}
+
+[data-theme="nocturne"] .pdf-digest-terms {
+  border-left-color: rgba(229, 225, 213, 0.2);
+}
+
+[data-theme="nocturne"] .pdf-digest-err {
+  color: #ee9d8f;
+}
+
 @supports not (scrollbar-color: auto) {
   [data-theme="nocturne"] ::-webkit-scrollbar-thumb {
     background: rgba(229, 225, 213, 0.24);

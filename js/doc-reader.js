@@ -26,6 +26,8 @@
     blockResults: new Map(), // blockIndex -> { status, data, error }
     recentDocs: [],
     focusEn: false,
+    readingMode: false,
+    lastMarkColor: 0,
     simplifyOnInput: false,
     wbBookId: "",
     wbSelected: new Set(),
@@ -255,7 +257,13 @@ A more mature generation of tools will learn when to get out of the way—and wh
       if (kind === "docBlock") {
         return "\n\nCRITICAL — PURE ENGLISH IMMERSION MODE: Output MUST be 100% English with ZERO Chinese characters anywhere. Set \"translation\" to \"\" (empty string — do NOT translate to Chinese). Write focusSentence.why, every notes[].inContextZh (concise 2–8 word contextual English gloss — never repeat notes[].term), notes[].nuance (1 crisp English sentence), and replacements[].note (short English nuance) purely in idiomatic English.";
       }
+      if (kind === "docMarksExplain") {
+        return "\n\nCRITICAL — PURE ENGLISH IMMERSION MODE: Output MUST be 100% English with ZERO Chinese characters anywhere. Set \"sentenceGloss\" to a concise 1-line English paraphrase (or empty string if self-evident). Write every terms[].meaning (concise 3–12 word contextual English gloss — never merely repeat term) and terms[].explain (1 crisp editorial English sentence on its role/nuance in this sentence) purely in idiomatic English.";
+      }
       return "\n\nCRITICAL — PURE ENGLISH IMMERSION MODE: Output MUST be 100% English with ZERO Chinese characters anywhere. Write titleZh (keep or polish the English title), subtitle, genre, tone, summary, readingTips, glossary[].zh (concise 2–6 word English gloss — never repeat glossary[].term itself), glossary[].note, inContextZh (concise contextual English gloss), and nuance purely in crisp, editorial English.";
+    }
+    if (kind === "docMarksExplain") {
+      return "\n\nIMPORTANT: The interface language is English. Write sentenceGloss, every terms[].meaning, and every terms[].explain in clear, concise editorial English with no Chinese characters.";
     }
     return "\n\nIMPORTANT: The interface language is English. Write all commentary, glosses, nuances, summaries, and reading tips in clear English with no Chinese characters.";
   }
@@ -1109,6 +1117,9 @@ A more mature generation of tools will learn when to get out of the way—and wh
           <p class="pdf-cover-title-en notranslate" translate="no" lang="en">${esc(doc.title)}</p>`}
           ${covSubtitle ? `<p class="pdf-cover-subtitle">${esc(covSubtitle)}</p>` : ""}
           <p class="pdf-cover-meta">${doc.wordCount} 词 · ${sections.length} 节 · 约 ${estMin} 分钟精读 · 按 ${esc(levelLabel)} 取词</p>
+          <div class="pdf-cover-actions">
+            <button type="button" class="reader-mini-btn pdf-cover-readmode" data-reader-action="toggle-reading-mode">进入阅读模式</button>
+          </div>
 
           <div class="pdf-sec-bar">
             <span class="pdf-sec-num">01</span>
@@ -1297,6 +1308,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
           </div>
           <div class="reader-topbar-right">
             <button type="button" class="reader-mini-btn reader-typo-btn" data-reader-action="typo-toggle" aria-label="阅读排版与批注" aria-haspopup="dialog" aria-expanded="false">Aa</button>
+            <button type="button" class="reader-mini-btn reader-mode-btn ${readerState.readingMode ? "active" : ""}" data-reader-action="toggle-reading-mode" aria-pressed="${readerState.readingMode}">${readerState.readingMode ? "阅读中" : "阅读模式"}</button>
             ${hasAnySimplified ? `<button type="button" class="reader-mini-btn ${readerState.showSimplified ? "active" : ""}" data-reader-action="toggle-show-simplified">${readerState.showSimplified ? "降阶版" : "原文版"}</button>` : ""}
             ${pureEnDoc ? "" : `<button type="button" class="reader-mini-btn ${readerState.focusEn ? "active" : ""}" data-reader-action="toggle-focus-en">${readerState.focusEn ? "已遮译文" : "专注英文"}</button>`}
             <button type="button" class="reader-export-btn" data-reader-action="open-modal">导出 PDF</button>
@@ -1307,9 +1319,17 @@ A more mature generation of tools will learn when to get out of the way—and wh
       </div>
       <section class="reader-doc-wrap ${readerState.focusEn ? "reader-focus-en" : ""} ${readerState.opts.bindingMargin ? "reader-binding-margin" : ""}">
         <div class="pdf-root">
+          <header class="pdf-reading-header">
+            <h1 class="pdf-reading-title notranslate" translate="no" lang="en">${esc(doc.title)}</h1>
+          </header>
           ${coverHtml}
           ${sectionSheetsHtml}
+          <div id="reader-mark-digest-slot">${renderMarkDigestHtml()}</div>
           ${appendixHtml}
+          <div class="pdf-reading-finish" id="reader-reading-finish">
+            <p class="pdf-reading-finish-sub"></p>
+            <button type="button" class="reader-primary-btn pdf-reading-finish-btn" data-reader-action="finish-reading-mode">完成阅读</button>
+          </div>
         </div>
         <footer class="pdf-print-running-foot" aria-hidden="true">
           <span>把词，看透。</span>
@@ -1427,6 +1447,12 @@ A more mature generation of tools will learn when to get out of the way—and wh
     const markCount = activeMarks().length;
     return `
       <div class="reader-typo-row">
+        <span class="reader-typo-label">模式</span>
+        <div class="reader-typo-pills">
+          <button type="button" class="reader-typo-pill${readerState.readingMode ? " active" : ""}" data-reader-action="toggle-reading-mode" aria-pressed="${readerState.readingMode}">${readerState.readingMode ? "退出阅读模式" : "纯读模式（仅正文）"}</button>
+        </div>
+      </div>
+      <div class="reader-typo-row">
         <span class="reader-typo-label">字号</span>
         <div class="reader-typo-size">
           <button type="button" class="reader-typo-step" data-reader-action="typo-fs" data-val="-1" aria-label="减小字号"${fsIdx <= 0 ? " disabled" : ""}><span style="font-size:12px">A</span></button>
@@ -1509,6 +1535,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     if (!rec) return;
     if (Array.isArray(doc.marks)) rec.marks = doc.marks;
     if (doc.readPos) rec.readPos = doc.readPos;
+    if (doc.markDigest && typeof doc.markDigest === "object") rec.markDigest = doc.markDigest;
     await dbPutDoc(rec);
   }
 
@@ -1533,21 +1560,56 @@ A more mature generation of tools will learn when to get out of the way—and wh
 
   function applyMarksDom(root) {
     if (!root) return;
+    const touchedParas = new Set();
+    root.querySelectorAll(".pdf-mark-gap").forEach((gap) => {
+      const p = gap.closest("p");
+      if (p) touchedParas.add(p);
+      gap.replaceWith(...gap.childNodes);
+    });
+    touchedParas.forEach((p) => p.normalize());
+
     root.querySelectorAll(".pdf-w.pdf-mark").forEach((w) => {
-      w.classList.remove("pdf-mark", "mc-0", "mc-1", "mc-2", "is-mark-end", "has-note");
+      w.classList.remove("pdf-mark", "mc-0", "mc-1", "mc-2", "is-mark-start", "is-mark-end", "has-note");
       delete w.dataset.mark;
     });
     for (const mark of activeMarks()) {
       const words = markWordsOf(mark, root);
+      const mc = `mc-${mark.c || 0}`;
       words.forEach((w, i) => {
-        w.classList.add("pdf-mark", `mc-${mark.c || 0}`);
+        w.classList.add("pdf-mark", mc);
         w.dataset.mark = mark.id;
+        if (i === 0) w.classList.add("is-mark-start");
         if (i === words.length - 1) {
           w.classList.add("is-mark-end");
           if (mark.n) w.classList.add("has-note");
         }
       });
+      // Wrap exact inter-word text nodes inside the same multi-word mark so the stroke is
+      // continuous without any semi-transparent box-shadow bleeding onto adjacent words.
+      for (let i = 0; i + 1 < words.length; i += 1) {
+        const a = words[i];
+        const b = words[i + 1];
+        const para = a.closest("p");
+        if (!para || b.closest("p") !== para) continue;
+        let left = a;
+        let right = b;
+        if (left.parentNode !== para && !left.nextSibling) left = left.parentNode;
+        if (right.parentNode !== para && !right.previousSibling) right = right.parentNode;
+        if (!left || !right || left.parentNode !== right.parentNode) continue;
+        const between = [];
+        for (let cur = left.nextSibling; cur && cur !== right; cur = cur.nextSibling) {
+          if (cur.nodeType === 3 && cur.nodeValue) between.push(cur);
+        }
+        for (const txt of between) {
+          const span = document.createElement("span");
+          span.className = `pdf-mark-gap ${mc}`;
+          span.dataset.mark = mark.id;
+          txt.parentNode.insertBefore(span, txt);
+          span.appendChild(txt);
+        }
+      }
     }
+    refreshMarkDigestDom(root);
   }
 
   function markRangeFromDock() {
@@ -1600,6 +1662,370 @@ A more mature generation of tools will learn when to get out of the way—and wh
     Object.assign(mark, patch, { at: Date.now() });
     scheduleDocExtrasSave();
     return mark;
+  }
+
+  let markDigestBusy = false;
+  let markDigestError = "";
+  let markDigestAbort = null;
+
+  function splitParagraphSentenceSpans(paraText) {
+    const text = String(paraText || "");
+    if (!text.trim()) return [];
+    const ABBR = /^(mr|mrs|ms|dr|prof|st|jr|sr|vs|etc|fig|no|approx|dept|est|al|e\.g|i\.e|u\.s|u\.k)$/i;
+    const spans = [];
+    let start = 0;
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i];
+      if (ch !== "." && ch !== "!" && ch !== "?") continue;
+      if (ch === ".") {
+        if (i > 0 && i + 1 < text.length && /\d/.test(text[i - 1]) && /\d/.test(text[i + 1])) continue;
+        const tail = text.slice(Math.max(start, i - 10), i);
+        const lastTok = (tail.split(/[\s("“‘(\[]/).pop() || "").toLowerCase();
+        if (ABBR.test(lastTok) || /^[a-z]$/i.test(lastTok)) continue;
+      }
+      let end = i + 1;
+      while (end < text.length && /["”’')\]»]/.test(text[end])) end += 1;
+      if (end < text.length && !/\s/.test(text[end])) continue;
+      const raw = text.slice(start, end);
+      const lead = raw.length - raw.trimStart().length;
+      const trimmed = raw.trim();
+      if (trimmed) {
+        spans.push({ start: start + lead, end: start + lead + trimmed.length, text: trimmed });
+      }
+      start = end;
+      while (start < text.length && /\s/.test(text[start])) start += 1;
+      i = start - 1;
+    }
+    if (start < text.length) {
+      const raw = text.slice(start);
+      const lead = raw.length - raw.trimStart().length;
+      const trimmed = raw.trim();
+      if (trimmed) spans.push({ start: start + lead, end: start + lead + trimmed.length, text: trimmed });
+    }
+    return spans;
+  }
+
+  /* Group active marks by their exact enclosing sentence so multiple highlights
+     inside the same sentence stay together in natural reading order. */
+  function groupMarksBySentence(doc = readerState.doc) {
+    const marks = (Array.isArray(doc?.marks) ? doc.marks : []).filter((m) => m && !m.del);
+    if (!marks.length || !Array.isArray(doc?.blocks)) return [];
+
+    const passageOrder = new Map();
+    const blockByIdx = new Map();
+    let secNum = 0;
+    for (const blk of doc.blocks) {
+      if (!blk || blk.type !== "passage") continue;
+      secNum += 1;
+      passageOrder.set(blk.index, secNum);
+      blockByIdx.set(blk.index, blk);
+    }
+
+    const groups = new Map();
+    const sorted = [...marks].sort((a, b) => a.b - b.b || a.p - b.p || a.s - b.s);
+
+    for (const m of sorted) {
+      const blk = blockByIdx.get(m.b);
+      if (!blk?.text) continue;
+      const res = readerState.doc === doc ? readerState.blockResults.get(blk.index) : null;
+      const useSimp = readerState.doc === doc && readerState.showSimplified && isValidEnglishSimplified(res?.data?.simplifiedText);
+      const rawBlockText = useSimp ? res.data.simplifiedText : blk.text;
+      const paras = String(rawBlockText || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+      const paraText = paras[m.p] || paras.find((p) => m.q && p.toLowerCase().includes(String(m.q).toLowerCase())) || "";
+      if (!paraText) continue;
+
+      const tokens = [...paraText.matchAll(/[A-Za-z]+(?:['’\-][A-Za-z]+)*/g)];
+      let charStart = -1;
+      let charEnd = -1;
+      const want = String(m.q || "").trim().toLowerCase();
+      if (tokens[m.s] && tokens[m.e]) {
+        const directText = tokens.slice(m.s, m.e + 1).map((t) => t[0].toLowerCase()).join(" ");
+        if (!want || directText === want) {
+          charStart = tokens[m.s].index;
+          charEnd = tokens[m.e].index + tokens[m.e][0].length;
+        }
+      }
+      if (charStart < 0 && want) {
+        const idx = paraText.toLowerCase().indexOf(want);
+        if (idx >= 0) {
+          charStart = idx;
+          charEnd = idx + want.length;
+        }
+      }
+      if (charStart < 0) continue;
+
+      const sSpans = splitParagraphSentenceSpans(paraText);
+      let sIdx = sSpans.findIndex((sp) => charStart >= sp.start && charStart < sp.end);
+      if (sIdx < 0) sIdx = 0;
+      const span = sSpans[sIdx] || { start: 0, end: paraText.length, text: paraText };
+      const key = `${m.b}:${m.p}:${sIdx}`;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          key,
+          b: m.b,
+          p: m.p,
+          sIdx,
+          sectionNum: passageOrder.get(m.b) || 1,
+          sentence: span.text,
+          marks: []
+        });
+      }
+      const g = groups.get(key);
+      g.marks.push({
+        id: m.id,
+        q: String(m.q || paraText.slice(charStart, charEnd)).trim(),
+        c: m.c || 0,
+        n: String(m.n || "").trim(),
+        s: m.s,
+        e: m.e,
+        relStart: Math.max(0, charStart - span.start),
+        relEnd: Math.min(span.text.length, charEnd - span.start)
+      });
+    }
+
+    return [...groups.values()].map((g, idx) => {
+      g.id = `g${idx}`;
+      g.marks.sort((a, b) => a.relStart - b.relStart || a.s - b.s);
+      return g;
+    });
+  }
+
+  function markDigestSignature(groups) {
+    return groups.map((g) => `${g.key}|${g.marks.map((m) => `${m.q.toLowerCase()}:${m.n}`).join(",")}`).join(";");
+  }
+
+  function renderDigestSentenceWithMarks(group) {
+    const text = group.sentence;
+    let out = "";
+    let pos = 0;
+    for (const m of group.marks) {
+      const start = Math.max(pos, m.relStart);
+      const end = Math.min(text.length, m.relEnd);
+      if (end <= start) continue;
+      if (start > pos) out += esc(text.slice(pos, start));
+      out += `<mark class="pdf-digest-hit mc-${m.c}">${esc(text.slice(start, end))}</mark>`;
+      pos = end;
+    }
+    if (pos < text.length) out += esc(text.slice(pos));
+    return out;
+  }
+
+  function getSavedMarkDigest() {
+    const doc = readerState.doc;
+    if (!doc?.markDigest || typeof doc.markDigest !== "object") return null;
+    return doc.markDigest[readerLangKey()] || null;
+  }
+
+  function renderMarkDigestHtml() {
+    const groups = groupMarksBySentence(readerState.doc);
+    if (!groups.length) return "";
+    const sig = markDigestSignature(groups);
+    const saved = getSavedMarkDigest();
+    const hasSaved = Boolean(saved && Array.isArray(saved.items) && saved.items.length);
+    const isFresh = Boolean(hasSaved && saved.sig === sig);
+    const pureEnDoc = isPureEn();
+    const totalMarks = groups.reduce((acc, g) => acc + g.marks.length, 0);
+
+    const byKey = new Map();
+    if (hasSaved) {
+      for (const item of saved.items) {
+        if (item?.key) byKey.set(item.key, item);
+        else if (item?.id) byKey.set(item.id, item);
+      }
+    }
+
+    const btnLabel = markDigestBusy
+      ? "正在理解…"
+      : (hasSaved ? (isFresh ? "重新理解" : "更新理解") : "一键理解划线词");
+    const btnCls = hasSaved && isFresh ? "reader-ghost-btn pdf-digest-btn" : "reader-primary-btn pdf-digest-btn";
+
+    const entriesHtml = groups.map((g) => {
+      const exp = byKey.get(g.key) || byKey.get(g.id) || null;
+      const notesLines = g.marks.filter((m) => m.n).map((m) =>
+        `<p class="pdf-digest-usernote"><span class="pdf-digest-dot mc-${m.c}" aria-hidden="true"></span>${esc(m.q)}：${esc(m.n)}</p>`
+      ).join("");
+
+      const expTerms = Array.isArray(exp?.terms) ? exp.terms : [];
+      const findTermExp = (q) => {
+        const want = String(q || "").trim().toLowerCase();
+        return expTerms.find((t) => String(t?.term || "").trim().toLowerCase() === want) || null;
+      };
+
+      const glossText = exp?.sentenceGloss
+        ? (pureEnDoc ? pureClean(exp.sentenceGloss) : String(exp.sentenceGloss).trim())
+        : "";
+
+      const termsHtml = expTerms.length
+        ? `<ul class="pdf-digest-terms">
+            ${g.marks.map((m) => {
+              const te = findTermExp(m.q);
+              if (!te) return "";
+              const meaning = pureEnDoc ? pureClean(te.meaning) : String(te.meaning || "").trim();
+              const explain = pureEnDoc ? pureClean(te.explain) : String(te.explain || "").trim();
+              if (!meaning && !explain) return "";
+              return `
+                <li class="pdf-digest-term-row">
+                  <div class="pdf-digest-term-head">
+                    <span class="pdf-digest-dot mc-${m.c}" aria-hidden="true"></span>
+                    <button type="button" class="pdf-digest-term-btn notranslate" translate="no" lang="en" data-reader-action="digest-term" data-term="${esc(m.q)}">${esc(m.q)}</button>
+                    ${meaning ? `<span class="pdf-digest-term-meaning">${esc(meaning)}</span>` : ""}
+                  </div>
+                  ${explain ? `<p class="pdf-digest-term-explain">${esc(explain)}</p>` : ""}
+                </li>`;
+            }).join("")}
+          </ul>`
+        : "";
+
+      const primaryMarkId = g.marks[0]?.id || "";
+      return `
+        <article class="pdf-digest-entry">
+          <div class="pdf-digest-entry-head">
+            <button type="button" class="pdf-digest-loc" data-reader-action="digest-locate" data-mark-id="${esc(primaryMarkId)}">§${g.sectionNum} · 定位原文</button>
+            ${g.marks.length > 1 ? `<span class="pdf-digest-multi">${g.marks.length} 处划线</span>` : ""}
+          </div>
+          <p class="pdf-digest-sent notranslate" translate="no" lang="en">${renderDigestSentenceWithMarks(g)}</p>
+          ${glossText ? `<p class="pdf-digest-gloss">${esc(glossText)}</p>` : ""}
+          ${notesLines}
+          ${termsHtml}
+        </article>`;
+    }).join("");
+
+    return `
+      <article class="pdf-sheet pdf-mark-digest" id="reader-mark-digest" aria-label="划线词句精解">
+        <div class="pdf-sec-bar" style="margin-top:0;">
+          <span class="pdf-sec-num">✎</span>
+          <span class="pdf-sec-title">划线词句精解</span>
+          <span class="pdf-sec-rule"></span>
+          <span class="pdf-sec-sub">${groups.length} 句 · ${totalMarks} 处</span>
+        </div>
+        <div class="pdf-digest-bar">
+          <p class="pdf-digest-lede">${hasSaved ? (isFresh ? "已按所在句子整理并解析文中全部划线表达。" : "文中有新增或修改的划线，可按需更新解析。") : "已按原句归并你的划线词；读完后若有兴趣，可一键结合语境解释。"}</p>
+          <button type="button" class="${btnCls}" data-reader-action="explain-marks" ${markDigestBusy ? "disabled" : ""}>${btnLabel}</button>
+        </div>
+        ${markDigestError ? `<p class="pdf-digest-err" role="alert">${esc(markDigestError)}</p>` : ""}
+        <div class="pdf-digest-list">${entriesHtml}</div>
+      </article>`;
+  }
+
+  function syncReadingFinishCopy(root) {
+    const sub = root?.querySelector?.("#reader-reading-finish .pdf-reading-finish-sub");
+    if (!sub) return;
+    const count = activeMarks().length;
+    sub.textContent = count > 0
+      ? `已高亮 ${count} 处表达，点击完成阅读后可在文末一键结合句子理解。`
+      : "已读到文末；点击完成阅读退出纯读模式，展开导读与精析。";
+    if (isEnUi()) window.TALK_I18N.apply(sub);
+  }
+
+  function applyReadingModeDom(root) {
+    if (!root) return;
+    const on = Boolean(readerState.readingMode);
+    root.classList.toggle("is-reading-mode", on);
+    const btn = root.querySelector('.reader-topbar .reader-mode-btn');
+    if (btn) {
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", String(on));
+      btn.textContent = on ? "阅读中" : "阅读模式";
+      if (isEnUi()) window.TALK_I18N.apply(btn);
+    }
+    if (on) {
+      hideLookupDock(root);
+      root.querySelectorAll(".linked").forEach((el) => el.classList.remove("linked"));
+    }
+    syncReadingFinishCopy(root);
+  }
+
+  function commitReadingModeRange(root) {
+    const range = markRangeFromDock();
+    clearPickedWords(root);
+    dockState.paraEl = null;
+    dockState.startIdx = -1;
+    dockState.endIdx = -1;
+    if (!range) return null;
+    const mark = upsertMark(range, readerState.lastMarkColor || 0);
+    if (mark) {
+      applyMarksDom(root);
+      hapticTick(10);
+    }
+    return mark;
+  }
+
+  function refreshMarkDigestDom(root) {
+    const slot = root?.querySelector?.("#reader-mark-digest-slot");
+    if (slot) {
+      slot.innerHTML = renderMarkDigestHtml();
+      if (isEnUi()) window.TALK_I18N.apply(slot);
+    }
+    syncReadingFinishCopy(root);
+  }
+
+  async function runMarksExplain(root) {
+    if (markDigestBusy) return;
+    const b = bridge();
+    if (!b?.hasModelConfig?.()) {
+      b?.toast?.("请先在设置中配置模型 API Key");
+      return;
+    }
+    const groups = groupMarksBySentence(readerState.doc);
+    if (!groups.length) return;
+    markDigestAbort?.abort();
+    const ac = new AbortController();
+    markDigestAbort = ac;
+    markDigestBusy = true;
+    markDigestError = "";
+    refreshMarkDigestDom(root);
+
+    const payloadItems = groups.slice(0, 24).map((g) => ({
+      id: g.id,
+      sentence: g.sentence,
+      highlights: g.marks.map((m) => (m.n ? { term: m.q, note: m.n } : { term: m.q }))
+    }));
+
+    try {
+      const data = await b.callModelJSON(
+        window.TALK_PROMPTS.docMarksExplain + readerLangDirective("docMarksExplain"),
+        {
+          task: "docMarksExplain",
+          title: readerState.doc?.title || "",
+          items: payloadItems
+        },
+        { signal: ac.signal, maxTokens: 2600, temperature: 0.25 }
+      );
+      if (ac.signal.aborted) return;
+      const rawItems = Array.isArray(data?.items) ? data.items : [];
+      const groupById = new Map(groups.map((g) => [g.id, g]));
+      const mapped = rawItems.map((it, idx) => {
+        const g = groupById.get(it?.id) || groups[idx];
+        return {
+          id: g?.id || String(it?.id || `g${idx}`),
+          key: g?.key || "",
+          sentenceGloss: String(it?.sentenceGloss || "").trim(),
+          terms: Array.isArray(it?.terms) ? it.terms.map((t) => ({
+            term: String(t?.term || "").trim(),
+            meaning: String(t?.meaning || "").trim(),
+            explain: String(t?.explain || "").trim()
+          })).filter((t) => t.term && (t.meaning || t.explain)) : []
+        };
+      });
+      if (!mapped.length) throw new Error("模型未返回有效划线解析");
+      const doc = readerState.doc;
+      if (doc) {
+        if (!doc.markDigest || typeof doc.markDigest !== "object") doc.markDigest = {};
+        doc.markDigest[readerLangKey()] = {
+          sig: markDigestSignature(groups),
+          updatedAt: Date.now(),
+          items: mapped
+        };
+        await flushDocExtras();
+      }
+    } catch (err) {
+      if (err?.name !== "AbortError") {
+        markDigestError = String(err?.message || "划线解析失败，请稍后重试");
+      }
+    } finally {
+      markDigestBusy = false;
+      refreshMarkDigestDom(root);
+    }
   }
 
   function closeMarkEditor(root) {
@@ -1797,6 +2223,9 @@ A more mature generation of tools will learn when to get out of the way—and wh
       readerState.restorePos = { b: pos.b, o: pos.o, until: Date.now() + 500, notified: true };
       applyRestorePos(ws);
       readerState.restorePos = null;
+    markDigestAbort?.abort();
+    markDigestBusy = false;
+    markDigestError = "";
     }
     updateReadProgress(ws);
   }
@@ -1923,6 +2352,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     bindReaderDom(ws);
     bindReaderScroll(ws);
     applyMarksDom(ws);
+    applyReadingModeDom(ws);
     applyRestorePos(ws);
     updateReadProgress(ws);
     if (ws.querySelector(".reader-typo-panel")) {
@@ -1947,10 +2377,14 @@ A more mature generation of tools will learn when to get out of the way—and wh
       readerState.doc.readPos = captureReadPos(leavingWs);
     }
     readerState.restorePos = null;
+    markDigestAbort?.abort();
+    markDigestBusy = false;
+    markDigestError = "";
     flushDocExtras();
     readerState.abortController?.abort();
     readerState.runSeq += 1;
     readerState.view = "input";
+    readerState.readingMode = false;
     readerState.modalOpen = false;
     readerState.docScrollTop = 0;
     syncReaderDocChrome();
@@ -2062,6 +2496,9 @@ A more mature generation of tools will learn when to get out of the way—and wh
     // Without API key: still open directly into the Intensive Reading document view
     // so users can read the full editorial layout and tap/select any word or phrase to look up.
     readerState.abortController?.abort();
+    markDigestAbort?.abort();
+    markDigestBusy = false;
+    markDigestError = "";
     readerState.runSeq += 1;
     readerState.isBuiltinSample = false;
     readerState.doc = doc;
@@ -2247,6 +2684,9 @@ A more mature generation of tools will learn when to get out of the way—and wh
     const stored = (docHash ? await dbGetDoc(docHash) : null) || fallbackDoc;
     if (!stored) return;
     readerState.abortController?.abort();
+    markDigestAbort?.abort();
+    markDigestBusy = false;
+    markDigestError = "";
     readerState.runSeq += 1;
     readerState.isBuiltinSample = false;
     readerState.doc = stored;
@@ -2342,13 +2782,14 @@ A more mature generation of tools will learn when to get out of the way—and wh
   function renderDockGlossCard(root, { phrase, mode, status, data, error }) {
     const box = root.querySelector("#reader-dock-gloss");
     if (!box) return;
-    if (status === "loading") {
-      box.hidden = false;
     const dockEl = root.querySelector("#reader-lookup-dock");
     if (dockEl && dockEl.dataset.detent === "compact") {
       dockEl.dataset.detent = "half";
       dockEl.style.height = "";
     }
+    box.style.opacity = "";
+    box.hidden = false;
+    if (status === "loading") {
       const loadingMsg = typeof window !== "undefined" && window.TALK_I18N?.t
         ? window.TALK_I18N.t(`正在结合本句语境速查「${phrase}」…`)
         : `正在结合本句语境速查「${phrase}」…`;
@@ -2357,7 +2798,6 @@ A more mature generation of tools will learn when to get out of the way—and wh
       return;
     }
     if (status === "error") {
-      box.hidden = false;
       box.innerHTML = `
         <div class="reader-dock-gloss-head">
           <span class="reader-dock-gloss-err">${esc(error || "语境速查失败")}</span>
@@ -2372,7 +2812,6 @@ A more mature generation of tools will learn when to get out of the way—and wh
     const pureEnDock = isPureEn();
     const dockGloss = pureEnDock ? pureClean(data.inContextZh) : (data.inContextZh || "");
     const dockNuance = pureEnDock ? pureClean(data.nuance) : (data.nuance || "");
-    box.hidden = false;
     box.innerHTML = `
       <div class="reader-dock-gloss-head">
         <div class="reader-dock-gloss-main">
@@ -2459,7 +2898,9 @@ A more mature generation of tools will learn when to get out of the way—and wh
     dockState.lastGloss = null;
     label.textContent = phrase;
     const gloss = root.querySelector("#reader-dock-gloss");
-    if (gloss) { gloss.hidden = true; gloss.replaceChildren(); }
+    if (gloss) { gloss.hidden = true; gloss.style.opacity = ""; gloss.replaceChildren(); }
+    dock.dataset.detent = "compact";
+    dock.style.height = "";
     dock.hidden = false;
     syncDockGeometry(root);
 
@@ -2504,6 +2945,8 @@ A more mature generation of tools will learn when to get out of the way—and wh
     }
     const phrase = picked.join(" ").trim();
     if (!phrase) return;
+    // In Reading Mode, selecting words only previews the highlight stroke — never opens lookup dock.
+    if (readerState.readingMode) return;
     const sentence = extractSentenceForWord(dockState.paraEl, phrase, anchor);
     updateLookupDock(root, { phrase, sentence, anchorEl: anchor });
     const markBtn = root.querySelector(".reader-dock-mark");
@@ -2555,9 +2998,10 @@ A more mature generation of tools will learn when to get out of the way—and wh
       root.querySelectorAll(`[data-note-ref="${ref}"]`).forEach((el) => el.classList.add("linked"));
     };
     root.querySelectorAll("[data-note-ref]").forEach((el) => {
-      el.addEventListener("mouseenter", () => setLinked(el.dataset.noteRef));
-      el.addEventListener("mouseleave", () => setLinked(null));
+      el.addEventListener("mouseenter", () => { if (!readerState.readingMode) setLinked(el.dataset.noteRef); });
+      el.addEventListener("mouseleave", () => { if (!readerState.readingMode) setLinked(null); });
       el.addEventListener("click", () => {
+        if (readerState.readingMode) return;
         const already = el.classList.contains("linked");
         setLinked(already ? null : el.dataset.noteRef);
       });
@@ -2608,14 +3052,15 @@ A more mature generation of tools will learn when to get out of the way—and wh
       swiping = false;
       lastSwipeEndAt = Date.now();
       root.classList.remove("is-swipe-selecting");
-      const phrase = dockState.phrase;
       swipeAnchorEl = null;
       swipeParaEl = null;
       swipeAnchorIdx = -1;
-      if (phrase) {
-        const mode = phrase.includes(" ") ? "chunk" : "word";
-        void runDockQuickGloss(root, mode);
+      if (readerState.readingMode) {
+        commitReadingModeRange(root);
+        return;
       }
+      // Leave the lookup dock open without auto-translating so the reader can freely
+      // choose Highlight, Lookup, Chunk, or Sentence without unwanted model calls.
     }
 
     root.addEventListener("touchstart", (e) => {
@@ -2804,6 +3249,17 @@ A more mature generation of tools will learn when to get out of the way—and wh
           const paraEl = wordEl.closest("p");
           const wi = Number(wordEl.dataset.wi);
           if (paraEl && Number.isFinite(wi)) {
+            if (readerState.readingMode) {
+              if (wordEl.dataset.mark) {
+                openMarkEditor(root, wordEl.dataset.mark);
+              } else {
+                dockState.paraEl = paraEl;
+                dockState.startIdx = wi;
+                dockState.endIdx = wi;
+                commitReadingModeRange(root);
+              }
+              return;
+            }
             dockState.paraEl = paraEl;
             dockState.startIdx = wi;
             dockState.endIdx = wi;
@@ -3133,6 +3589,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
         const pop = target.closest(".reader-mark-pop");
         const id = pop?.dataset.markId || "";
         const c = Math.min(2, Math.max(0, Number(target.dataset.val) || 0));
+        readerState.lastMarkColor = c;
         if (patchMark(id, { c })) {
           pop.querySelectorAll(".reader-mark-dot").forEach((d) => {
             const on = Number(d.dataset.val) === c;
@@ -3150,6 +3607,38 @@ A more mature generation of tools will learn when to get out of the way—and wh
         bridge()?.toast?.("已删除划线");
       } else if (act === "mark-done") {
         closeMarkEditor(root);
+      } else if (act === "toggle-reading-mode") {
+        readerState.readingMode = !readerState.readingMode;
+        closeTypoPanel(root);
+        closeMarkEditor(root);
+        applyReadingModeDom(root);
+        if (!readerState.readingMode) refreshMarkDigestDom(root);
+        updateReadProgress(root);
+      } else if (act === "finish-reading-mode") {
+        readerState.readingMode = false;
+        closeTypoPanel(root);
+        closeMarkEditor(root);
+        applyReadingModeDom(root);
+        refreshMarkDigestDom(root);
+        updateReadProgress(root);
+        const digest = root.querySelector("#reader-mark-digest");
+        if (digest) {
+          window.requestAnimationFrame(() => {
+            digest.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+        } else {
+          bridge()?.toast?.("已完成阅读，已恢复完整精读视图");
+        }
+      } else if (act === "explain-marks") {
+        void runMarksExplain(root);
+      } else if (act === "digest-locate") {
+        locateMark(root, target.dataset.markId || "");
+      } else if (act === "digest-term") {
+        const term = String(target.dataset.term || "").trim();
+        if (term) {
+          if (term.includes(" ")) bridge()?.openChunk?.(term);
+          else bridge()?.openWord?.(term, { relation: "划线精解", origin: "精读本" });
+        }
       } else if (act === "open-modal") {
         readerState.modalOpen = true;
         renderIntoScreen();
@@ -3227,10 +3716,37 @@ A more mature generation of tools will learn when to get out of the way—and wh
       const paraEl = e.target.closest(".pdf-en-prose p");
       if (!paraEl) return;
       const sentence = extractSentenceForWord(paraEl, text);
+      let sIdx = -1;
+      let eIdx = -1;
+      try {
+        const range = sel.rangeCount ? sel.getRangeAt(0) : null;
+        if (range) {
+          for (const w of paraEl.querySelectorAll(".pdf-w")) {
+            if (range.intersectsNode(w)) {
+              const wi = Number(w.dataset.wi);
+              if (Number.isFinite(wi)) {
+                if (sIdx < 0 || wi < sIdx) sIdx = wi;
+                if (wi > eIdx) eIdx = wi;
+              }
+            }
+          }
+        }
+      } catch (_) {}
       dockState.paraEl = paraEl;
-      dockState.startIdx = -1;
-      dockState.endIdx = -1;
-      updateLookupDock(root, { phrase: text.slice(0, 80), sentence });
+      dockState.startIdx = sIdx;
+      dockState.endIdx = eIdx;
+      if (readerState.readingMode) {
+        if (sIdx >= 0 && eIdx >= sIdx) {
+          try { sel?.removeAllRanges?.(); } catch (_) {}
+          commitReadingModeRange(root);
+        }
+        return;
+      }
+      if (sIdx >= 0 && eIdx >= sIdx) {
+        applyWordRangeSelection(root);
+      } else {
+        updateLookupDock(root, { phrase: text.slice(0, 80), sentence });
+      }
     });
 
     window.addEventListener("resize", () => syncDockGeometry(root));
@@ -3340,6 +3856,9 @@ A more mature generation of tools will learn when to get out of the way—and wh
     refreshTheme() {
       renderLandingScreen();
       if (readerState.view === "doc") renderDocWorkspace({ immediate: true });
+    },
+    groupMarksBySentence(doc) {
+      return groupMarksBySentence(doc || readerState.doc);
     },
     async exportSyncData() {
       const docs = await dbListDocs();

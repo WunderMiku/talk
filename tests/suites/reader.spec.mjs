@@ -83,11 +83,26 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     await page.fill("#reader-textarea", SAMPLE_ARTICLE);
     await page.click('[data-reader-action="start-read"]');
     await page.waitForSelector(".pdf-en-prose .pdf-w");
+    // Ensure we are on Original text (not simplifiedText) before picking original indices.
+    if (await page.locator('[data-reader-action="toggle-show-simplified"].active').count()) {
+      await page.click('[data-reader-action="toggle-show-simplified"]');
+      await page.waitForSelector(".pdf-en-prose .pdf-w");
+    }
 
     await page.locator(".pdf-en-prose .pdf-w").first().click();
     await page.waitForSelector("#reader-lookup-dock:not([hidden])");
     await page.click('[data-reader-action="dock-word"]');
     await page.waitForSelector(".reader-dock-gloss-zh");
+    t.expect(state.env.server.mock.requestsOf("docQuickGloss").length).toBe(1);
+
+    // Regression: closing the dock and looking up the SAME word again must expand detent and show cached gloss.
+    await page.click('[data-reader-action="dock-close"]');
+    await page.waitForFunction(() => document.querySelector("#reader-lookup-dock")?.hidden === true);
+    await page.locator(".pdf-en-prose .pdf-w").first().click();
+    await page.waitForSelector("#reader-lookup-dock:not([hidden])");
+    await page.click('[data-reader-action="dock-word"]');
+    await page.waitForSelector(".reader-dock-gloss-zh");
+    t.expect(await page.locator(".reader-dock-gloss-zh").isVisible()).toBe(true);
     t.expect(state.env.server.mock.requestsOf("docQuickGloss").length).toBe(1);
 
     await page.click('#reader-dock-gloss [data-reader-action="save-term"]');
@@ -379,6 +394,11 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     await page.fill("#reader-textarea", SAMPLE_ARTICLE);
     await page.click('[data-reader-action="start-read"]');
     await page.waitForSelector(".pdf-en-prose .pdf-w");
+    // Ensure we are on Original text (not simplifiedText) before picking original indices.
+    if (await page.locator('[data-reader-action="toggle-show-simplified"].active').count()) {
+      await page.click('[data-reader-action="toggle-show-simplified"]');
+      await page.waitForSelector(".pdf-en-prose .pdf-w");
+    }
 
     await page.locator(".pdf-en-prose .pdf-w").first().click();
     await page.waitForSelector("#reader-lookup-dock:not([hidden])");
@@ -418,6 +438,243 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     await page.waitForSelector(".reader-mark-pop");
     await page.click('[data-reader-action="mark-delete"]');
     t.expect(await page.locator(".pdf-w.pdf-mark").count()).toBe(0);
+    t.expect(page.errors).toEqual([]);
+  });
+
+  s.test("Pure English Aa controls adjust font size, line height & font family, and drag-select does not auto-translate", async (state, t) => {
+    const page = await state.env.newPage();
+    await page.open("/#/reader");
+    await page.evaluate(() => window.TALK_I18N.set("pure-en"));
+    await page.fill("#reader-textarea", SAMPLE_ARTICLE);
+    await page.click('[data-reader-action="start-read"]');
+    await page.waitForSelector(".pdf-en-prose .pdf-w");
+    // Ensure we are on Original text (not simplifiedText) before picking original indices.
+    if (await page.locator('[data-reader-action="toggle-show-simplified"].active').count()) {
+      await page.click('[data-reader-action="toggle-show-simplified"]');
+      await page.waitForSelector(".pdf-en-prose .pdf-w");
+    }
+    await page.waitForFunction(() => document.documentElement.dataset.langMode === "pure-en");
+
+    // Aa typography controls MUST override Pure English defaults (fontSize, lineHeight, sans font).
+    await page.click('[data-reader-action="typo-toggle"]');
+    await page.waitForSelector(".reader-typo-panel");
+    await page.click('[data-reader-action="typo-fs"][data-val="-1"]');
+    await page.click('[data-reader-action="typo-fs"][data-val="-1"]');
+    await page.click('[data-reader-action="typo-lh"][data-val="0"]');
+    await page.click('[data-reader-action="typo-font"][data-val="sans"]');
+
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".pdf-en-prose p")).fontSize === "14.5px");
+    const pureTypo = await page.evaluate(() => {
+      const cs = getComputedStyle(document.querySelector(".pdf-en-prose p"));
+      return {
+        fs: cs.fontSize,
+        lhRatio: Math.round((parseFloat(cs.lineHeight) / parseFloat(cs.fontSize)) * 100) / 100,
+        family: cs.fontFamily
+      };
+    });
+    t.expect(pureTypo.fs).toBe("14.5px");
+    t.expect(pureTypo.lhRatio).toBe(1.62);
+    t.expect(pureTypo.family.includes("TalkNewsreader")).toBe(false);
+
+    // Close panel, simulate long-press touch slide selection across 2 words -> opens dock WITHOUT auto-translating.
+    await page.click('[data-reader-action="typo-toggle"]');
+    const quickBefore = state.env.server.mock.requestsOf("docQuickGloss").length;
+    await page.evaluate(async () => {
+      const ws = document.querySelector("#workspace-root .reader-workspace");
+      const words = [...ws.querySelectorAll(".pdf-en-prose p .pdf-w")];
+      const w0 = words[0];
+      const w1 = words[1];
+      const r0 = w0.getBoundingClientRect();
+      const r1 = w1.getBoundingClientRect();
+      const mkTouch = (el, x, y) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y, pageX: x, pageY: y });
+      const t0 = mkTouch(w0, r0.left + 4, r0.top + 4);
+      w0.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [t0], targetTouches: [t0], changedTouches: [t0] }));
+      await new Promise((res) => setTimeout(res, 260));
+      const t1 = mkTouch(w1, r1.left + 4, r1.top + 4);
+      ws.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, cancelable: true, touches: [t1], targetTouches: [t1], changedTouches: [t1] }));
+      ws.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [t1] }));
+    });
+    await page.waitForSelector("#reader-lookup-dock:not([hidden])");
+    await page.waitForTimeout(200);
+    t.expect(state.env.server.mock.requestsOf("docQuickGloss").length).toBe(quickBefore);
+    t.expect(await page.locator("#reader-dock-gloss").isHidden()).toBe(true);
+    t.expect(page.errors).toEqual([]);
+  });
+
+  s.test("renders zero-overlap adjacent highlights, groups same-sentence marks at article end, and explains them on demand", async (state, t) => {
+    state.env.server.mock.on({ task: "docMarksExplain" }, {
+      content: {
+        kind: "docMarksExplain",
+        items: [
+          {
+            id: "g0",
+            sentenceGloss: "多年来，人工智能界的主流共识认为前沿能力只能靠封闭壁垒维系。",
+            terms: [
+              { term: "prevailing orthodoxy", meaning: "主流共识；既定正统", explain: "强调行业内长期无人质疑的固有观念，为后文反转蓄势。" },
+              { term: "proprietary walls", meaning: "封闭专有壁垒", explain: "以“高墙”隐喻闭源商业护城河，与后文开源形成对照。" }
+            ]
+          },
+          {
+            id: "g1",
+            sentenceGloss: "开源权重模型的崛起迫使行业彻底重新审视价值究竟沉淀在何处。",
+            terms: [
+              { term: "rapid ascent", meaning: "迅速崛起", explain: "突出开源权重阵营在极短时间内追平前沿的势头。" }
+            ]
+          }
+        ]
+      }
+    });
+
+    const page = await state.env.newPage();
+    await page.open("/#/reader");
+    await page.fill("#reader-textarea", SAMPLE_ARTICLE);
+    await page.click('[data-reader-action="start-read"]');
+    await page.waitForSelector(".pdf-en-prose .pdf-w");
+    // Ensure we are on Original text (not simplifiedText) before picking original indices.
+    if (await page.locator('[data-reader-action="toggle-show-simplified"].active').count()) {
+      await page.click('[data-reader-action="toggle-show-simplified"]');
+      await page.waitForSelector(".pdf-en-prose .pdf-w");
+    }
+
+    // Helper: pick words [from..to] inside first paragraph via dock expand + Highlight.
+    async function highlightWordRange(startIdx, count, colorIdx, note = "") {
+      await page.locator(`.pdf-en-prose p .pdf-w[data-wi="${startIdx}"]`).first().click();
+      await page.waitForSelector("#reader-lookup-dock:not([hidden])");
+      for (let i = 1; i < count; i += 1) {
+        await page.click('[data-reader-action="dock-expand-right"]');
+      }
+      await page.click('[data-reader-action="dock-mark"]');
+      await page.waitForSelector(".reader-mark-pop");
+      if (colorIdx > 0) await page.click(`[data-reader-action="mark-color"][data-val="${colorIdx}"]`);
+      if (note) await page.fill(".reader-mark-note", note);
+      await page.click('[data-reader-action="mark-done"]');
+    }
+
+    // Sentence 1: "For(0) years(1) the(2) prevailing(3) orthodoxy(4) ... survive(14) behind(15) proprietary(16) walls(17)"
+    await highlightWordRange(3, 2, 0, "核心概念");
+    await highlightWordRange(16, 2, 1);
+    // Sentence 2: "However(18) the(19) rapid(20) ascent(21) ..."
+    await highlightWordRange(20, 2, 2);
+
+    // 1. Multi-word marks use seamless .pdf-mark-gap spans with ZERO overlapping box-shadow.
+    const markGeom = await page.evaluate(() => {
+      const marked = [...document.querySelectorAll(".pdf-w.pdf-mark")];
+      const gaps = [...document.querySelectorAll(".pdf-mark-gap")];
+      return {
+        markedCount: marked.length,
+        gapCount: gaps.length,
+        anyShadow: marked.some((el) => getComputedStyle(el).boxShadow !== "none")
+      };
+    });
+    t.expect(markGeom.markedCount).toBe(6);
+    t.expect(markGeom.gapCount).toBe(3);
+    t.expect(markGeom.anyShadow).toBe(false);
+
+    // 2. Article-end digest groups both highlights from Sentence 1 together (2 sentence entries total, 0 auto LLM calls).
+    await page.waitForSelector("#reader-mark-digest");
+    t.expect(state.env.server.mock.requestsOf("docMarksExplain").length).toBe(0);
+    const digestBefore = await page.evaluate(() => {
+      const entries = [...document.querySelectorAll("#reader-mark-digest .pdf-digest-entry")];
+      return {
+        entryCount: entries.length,
+        firstHits: [...(entries[0]?.querySelectorAll(".pdf-digest-hit") || [])].map((e) => e.textContent.trim()),
+        secondHits: [...(entries[1]?.querySelectorAll(".pdf-digest-hit") || [])].map((e) => e.textContent.trim())
+      };
+    });
+    t.expect(digestBefore.entryCount).toBe(2);
+    t.expect(digestBefore.firstHits).toEqual(["prevailing orthodoxy", "proprietary walls"]);
+    t.expect(digestBefore.secondHits).toEqual(["rapid ascent"]);
+
+    // 3. Trigger on-demand explanation -> sends 1 batched docMarksExplain request and renders both highlights under Sentence 1.
+    await page.click('[data-reader-action="explain-marks"]');
+    await page.waitForSelector("#reader-mark-digest .pdf-digest-terms");
+    t.expect(state.env.server.mock.requestsOf("docMarksExplain").length).toBe(1);
+    const reqPayload = state.env.server.mock.requestsOf("docMarksExplain")[0].payload;
+    t.expect(reqPayload.items.length).toBe(2);
+    t.expect(reqPayload.items[0].highlights.length).toBe(2);
+
+    const digestText = await page.locator("#reader-mark-digest").innerText();
+    t.expect(digestText).toContain("主流共识；既定正统");
+    t.expect(digestText).toContain("封闭专有壁垒");
+    t.expect(digestText).toContain("迅速崛起");
+
+    // 4. Close & reopen article -> saved explanations persist offline with ZERO additional LLM calls.
+    await page.click('[data-reader-action="back-input"]');
+    await page.waitForSelector(".reader-recent-row");
+    await page.click('[data-reader-action="open-recent"]');
+    await page.waitForSelector("#reader-mark-digest .pdf-digest-terms");
+    t.expect(state.env.server.mock.requestsOf("docMarksExplain").length).toBe(1);
+    t.expect(page.errors).toEqual([]);
+  });
+
+  s.test("Reading Mode strips cover, sidenotes & lookup dock so taps/drags only highlight until Finish Reading exits", async (state, t) => {
+    const page = await state.env.newPage();
+    await page.open("/#/reader");
+    await page.click('[data-reader-action="load-sample"]');
+    await page.waitForSelector(".pdf-en-prose .pdf-w");
+
+    // Enter pure Reading Mode via the cover action button (keeps 390px topbar uncrowded).
+    await page.click('.pdf-cover-readmode[data-reader-action="toggle-reading-mode"]');
+    await page.waitForSelector("#workspace-root .reader-workspace.is-reading-mode");
+
+    const hiddenCheck = await page.evaluate(() => {
+      const ws = document.querySelector("#workspace-root .reader-workspace");
+      const hidden = (sel) => {
+        const el = ws.querySelector(sel);
+        return !el || getComputedStyle(el).display === "none";
+      };
+      return {
+        coverHidden: hidden(".pdf-cover"),
+        sidenotesHidden: hidden(".pdf-sidenotes"),
+        studyHidden: hidden(".pdf-sheet--study"),
+        appendixHidden: hidden(".pdf-appendix"),
+        supHidden: hidden(".pdf-sup"),
+        titleVisible: !hidden(".pdf-reading-header"),
+        finishVisible: !hidden("#reader-reading-finish")
+      };
+    });
+    t.expect(hiddenCheck).toEqual({
+      coverHidden: true,
+      sidenotesHidden: true,
+      studyHidden: true,
+      appendixHidden: true,
+      supHidden: true,
+      titleVisible: true,
+      finishVisible: true
+    });
+
+    // Single tap in Reading Mode directly highlights the word (no lookup dock, 0 model requests).
+    const reqsBefore = state.env.server.mock.requests.length;
+    await page.locator(".pdf-en-prose p .pdf-w").first().click();
+    await page.waitForSelector(".pdf-w.pdf-mark");
+    t.expect(await page.locator("#reader-lookup-dock").isHidden()).toBe(true);
+    t.expect(state.env.server.mock.requests.length).toBe(reqsBefore);
+
+    // Touch long-press drag across 2 words directly highlights the phrase (no lookup dock, 0 model requests).
+    await page.evaluate(async () => {
+      const ws = document.querySelector("#workspace-root .reader-workspace");
+      const words = [...ws.querySelectorAll(".pdf-en-prose p .pdf-w")];
+      const w3 = words[3];
+      const w4 = words[4];
+      const r3 = w3.getBoundingClientRect();
+      const r4 = w4.getBoundingClientRect();
+      const mkTouch = (el, x, y) => new Touch({ identifier: 2, target: el, clientX: x, clientY: y, pageX: x, pageY: y });
+      const t0 = mkTouch(w3, r3.left + 4, r3.top + 4);
+      w3.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [t0], targetTouches: [t0], changedTouches: [t0] }));
+      await new Promise((res) => setTimeout(res, 260));
+      const t1 = mkTouch(w4, r4.left + 4, r4.top + 4);
+      ws.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, cancelable: true, touches: [t1], targetTouches: [t1], changedTouches: [t1] }));
+      ws.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [t1] }));
+    });
+    await page.waitForFunction(() => document.querySelectorAll(".pdf-w.pdf-mark").length === 3);
+    t.expect(await page.locator("#reader-lookup-dock").isHidden()).toBe(true);
+    t.expect(state.env.server.mock.requests.length).toBe(reqsBefore);
+
+    // Click "完成阅读" at bottom -> exits Reading Mode & reveals article-end highlight digest!
+    await page.click('[data-reader-action="finish-reading-mode"]');
+    await page.waitForFunction(() => !document.querySelector("#workspace-root .reader-workspace")?.classList.contains("is-reading-mode"));
+    await page.waitForSelector("#reader-mark-digest");
+    t.expect(await page.locator("#reader-mark-digest .pdf-digest-hit").count()).toBe(2);
     t.expect(page.errors).toEqual([]);
   });
 });

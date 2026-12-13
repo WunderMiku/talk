@@ -368,8 +368,12 @@ html[data-lang-mode="pure-en"][data-theme] .pdf-cornell-prompt strong {
 }
 
 html[data-lang-mode="pure-en"][data-theme] .pdf-en-prose p {
-  font-size: 1.15625rem;
-  line-height: 1.84;
+  font-size: var(--reader-fs, 1.15625rem);
+  line-height: var(--reader-lh, 1.84);
+}
+
+html[data-lang-mode="pure-en"][data-theme] .reader-workspace[data-rp-font="sans"] .pdf-en-prose p {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
 }
 
 /* ---------- Tier 5: True Calligraphic Italics & Marginalia (Newsreader Italic) ---------- */
@@ -573,12 +577,17 @@ html[data-lang-mode="pure-en"][data-pure-en-fonts="fallback"][data-theme] {
   }
 }
 
-html[data-lang-mode="pure-en"] .dq-passage {
+html[data-lang-mode="pure-en"] .dq-passage,
+html[data-lang-mode="pure-en"] .pdf-digest-sent,
+html[data-lang-mode="pure-en"] .pdf-digest-gloss,
+html[data-lang-mode="pure-en"] .pdf-digest-term-meaning,
+html[data-lang-mode="pure-en"] .pdf-digest-term-explain {
   font-family: var(--pure-en-serif);
 }
 
 html[data-lang-mode="pure-en"] .dq-solo-word,
-html[data-lang-mode="pure-en"] .dq-summary-title {
+html[data-lang-mode="pure-en"] .dq-summary-title,
+html[data-lang-mode="pure-en"] .pdf-reading-title {
   font-family: var(--pure-en-display);
 }
 

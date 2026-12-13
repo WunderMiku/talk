@@ -411,7 +411,10 @@ export function collectContextPassages(term, kind = "word", corpus = {}) {
     if (!doc || !Array.isArray(doc.blocks)) continue;
     const docTitle = String(doc.overview?.titleZh || doc.title || "精读文章").trim();
     const shortDoc = shortenTitle(docTitle, 20);
-    const annotations = Array.isArray(doc.annotations) ? doc.annotations : [];
+    const annotations = [
+      ...(Array.isArray(doc.marks) ? doc.marks.filter((m) => m && !m.del) : []),
+      ...(Array.isArray(doc.annotations) ? doc.annotations : [])
+    ];
     let passageOrder = 0;
 
     for (const blk of doc.blocks) {

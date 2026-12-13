@@ -480,10 +480,22 @@ export function mergeDocExtras(winner, l, r) {
   const posL = l?.readPos;
   const posR = r?.readPos;
   const pos = (Number(posR?.at) || 0) > (Number(posL?.at) || 0) ? posR : posL;
-  if (!byId.size && !pos) return winner;
+  const digL = l?.markDigest && typeof l.markDigest === "object" ? l.markDigest : null;
+  const digR = r?.markDigest && typeof r.markDigest === "object" ? r.markDigest : null;
+  let markDigest = null;
+  if (digL || digR) {
+    markDigest = {};
+    for (const k of new Set([...Object.keys(digL || {}), ...Object.keys(digR || {})])) {
+      const a = digL?.[k];
+      const b = digR?.[k];
+      markDigest[k] = (Number(b?.updatedAt) || 0) > (Number(a?.updatedAt) || 0) ? b : a;
+    }
+  }
+  if (!byId.size && !pos && !markDigest) return winner;
   const out = { ...winner };
   if (byId.size) out.marks = [...byId.values()];
   if (pos) out.readPos = pos;
+  if (markDigest) out.markDigest = markDigest;
   return out;
 }
 
