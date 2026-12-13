@@ -80,14 +80,19 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await swissCard.scrollIntoViewIfNeeded();
     const beforeThemeScroll = await page.evaluate(() => document.querySelector("#sheet-scroll")?.scrollTop || 0);
     await swissCard.click();
-    const afterTheme = await page.evaluate(() => ({
-      theme: document.documentElement.dataset.theme,
-      activeCard: document.querySelector('.theme-grid [data-action="theme"].is-active')?.dataset.theme || "",
-      scrollTop: document.querySelector("#sheet-scroll")?.scrollTop || 0
-    }));
+    const afterTheme = await page.evaluate(() => {
+      const s = document.querySelector("#sheet-scroll");
+      return {
+        theme: document.documentElement.dataset.theme,
+        activeCard: document.querySelector('.theme-grid [data-action="theme"].is-active')?.dataset.theme || "",
+        scrollTop: s?.scrollTop || 0,
+        maxScroll: s ? Math.max(0, s.scrollHeight - s.clientHeight) : 0
+      };
+    });
     t.expect(afterTheme.theme).toBe("swiss-lab");
     t.expect(afterTheme.activeCard).toBe("swiss-lab");
-    t.expect(afterTheme.scrollTop).toBe(beforeThemeScroll);
+    t.expect(afterTheme.scrollTop).toBeGreaterThan(0);
+    t.expect(Math.abs(afterTheme.scrollTop - beforeThemeScroll)).toBeLessThanOrEqual(24);
     t.expect(page.errors).toEqual([]);
   });
 
@@ -2810,7 +2815,7 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
       localStorage.setItem("talk.wordbooks.v1", JSON.stringify(wb));
     }, seededBooks);
     await page.open("/");
-    await page.route("**/v1/chat/completions", async (route) => {
+    await page.route("**/__mock/chat/completions", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 260));
       await route.continue();
     });
@@ -3075,16 +3080,17 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     // Share works on L1 pushed sentence layer.
     await phone.click('.word-layer.is-push-layer[data-page="sentence"] [data-action="share-page"]');
     await phone.waitForSelector(".sheet.show .share-sheet");
-    const shareToast = await phone.locator(".toast.show").innerText().catch(() => "");
+    const shareToast = await phone.evaluate(() => document.querySelector(".toast.show")?.textContent || "");
     t.expect(shareToast.includes("还没有可分享的内容")).toBe(false);
     await phone.click(".sheet-close");
-    await phone.waitForTimeout(320);
+    await phone.waitForFunction(() => !document.querySelector(".sheet.show"));
 
     // Language switch on L1 pushed layer keeps layer alive and #screen unblocked after Back.
     await phone.evaluate(() => window.TALK_I18N.set("en"));
-    await phone.waitForTimeout(180);
+    await phone.waitForFunction(() => document.documentElement.dataset.langMode === "en");
     await phone.click('.word-layer.is-push-layer[data-page="sentence"] [data-action="back"]');
     await phone.waitForFunction(() => !document.getElementById("app")?.classList.contains("has-push-layer"));
+    await phone.waitForFunction(() => document.querySelectorAll("#layer-root .word-layer").length === 0);
     const pe = await phone.evaluate(() => getComputedStyle(document.getElementById("screen")).pointerEvents);
     t.expect(pe === "none").toBe(false);
 

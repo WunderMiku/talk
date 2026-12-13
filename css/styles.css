@@ -3783,7 +3783,8 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
   }
 
   .reveal,

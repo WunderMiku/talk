@@ -1730,7 +1730,7 @@ html.is-native-app .history-item:active {
   html.is-native-app .word-layer,
   html.is-native-app .word-layer.is-open,
   html.is-native-app .word-layer.is-closing {
-    transition-duration: 1ms !important;
+    transition-duration: 0s !important;
   }
 
   html.is-native-app .btn:active,

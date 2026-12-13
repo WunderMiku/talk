@@ -190,7 +190,7 @@
   [data-theme="still"] .btn-primary:hover { background: #000; }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-theme="still"] * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  [data-theme="still"] * { transition-duration: 0s !important; animation-duration: 0.01ms !important; }
 }
 
 /* Typography: one sans family everywhere, tight display tracking. */

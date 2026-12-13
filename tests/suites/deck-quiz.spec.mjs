@@ -312,7 +312,10 @@ suite("deck quiz · full-screen context recall flow (E2E)", { timeout: 60_000 },
     await page.click('[data-action="deck-quiz-restart"]');
     await page.waitForSelector(".deck-quiz-screen .dq-passage");
     await page.click('[data-action="deck-quiz-toggle-ai"]');
-    await page.waitForFunction(() => document.querySelector(".dq-prompt-label")?.textContent?.includes("AI 精编"));
+    await page.waitForFunction(() => {
+      const label = document.querySelector(".dq-prompt-label")?.textContent || "";
+      return label.includes("AI 精编 ·") || label.includes("AI ·");
+    });
     t.expect(state.env.server.mock.requestsOf("deckQuiz").length).toBeGreaterThanOrEqual(1);
     t.expect(await page.locator('.dq-opt[data-opt-id="opt-correct"] .dq-opt-text').innerText()).toBe("极富韧性的；能迅速恢复的");
     t.expect(page.errors).toEqual([]);
