@@ -185,4 +185,17 @@ suite("wordbooks · engine & zero-loss audit (unit)", { timeout: 10_000 }, (s) =
     t.expect(wb.getBook("dense-stacks").items.length).toBe(2);
     t.expect(wb.getSentenceBook()?.items.length).toBe(2);
   });
+
+  s.test("importing a JSON backup with sentence-vault onto a fresh store creates no phantom custom 句本", async (_state, t) => {
+    const first = loadWordbooks();
+    first.wb.loadStore(["serendipity", "sentence:Hope is not a prediction."]);
+    const backup = first.wb.exportAllJson();
+
+    const fresh = loadWordbooks();
+    const res = fresh.wb.importData(backup);
+    t.expect(res.added).toBe(2);
+    t.expect(fresh.wb.listBooks().some((b) => b.name === "句本")).toBe(false);
+    t.expect(fresh.wb.getSentenceBook()?.items.length).toBe(1);
+    t.expect(fresh.wb.getBook("dense-stacks")?.items.length).toBe(1);
+  });
 });

@@ -591,4 +591,64 @@ suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {
     t.expect(await page.locator(".gen-meta").count()).toBe(0);
     t.expect(await page.textContent(".page-gen-note")).toContain("mock-model");
   });
+
+  s.test("allows desktop mouse drag-selection on English text, opens demo translation detail sheets, and persists cleared API keys", async (state, t) => {
+    // 1. Desktop mouse drag-selection across an English example must not be blocked by context-bubble selectstart.
+    const page = await state.env.newPage();
+    await page.open("/#/word/serendipity");
+    await page.waitForSelector(".example-en");
+    const pts = await page.evaluate(() => {
+      const el = document.querySelector(".example-en");
+      el.scrollIntoView({ block: "center", behavior: "instant" });
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if ((node.nodeValue || "").trim().length >= 8) break;
+      }
+      const range = document.createRange();
+      const len = node.nodeValue.length;
+      range.setStart(node, Math.min(2, len));
+      range.setEnd(node, Math.min(len, 18));
+      const r = range.getBoundingClientRect();
+      return { x1: r.left + 1, y: r.top + r.height / 2, x2: r.right - 1 };
+    });
+    await page.mouse.move(pts.x1, pts.y);
+    await page.mouse.down();
+    await page.mouse.move(pts.x2, pts.y, { steps: 8 });
+    await page.mouse.up();
+    const selLen = await page.evaluate(() => (window.getSelection()?.toString() || "").trim().length);
+    t.expect(selLen).toBeGreaterThan(2);
+
+    // 2. Clearing a saved API key in Model Provider Editor must persist empty key instead of falling back to previous key.
+    await page.click('[data-action="back"]');
+    await page.waitForSelector('[data-action="settings"]');
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector(".provider-select");
+    await page.locator(".provider-edit").first().click();
+    await page.waitForSelector('[data-provider-field="apiKey"]');
+    await page.fill('[data-provider-field="apiKey"]', "");
+    await page.click('[data-action="provider-save"]');
+    await page.waitForSelector(".provider-select");
+    await page.waitForFunction(() => {
+      try { return JSON.parse(sessionStorage.getItem("talk.model.v1") || "{}").apiKey === ""; } catch { return false; }
+    });
+    const savedKey = await page.evaluate(() => JSON.parse(sessionStorage.getItem("talk.model.v1") || "{}").apiKey ?? "UNEXPECTED");
+    t.expect(savedKey).toBe("");
+    await page.click(".sheet-close");
+    t.expect(page.errors).toEqual([]);
+
+    // 3. Offline demo translation cards open their detail sheet cleanly.
+    const offline = await state.env.newPage({ config: null });
+    await offline.open("/#/translator");
+    await offline.waitForSelector("#translator-input");
+    await offline.fill("#translator-input", "今天有点累");
+    await offline.click('.translator-form button[type="submit"]');
+    await offline.waitForSelector('[data-action="demo-translation"]');
+    await offline.click('[data-action="demo-translation"]');
+    await offline.waitForSelector('[data-action="translation-detail"]');
+    await offline.locator('[data-action="translation-detail"]').first().click();
+    await offline.waitForSelector(".sheet.show .translation-detail");
+    t.expect(offline.errors).toEqual([]);
+    await offline.close();
+  });
 });

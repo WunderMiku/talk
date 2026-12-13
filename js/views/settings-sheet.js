@@ -81,7 +81,7 @@ function readProviderForm(previous = {}) {
     provider: previous.provider || (protocol === "google" ? "google" : protocol === "anthropic" ? "anthropic" : "custom"),
     baseUrl,
     model: String(read("model") ?? previous.model ?? "").trim(),
-    apiKey: String(read("apiKey") || previous.apiKey || ""),
+    apiKey: String(read("apiKey") ?? previous.apiKey ?? ""),
     models: previous.models || [],
     note: previous.note || "",
     thinkingCapable: Boolean(previous.thinkingCapable) || protocol === "anthropic",
@@ -247,6 +247,7 @@ export function createSettingsSheet({
             <span class="template-note">${esc(template.note || "")}</span>
           </button>`).join("")}
       </div>`;
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(body);
     body.scrollTop = 0;
   }
 
@@ -298,6 +299,7 @@ export function createSettingsSheet({
         </div>
         ${d.isNew ? "" : '<button class="link-btn provider-delete" type="button" data-action="provider-delete">删除这个模型</button>'}
       </div>`;
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(sheet);
   }
 
   function openProviderSheet(profileId, template = null) {
@@ -409,6 +411,7 @@ export function createSettingsSheet({
         </div>
         <p class="tts-line qwen-tts-guard-note">单词与短语会自动强化音节与重音准确度，不因场景风格而吞音。</p>
         ${qwen ? "" : `<p class="tts-line tts-error">还没有可用的 Qwen 密钥。请先在「模型」里填写 Qwen 的 API 密钥。</p>`}
+        <p class="tts-error" id="tts-error" hidden></p>
         <details class="settings-hint-disclosure qwen-tts-advanced">
           <summary>微调模型、音色与语气指令</summary>
           <div class="qwen-tts-advanced-body">
@@ -1225,9 +1228,15 @@ export function createSettingsSheet({
       <button class="btn btn-secondary install-settings-btn" id="install-app" type="button" data-action="install-app" ${state.installPrompt ? "" : "hidden"}>${icon("external")} 安装到主屏幕</button>`;
   }
 
+  function clearSyncPending() {
+    if (syncPending) syncPending = null;
+    if (state.settingsSubView === "sync-confirm") state.settingsSubView = "";
+  }
+
   function renderSyncConfirmSheet() {
     const holder = $("#sheet-scroll");
     if (!holder || !syncPending) return;
+    state.settingsSubView = "sync-confirm";
     holder.innerHTML = cloudSyncConfirmHtml(syncPending);
     holder.scrollTop = 0;
     if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(holder);
@@ -1522,6 +1531,11 @@ export function createSettingsSheet({
         state.providerDraft.model = target.dataset.model;
         const input = $('[data-provider-field="model"]');
         if (input) input.value = target.dataset.model;
+        $$('[data-action="provider-pick"]').forEach((btn) => {
+          const picked = btn.dataset.model === target.dataset.model;
+          btn.classList.toggle("is-current", picked);
+          btn.setAttribute("aria-selected", String(picked));
+        });
       }
     },
     async "provider-fetch"({ event }) {
@@ -1533,11 +1547,13 @@ export function createSettingsSheet({
       renderProviderSheet();
       try {
         const models = await fetchChannelModels(profile);
+        if (!state.sheetOpen || state.settingsSubView !== "provider-editor" || state.providerDraft?.id !== profile.id) return;
         state.providerDraft = { ...profile, models, model: profile.model || models[0] || "" };
         state.providerStatus = models.length
           ? { tone: "ok", text: `找到 ${models.length} 个模型，选一个再测试。` }
           : { tone: "bad", text: "没有取到模型；可以手动填写模型名。" };
       } catch (error) {
+        if (!state.sheetOpen || state.settingsSubView !== "provider-editor" || state.providerDraft?.id !== profile.id) return;
         state.providerStatus = { tone: "bad", text: `获取失败：${error.message}` };
       }
       renderProviderSheet();
@@ -1550,6 +1566,7 @@ export function createSettingsSheet({
       state.providerStatus = { tone: "", text: "正在测试…" };
       renderProviderSheet();
       const result = await testChannel(profile);
+      if (!state.sheetOpen || state.settingsSubView !== "provider-editor" || state.providerDraft?.id !== profile.id) return;
       state.providerStatus = result.ok
         ? { tone: "ok", text: `连通 · ${result.ms} ms · 回复「${result.text}」` }
         : { tone: "bad", text: `失败 · ${result.ms} ms · ${result.text}` };
@@ -2227,7 +2244,7 @@ export function createSettingsSheet({
     "cloud-sync-cancel"({ event }) {
       event.preventDefault();
       if (syncPending?.busy) return;
-      syncPending = null;
+      clearSyncPending();
       renderSettingsContent();
     },
     async "cloud-sync-commit"({ event }) {
@@ -2288,7 +2305,7 @@ export function createSettingsSheet({
         state.settings.cloudSync = cfg;
         persistSettings(state.settings);
         onCloudSyncChanged();
-        syncPending = null;
+        clearSyncPending();
         renderSettingsContent();
       } catch (error) {
         if (syncPending) syncPending.busy = false;
@@ -2303,6 +2320,7 @@ export function createSettingsSheet({
     openSettingsSheet,
     renderSettingsContent,
     handleSyncBundleFile,
+    clearSyncPending,
     refreshRssSettingsCard,
     refreshCloudSyncCard: () => {
       syncEditing = false;

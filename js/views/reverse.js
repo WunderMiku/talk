@@ -350,7 +350,7 @@ export function createReverseView({
           <p class="reverse-hint">点击高亮表达看完整词条，长按可填入下方追问框。</p>` : ""}`;
   }
 
-  function syncComposerState(root = document) {
+  function syncComposerState(root = activeReverseHost() || document) {
     const sendBtn = $(".reverse-send", root);
     if (!sendBtn) return;
     const busy = isReverseBusy();
@@ -413,13 +413,14 @@ export function createReverseView({
   }
 
   function activeReverseHost() {
-    const overlays = document.querySelectorAll("#layer-root .word-layer.is-reverse-layer:not(.is-closing)");
-    if (overlays.length) {
-      const top = overlays[overlays.length - 1];
-      return top.querySelector(".layer-scroll") || top;
+    const layers = document.querySelectorAll("#layer-root .word-layer:not(.is-closing)");
+    for (let i = layers.length - 1; i >= 0; i -= 1) {
+      const layer = layers[i];
+      if (layer.classList.contains("is-reverse-layer") || layer.dataset.page === "reverse") {
+        return layer.querySelector(".layer-scroll") || layer;
+      }
     }
-    return document.querySelector('.word-layer.is-push-layer[data-page="reverse"]:not(.is-closing) .layer-scroll')
-      || document.querySelector('.screen[data-page="reverse"]');
+    return document.querySelector('.screen[data-page="reverse"]');
   }
 
   function reverseScrollToEnd() {
@@ -560,6 +561,15 @@ export function createReverseView({
   function openReverseForSubject(kind, rawSubject) {
     const subject = String(rawSubject || "").trim();
     if (!subject) return;
+    const prevReverseSnapshot = (state.reverseThreadId || (Array.isArray(state.reverseThread) && state.reverseThread.length))
+      ? {
+          id: state.reverseThreadId,
+          thread: Array.isArray(state.reverseThread) ? state.reverseThread.map((t) => ({ ...t })) : [],
+          title: state.reverseTitle,
+          budget: state.reverseBudget,
+          style: state.reverseStyle
+        }
+      : null;
     abortActiveReverse();
     const id = `rv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     state.reverseBudget = reverseBudget();
@@ -629,7 +639,8 @@ export function createReverseView({
         title: state.reverseTitle,
         subject,
         content: reverseThreadHtml(),
-        id
+        id,
+        prevReverseSnapshot
       });
       const inp = rec?.el ? $("#reverse-input", rec.el) : document.querySelector("#reverse-input");
       if (inp) {
@@ -1173,6 +1184,8 @@ export function createReverseView({
     reversePage,
     redrawReverse,
     updateReverseStream,
+    activeReverseHost,
+    abortReverseStream: abortActiveReverse,
     openReverseForSubject,
     startReverse,
     askReverseFollowUp,

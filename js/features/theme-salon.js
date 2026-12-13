@@ -229,6 +229,7 @@ export function createThemeSalon({
   openSheetShell,
   closeSheet,
   renderSettingsContent,
+  onCacheCleared = () => {},
   formatBytes,
   toast
 }) {
@@ -577,14 +578,11 @@ export function createThemeSalon({
   function showThemeDeck(deck, { animate = false } = {}) {
     if (!deck) return;
     ensureThemeDecks();
-    let index = state.themeDisplay.indexOf(deck.title);
+    let index = activeDisplayTitles().indexOf(deck.title);
     if (index === -1) {
-      state.themeDisplay.unshift(deck.title);
-      if (state.themeDisplay.length > THEME_DISPLAY_LIMIT) {
-        state.themeDisplay = state.themeDisplay.slice(0, THEME_DISPLAY_LIMIT);
-      }
+      state.themeDisplay = [deck.title, ...state.themeDisplay.filter((t) => t !== deck.title)].slice(0, THEME_DISPLAY_LIMIT);
       themeDisplaySave();
-      index = 0;
+      index = Math.max(0, activeDisplayTitles().indexOf(deck.title));
     }
     state.themeIndex = index;
     state.themeDeck = deck;
@@ -799,6 +797,7 @@ export function createThemeSalon({
       themeDisplaySave();
       writeDailyLog({});
       renderThemeSalon();
+      onCacheCleared?.();
       renderSettingsContent();
       toast("主题库已清空");
     }

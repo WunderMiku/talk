@@ -1781,7 +1781,7 @@
         const mapped = DICT[inner];
         if (mapped) out = `✦ ${mapped}`;
       } else if (CJK_RE.test(trimmed)) {
-        // Fast-path: all 162 PATTERNS only transform strings containing CJK,
+        // Fast-path: all PATTERNS only transform strings containing CJK,
         // so pure-ASCII English text skips the regex table completely.
         for (const [pattern, replacement] of PATTERNS) {
           if (pattern.test(trimmed)) {

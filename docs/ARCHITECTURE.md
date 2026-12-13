@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart TB
-  subgraph Shell["App Shell（index.html + sw.js + 8 套惰性主题 CSS）"]
+  subgraph Shell["App Shell（index.html + sw.js + 9 套主题 / 8 份惰性 CSS）"]
     L0["L0 常驻保活工作区 (#screen .l0-pane)<br/>词典首页 · 多风格翻译 · 外刊精读入口"]
     WS["独立工作区 (#workspace-root)<br/>精读册子 (.reader-workspace) + 伴读速查 Dock"]
     L1["L1 推入与多层探索栈 (#layer-root)<br/>nativePushStack + 词 / 意群 / 句子 / 寻词无限叠层"]
@@ -38,7 +38,7 @@ flowchart TB
 
 ## 模块结构（原生 ES Modules）
 
-入口 `index.html` 先加载静态配置与基础设施脚本（`data.js`、`theme.js`、`content.js`、`prompts.js`、`llm-client.js`、`i18n.js`、`wordbooks.js`、`doc-parser.js`、`doc-reader.js`、`native-bridge.js`），再以 `<script type="module" src="js/app.js?v=...">` 启动主应用，不需要打包器：
+入口 `index.html` 先加载静态配置与基础设施脚本（`data.js`、`theme.js`、`content.js`、`prompts.js`、`llm-client.js`、`vendor/idb.js`、`vendor/lenis.min.js`、`vendor/html-to-image.js`、`i18n.js`、`wordbooks.js`、`doc-parser.js`、`doc-reader.js`、`native-bridge.js`），再以 `<script type="module" src="js/app.js?v=...">` 启动主应用，不需要打包器：
 
 ```text
 js/
@@ -121,7 +121,7 @@ js/
 语境寻词采用**自然 Markdown + `[[...]]` 行内锚点 + `>>>` 动态追问尾标**格式（`js/model/markdown.js` + `js/views/reverse.js`）：
 - 流式输出阶段自动吞掉末尾未闭合的 `[[` 与 `>` / `>>` / `>>> ...` 尾标（同时完整保留正文里的常规单箭头 `>` 引语块，并剥离嵌套 `> >`）；
 - 输出完成后正文里的 `[[expression]]` 变为可点击的英文锚点（按词/意群/句精确进入独立词条或叠层，长按可加入下方追问框），`>>>` 尾标解析为 2–3 条上下文递进追问芯片（若模型未给出则不展示任何硬编码兜底）；
-- 支持**可选联网搜索开关**（默认关闭，仅对适配模型生效：`webSearchSpec()` 支持 Qwen 3.7/3.8-flash 等、DeepSeek、Gemini Google Search Grounding 与 Anthropic `web_search`，HTTP 400 自动降级重试，并实时展示检索进度与参考来源卡片）；
+- 支持**可选联网搜索开关**（默认关闭，仅对适配模型生效：`webSearchSpec()` 支持 Qwen 3.5+/4/3-max/plus/max/turbo、DeepSeek（`deepseek-flash` / `deepseek-v4`）、Gemini Google Search Grounding 与 Anthropic `web_search`，HTTP 400 自动降级重试，并实时展示检索进度、思考摘录与参考来源卡片）；
 - 追问时携带干净历史上下文（Anthropic / Gemini 自动合并连续同角色轮次），整条对话线程写入 `talk.kv.v1` 持久化；删除单条或清空线程提供 5 秒 Undo Toast 撤销恢复。
 
 ## 导航栈、长按语境气泡与统一逐层回退
@@ -144,7 +144,7 @@ js/
 
 ## 提示词：静态前缀，动态尾巴
 
-`prompts.js` 里的全部系统提示词（单词 / 句子 / 意群 / 语境寻词 / 例句 / 翻译 / 主题沙龙 / 书库提取与归类 / 长文精读概览、分段与速查）都是**完全静态**的字符串：角色、JSON schema、规则、各深度的数量要求与示例全在里面。
+`prompts.js` 里的全部系统提示词（单词 / 句子 / 意群 / 语境寻词 / 例句 / 翻译 / 主题沙龙 / 书库提取、归类与写文 / 造句诊脉 / 长按语境气泡 / 语境刷词出题 / 双语缺失侧补全 / 长文精读概览、分段、速查与文末划线精解）都是**完全静态**的字符串：角色、JSON schema、规则、各深度的数量要求与示例全在里面。
 
 用户消息只放会变的东西：
 
@@ -190,10 +190,10 @@ flowchart LR
 | 数据库名 | 版本 | Object Store(s) | 主键（`keyPath` / 外置键） | Schema / 容量策略 | 存储内容与读写特性 |
 | --- | --- | --- | --- | --- | --- |
 | `talk.words.v1` | `v2` | `entries` | `key`（词：`normalizeWord(w)`；意群：`chunk:<normalizeChunk>`） | `WORD_CACHE_SCHEMA = 3`（兼容读取 `>= 2`），**永久保留、不设过期淘汰** | 单条双语统一缓存的单词与意群 JSON；写入时预计算并存入 `bytes` 字段，配合 `WeakMap` 实现 `wordCacheSummary()` `O(1)` 统计 |
-| `talk.words.v1` | `v2` | `sentences` | `key`（`sha1(text\|level\|detail)`，不再按语言拆分） | `SENTENCE_CACHE_SCHEMA = 2`（兼容读取 `>= 1`），软上限 `SENTENCE_LIMIT = 120` | 句子三视角切分与信息推进双语 JSON，旧版缺 `segments` 自动降级渲染 |
-| `talk.kv.v1` | `v1` | `kv` | `key`（业务键名） | 永久保留；启动时零丢失迁移旧 `localStorage` 键值，维护同步内存 `Map` 与按 key 串行写入队列 `writeChains` | `talk.reverse.threads.v1` / `talk.reverse.v2`（寻词多轮线程与首轮缓存）、`talk.translations.v3`（多风格翻译缓存）、`talk.practice.v1`（造句诊脉记录）、`talk.rss.v1`（RSS 源与全文正文缓存） |
+| `talk.words.v1` | `v2` | `sentences` | `key`（`sha1(text\|level\|detail)`，不再按语言拆分） | `SENTENCE_CACHE_SCHEMA = 2`（兼容读取 `>= 1`），**永久保留、不设过期淘汰**（保留未启用常量 `SENTENCE_LIMIT`） | 句子三视角切分与信息推进双语 JSON，旧版缺 `segments` 自动降级渲染 |
+| `talk.kv.v1` | `v1` | `kv` | `key`（业务键名） | 永久保留；启动时零丢失迁移旧 `localStorage` 键值，维护同步内存 `Map` 与按 key 串行写入队列 `writeChains` | `talk.reverse.threads.v1{,.en,.pure-en}` / `talk.reverse.v2{,.en,.pure-en}`（寻词多轮线程与首轮缓存）、`talk.translations.v3{,.en,.pure-en}`（多风格翻译缓存）、`talk.practice.v1`（造句诊脉记录）、`talk.rss.v1`（RSS 源与全文正文缓存） |
 | `talk.wordbooks.v1` | `v1` | `store` | `id`（单快照主记录 `WB_RECORD_ID`） | 永久保留 + `localStorage` 镜像降级；零丢失归类不变式 | 默认「密集书库（`dense-stacks`）」、用户/AI 13 域分册与独立系统册「句本（`sentence-vault`）」；收藏句子自动路由至「句本」（旧书库 `sentence:` 无损迁移）与词册完全解耦，删册或 AI 归类漏词自动救援回「密集书库」 |
-| `talk.docs.v1` | `v1` | `docs` / `blocks` | `docHash`（全文 SHA-1）/ `cacheKey`（`docHash + blockIdx + lang`） | 最近 20 篇文档保留，支持手动删档；语言切换并发补全缺失块 | 长文精读本元信息、整篇概览（`docOverview`）与逐段精读/降阶对照缓存（`docBlock`）；文档记录另带 `readPos`（`{b 段序, o 段内相对偏移, pct, at}` 阅读位置，滚动停 0.9s 防抖写入，不改 `updatedAt`）与 `marks`（划线批注 `{id, b, p, s, e, q, c, n, at, del?}`，`q` 为引文用于简化/原文版切换时重新锚定）；云同步按 id 并集合并 `marks`（较新 `at` 与墓碑 `del` 优先）、取最新 `readPos`（`mergeDocExtras`） |
+| `talk.docs.v1` | `v1` | `docs` / `blocks` | `docHash`（全文 SHA-1）/ `cacheKey`（`docHash + blockIdx + lang`） | 最近 20 篇文档保留，支持手动删档；语言切换并发补全缺失块 | 长文精读本元信息、整篇概览（`docOverview`）与逐段精读/降阶对照缓存（`docBlock`）；文档记录另带 `readPos`（`{b 段序, o 段内相对偏移, pct, at}` 阅读位置，滚动停 0.9s 防抖写入，不改 `updatedAt`）、`marks`（划线批注 `{id, b, p, s, e, q, c, n, at, del?}`，`q` 为引文用于简化/原文版切换时重新锚定）与 `markDigest`（文末按句归并高亮词 AI 精解 `{ [lang]: { sig, items, updatedAt } }`）；云同步按 id 并集合并 `marks`（较新 `at` 与墓碑 `del` 优先）、按最新 `updatedAt` 合并 `markDigest` 并取最新 `readPos`（`mergeDocExtras`） |
 | `talk.audio.v1` | `v1` | `audio` | 外置键：`model + voice + instruction 指纹 + text` | 单连接复用 + 内存体积统计，支持一键清空 | Qwen TTS 合成音频 `Blob`（`{ blob, at }`）；切回无指令旧配置可继续命中，换预设即时重算 |
 | `talk.themeDecks.v1` | `v1` | `decks` | `key`（版次键） | 全量保留，启动时同步入 `state.themeDecks` 内存数组 | 主题沙龙历代词展版面（与首页 `talk.themeDisplay.v1` 展示队列、`talk.themeDaily.v1` 每日一印日志解耦） |
 | `talk.vault.v1` | `v1` | `keys` | 外置键 `api-key-wrap` | `AES-256-GCM`，`extractable: false` | 用于封存/解封模型 API Key 与云同步 Token 的不可导出浏览器根密钥 |
@@ -204,8 +204,9 @@ flowchart LR
 | --- | --- | --- |
 | `localStorage`（同步首帧） | `talk.theme.v1` / `talk.darkTheme.v1` / `talk.colorScheme.v1` / `talk.lang.v1` | 日间主题、深夜主题、明暗模式（`system` / `light` / `dark`）与语言模式（`zh` / `en` / `pure-en`），首帧渲染前同步解析 `<meta name="color-scheme">` 防白屏闪屏 |
 | `localStorage` | `talk.readerPrefs.v1` | 精读 Aa 排版偏好：字号 5 档、行距 3 档、字体（跟随主题 / 无衬线 / 衬线）、窄栏版心；以 `data-rp-*` 与 `--reader-fs/--reader-lh` 写在 `.reader-workspace` 上，仅屏幕阅读生效，打印版式不受影响 |
-| `sessionStorage` / `localStorage` | `talk.model.v1` / `talk.cloudSync.v1` | 渠道配置与云同步配置；所有敏感密钥落盘前经 `vault.js` 封为 `sealed:v1:<iv>.<ct>`，默认仅存会话，勾选「记住密钥」才写本地 |
-| `localStorage`（轻量配置） | `talk.prefs.v1` / `talk.history.v1` / `talk.saved.v1` / `talk.share.v1` / `talk.exampleStyles.v1` / `talk.themeDisplay.v1` / `talk.themeDaily.v1` / `talk.diagnostics.v1` / `talk.cloudSync.preOverwriteBackup` | 阅读偏好（含 `reverseWebSearch`、`l2First`、`deckAutoSpeak`）、最近 10 条历史、收藏快照、分享勾选、主题例句风格、沙龙队列与脱敏诊断日志；强制覆盖同步前自动写入 `preOverwriteBackup` 兜底快照 |
+| `localStorage` | `talk.deckQuizAi.v1` | 语境刷词 AI 精准出题缓存（120 条 LRU `AI_QUIZ_CACHE_MAX = 120`），仅用户开启「AI 精准出题」时读写 |
+| `sessionStorage` / `localStorage` | `talk.model.v1` / `talk.cloudSync.v1` / `talk.splash.*` | 渠道配置与云同步配置（所有敏感密钥落盘前经 `vault.js` 封为 `sealed:v1:<iv>.<ct>`，默认仅存会话，勾选「记住密钥」才写本地）；`talk.splash.seen`（会话内防重复冷启动动画）与 `talk.splash.last`（冷启动动画轮换记忆） |
+| `localStorage`（轻量配置） | `talk.prefs.v1` / `talk.history.v1` / `talk.saved.v1` / `talk.share.v1` / `talk.exampleStyles.v1` / `talk.themeDisplay.v1` / `talk.themeDaily.v1` / `talk.diagnostics.v1` / `talk.cloudSync.preOverwriteBackup` | 阅读偏好（含 `reverseWebSearch`、`l2First`、`deckAutoSpeak`、`deckQuizAutoAdvance`、`deckQuizAi`、`salonAutoDaily`、`qwenTtsCustomPresets`）、最近 10 条历史、收藏快照、分享勾选、主题例句风格、沙龙队列与脱敏诊断日志；强制覆盖同步前自动写入 `preOverwriteBackup` 兜底快照 |
 | 进程内存（运行时） | `wordCache` / `sentenceCache` / `recordByteCache` (`WeakMap`) | 启动全量预热至 `Map`，页面查词与「缓存管理」零异步阻塞、零重复 `JSON.stringify` |
 | 进程内存（LRU） | `context-bubble.js` `cache` (`Map`, `CACHE_LIMIT = 80`) | 长按语境速查按 `lang + word + sentence` 缓存最近 80 条结果，避免重复长按同句同词反复请求模型 |
 
@@ -248,7 +249,7 @@ flowchart LR
 #### (b) 语境寻词线程（`talk.kv.v1`，`talk.reverse.threads.v1`）与云同步信封（`SYNC_SCHEMA_VERSION = 1`）
 
 - **寻词线程**：每条线程保存 `{ id, title, subject, kind, turns: [{ role, content, followups[], webSearch?, sources[], at }], updatedAt }`；`>>>` 追问尾标在落盘前已剥离进独立 `followups[]` 数组，保证历史上下文与复制正文永远干净。
-- **云同步合并策略（`js/storage/cloud-sync.js`）**：同步清单采用 `schemaVersion: 1`，拉取与合并覆盖**词册 + 句本（`sentence-vault`）并集、已分类优先于密集书库、词条/意群深度升级与 `examplesByTheme` 主题并集、句子分析缓存（`sentenceCache`）双语合并、以及跨设备「有词无缓存」自动互补填充**；兼容不含 `sentenceCache` 的旧版云端快照；推/拉全量覆盖前必须经过干跑差异预检（Dry-Run Plan）与二次确认门禁，并先写 `talk.cloudSync.preOverwriteBackup` 本机快照。
+- **云同步合并策略（`js/storage/cloud-sync.js`）**：同步清单采用 `schemaVersion: 1`，拉取与合并覆盖**词册 + 句本（`sentence-vault`）并集、已分类优先于密集书库、词条/意群深度升级与 `examplesByTheme` 主题并集、句子分析缓存（`sentenceCache`）双语合并、可选精读文档同步（含 `marks` 划线批注、`readPos` 位置与 `markDigest` 文末精解合并）以及跨设备「有词无缓存」自动互补填充**；兼容不含 `sentenceCache` 的旧版云端快照；另支持离线 `.talksync.json`（`format: "talk.sync-bundle"`）免账号合并包互传；推/拉全量覆盖前必须经过干跑差异预检（Dry-Run Plan）与二次确认门禁，并先写 `talk.cloudSync.preOverwriteBackup` 本机快照。
 
 ### 4. 性能与备份保障
 
@@ -299,7 +300,7 @@ flowchart LR
 ### 按压、排版与复制
 
 - **词头排版 Token**：`css/styles.css` 在 `:root` 统一声明 `--lh-display: 1.18`、`--lh-display-phrase: 1.22`、`--lh-ui-single: 1.38`、`--hero-subrow-gap: 12px`，并由 `.word-subrow` 自己持有与上方标题的间距，防止 Android/桌面字体下 `q / y / g / p / j` 下伸部被音标行或 `overflow: hidden` 遮挡裁切。
-- **Pure English 文艺衬线与五层防方框中文回落**：`css/pure-en-serif.css` 与 `fonts/` 随仓库托管 **SIL OFL-1.1** 开源可变字体 `Fraunces`（标题/词头/品牌，支持 `SOFT`/`WONK`/`opsz` 轴）与 `Newsreader`（正文/真斜体引语/小号标签自动光学字号 + `font-size-adjust: from-font` 视觉稳定），仅在 `html[data-lang-mode="pure-en"]` 下生效并覆盖 8 套主题。为防止中文、音标或特殊符号出现方框（`□`），采用五层保护：① WOFF2 `@font-face` 严格限定拉丁 `unicode-range`（彻底排除 CJK 与音标区）；② `TalkCjkLiterary` 将 `normal` 与 `italic` 均绑定到直立系统宋体/黑体并做 `size-adjust` 度量对齐；③ 完整操作系统衬线→无衬线兜底链 `--pure-en-cjk-fallback` 与 IPA 专属栈 `--pure-en-ipa`；④ `font-size-adjust: from-font` 搭配 `@supports not` 降级；⑤ `js/i18n.js` 运行期扫描 CJK 节点及输入框输入事件标定 `data-cjk-fallback="1"` 并通过 `ensurePureEnFonts()` 检测字体加载态（失败平滑退回系统衬线）。
+- **Pure English 文艺衬线与五层防方框中文回落**：`css/pure-en-serif.css` 与 `fonts/` 随仓库托管 **SIL OFL-1.1** 开源可变字体 `Fraunces`（标题/词头/品牌，支持 `SOFT`/`WONK`/`opsz` 轴）与 `Newsreader`（正文/真斜体引语/小号标签自动光学字号 + `font-size-adjust: from-font` 视觉稳定），仅在 `html[data-lang-mode="pure-en"]` 下生效并覆盖全部 9 套主题（8 套浅色 + Nocturne 深夜）。为防止中文、音标或特殊符号出现方框（`□`），采用五层保护：① WOFF2 `@font-face` 严格限定拉丁 `unicode-range`（彻底排除 CJK 与音标区）；② `TalkCjkLiterary` 将 `normal` 与 `italic` 均绑定到直立系统宋体/黑体并做 `size-adjust` 度量对齐；③ 完整操作系统衬线→无衬线兜底链 `--pure-en-cjk-fallback` 与 IPA 专属栈 `--pure-en-ipa`；④ `font-size-adjust: from-font` 搭配 `@supports not` 降级；⑤ `js/i18n.js` 运行期扫描 CJK 节点及输入框输入事件标定 `data-cjk-fallback="1"` 并通过 `ensurePureEnFonts()` 检测字体加载态（失败平滑退回系统衬线）。
 - **按压动效与分级震动**：所有 `:hover` 统一收拢进 `@media (hover: hover) and (pointer: fine)` 消除触屏粘滞；在 `.is-native-app` 下由 `js/core/actions.js` 统一接入轻触（7ms）/ 确认（12ms）分级触觉反馈；`prefers-reduced-motion` 下不位移。
 - **复制入口**：统一走 `data-action="copy-text"` + `data-copy-text`（兼容回退 `data-copy`），复制成功弹「已复制」。
 
@@ -309,14 +310,14 @@ flowchart LR
 
 ```text
 css/theme.css        基础 token 契约（Paper 就是它本身）
-css/themes/*.css     其余七套主题覆盖（still / constructivist / swiss-lab / topo-acid / archive-grid / retro-stub / folio-press），均以 media="not all" 挂载，仅激活主题切为 media="all"
+css/themes/*.css     其余八套主题覆盖（still / constructivist / swiss-lab / topo-acid / archive-grid / retro-stub / folio-press / nocturne），均以 media="not all" 挂载，仅激活主题切为 media="all"
 css/native-app.css   Capacitor APK / Android WebView 原生外壳层（底部导航、12px 字号底线、轻阴影与触控热区）
-js/theme.js          注册表：id / label / themeColor / accent / accentFill / css / copyKey / description / exampleStyle
+js/theme.js          注册表：id / label / mode / themeColor / accent / accentFill / css / copyKey / description / exampleStyle（支持 lightThemes() / darkThemes() 分轨与 talk.colorScheme.v1 / talk.darkTheme.v1）
 js/content.js        基础文案 + themeCopy[<id>] 的主题语气改写
 js/prompts.js        与主题无关，主题不影响提示词
 ```
 
-`theme.js` 的 `apply()` 负责写 `<html data-theme>`、切换 `theme-color`、仅解锁当前主题样式表；`list()` 直接喂给 **设置 → 外观** 的双列主题网格。完整步骤见 [THEME.md](../THEME.md)。
+`theme.js` 的 `apply()` 负责写 `<html data-theme>` 与 `<html data-color-scheme>`、更新 `<meta name="color-scheme">` 与 `theme-color`、仅解锁当前主题样式表；`lightThemes()` / `darkThemes()` 分别喂给 **设置 → 外观** 的浅色与深夜主题网格。完整步骤见 [THEME.md](../THEME.md)。
 
 主题**不参与组件布局**。版式差异（比如横屏间距）走 `styles.css` 里的 `--word-*` 变量，而不是在主题文件里写 `!important` 覆写。
 
@@ -345,7 +346,7 @@ Qwen 音频写入 `talk.audio.v1`（缓存键按当前配置 `model + voice + �
 `.github/workflows/pages.yml` 与 `scripts/build-web.mjs` 把纯静态文件拷进 `dist/`，没有任何构建步骤：
 
 ```text
-index.html favicon.svg manifest.webmanifest sw.js .nojekyll LICENSE
+index.html privacy.html favicon.svg manifest.webmanifest sw.js .nojekyll LICENSE
 icons/ css/ js/ vendor/ fonts/
 ```
 
@@ -373,20 +374,21 @@ python3 -m http.server 8080     # 或任意静态服务器
 
 ## 自动化测试
 
-`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **19 组 135 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini 与可选联网搜索 `webSearchSpec` / HTTP 400 回退）、核心工具与自然英文大小写数据归一化、主题沙龙词册优先联动去重/每日自动一印/手动加印与仅手动切换版本、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词（含常见搭配抽屉、词册叠加关闭还原、切换语言保留复制图标 SVG、长音标动态压缩与顶栏「问 AI」/底栏精简、意群/屈折词形/标点与全主题收藏态实时同步、**全局英文句长按语境气泡与同行合并搭配高亮及意群直钻**）、意群、语境寻词多轮追问/模型动态上下文启发式追问（`>>>` 尾标流式隐藏解析与无推荐静默隐藏）/可选联网搜索开关与实时检索进度来源卡片/重试/单词表格长按上浮进入/问 AI 页内浮层不离开原词页/原生推入与桌面端对话滚动及底部输入框固定/纯英不误包注释/中文不科普中文词本身/单词·意群·整句锚点精确分流、句子三视角切分、长文精读子页面栈/语言切换自动补全缺失译注与经典外刊 A4 打印版式、词汇书库（含内联新建/重命名/换册/删册零弹窗）、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与减弱动态可见性、平板词条顶部人体工程学留白、**浏览动线全链路回归（原生多步推入栈、抽屉来源恢复、统一逐层回退 `window.__TALK_UNWIND_BACK__`、精读模态回退、重复点击激活 Tab 归位、寻词删除 5 秒撤销 Toast、记忆历史/书库顶栏 Tab）**、全 8 主题宽屏沙龙与三模式滑块对齐/层级对比、Folio Press 英伦辞书无默认荧光色残留、L0 三 Tab 保活草稿与 `deckAutoSpeak` 持久化、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷、后台查词与词册批量刷新防抢焦点抢页、RSS 订阅/首页固定/全文抓取直达精读、Pure English 文艺衬线字体与防方框回落，以及抽屉下拉手势关闭回归。细节见 [TESTING.md](TESTING.md)。
+`npm test` 运行 `tests/` 里的完整离线测试套件（单元测试 + Playwright 端到端，共 **19 组 139 例**）：静态站点与假模型同源（`tests/lib/server.mjs`），桩数据在 `tests/fixtures/`。覆盖统一模型传输层（OpenAI / Anthropic Claude / Gemini 与可选联网搜索 `webSearchSpec` / HTTP 400 回退）、核心工具与自然英文大小写数据归一化、主题沙龙词册优先联动去重/每日自动一印/手动加印与仅手动切换版本、每日一词个人词池（含屏蔽贬义词）与东西方节日彩蛋、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线、SW 外壳与文档/Android IME 配置校验、查词（含常见搭配抽屉、词册叠加关闭还原、切换语言保留复制图标 SVG、长音标动态压缩与顶栏「问 AI」/底栏精简、意群/屈折词形/标点与全主题收藏态实时同步、**全局英文句长按语境气泡与同行合并搭配高亮及意群直钻**）、意群、语境寻词多轮追问/模型动态上下文启发式追问（`>>>` 尾标流式隐藏解析与无推荐静默隐藏）/可选联网搜索开关与实时检索进度来源卡片/重试/单词表格长按上浮进入/问 AI 页内浮层不离开原词页/原生推入与桌面端对话滚动及底部输入框固定/纯英不误包注释/中文不科普中文词本身/单词·意群·整句锚点精确分流、句子三视角切分、长文精读子页面栈/语言切换自动补全缺失译注与经典外刊 A4 打印版式、词汇书库（含内联新建/重命名/换册/删册零弹窗）、缓存导入导出、分享图、离线降级、主题覆盖，以及设置四页签/幂等性/500 词条缓存耗时、词头排版几何与减弱动态可见性、平板词条顶部人体工程学留白、**浏览动线全链路回归（原生多步推入栈、抽屉来源恢复、统一逐层回退 `window.__TALK_UNWIND_BACK__`、精读模态回退、重复点击激活 Tab 归位、寻词删除 5 秒撤销 Toast、记忆历史/书库顶栏 Tab）**、全 8 套浅色主题宽屏沙龙与三模式滑块对齐/层级对比、Nocturne 深夜模式分轨切换与全工作区零亮白泄漏审计、Folio Press 英伦辞书无默认荧光色残留、L0 三 Tab 保活草稿与 `deckAutoSpeak` 持久化、输入框中段插入、先英后中/试写一句输出诊脉、词册批量加载/速刷与 0-Token/可选 AI 全屏语境刷词、后台查词与词册批量刷新防抢焦点抢页、TTS 11 套预设与自定义方案、云同步干跑合并与精读划线同步、RSS 订阅/首页固定/全文抓取直达精读、精读纯读模式与文末按句归并划线一键精解、Pure English 文艺衬线字体与防方框回落，以及抽屉下拉手势关闭回归。细节见 [TESTING.md](TESTING.md)。
 
 ## 手工验收清单
 
 自动化覆盖不到的部分（视觉观感与真机手感），改完 UI 或提示词后至少过一遍：
 
-- [ ] 切换多套主题（Paper / Still / Constructivist / Topo Acid 等），确认标题文案与视觉细节一致
+- [ ] 切换多套浅色主题（Paper / Still / Constructivist / Folio Press 等）与 **Nocturne** 深夜模式，确认标题文案、明暗分轨与视觉对比度一致
 - [ ] 查一个缓存词（离线可用）和一个新词（走 API），缓存状态标记正确
 - [ ] 同一个词切 fast / standard / deep，确认命中缓存不重新请求
 - [ ] 词条页横屏：左栏 hero、右栏义项，同根词独占整排
 - [ ] 意群页与二级词层抽屉：含 `q / y / g / p` 的词头与音标行间距清晰无遮挡
 - [ ] 句子页：原句 / 意群切分 / 信息焦点三视角切换无抖动，重点词按学习阶段筛选正确
 - [ ] 翻译：中→英、英→英各一次，勾选项对应输出
-- [ ] 精读：导入文章或示例，双版切换、行内速查 Dock、PDF 导出预览正常；顶栏阅读进度条随滚动、重开回到上次位置；Aa 面板调字号/行距/字体后即时生效；长按选词 →「划线」选色并写批注，「我的批注」可定位/编辑/删除
+- [ ] 精读：导入文章或示例，双版切换、纯读模式（「完成阅读」退出）、行内速查 Dock、PDF 导出预览正常；顶栏阅读进度条随滚动、重开回到上次位置；Aa 面板调字号/行距/字体后即时生效；3 色荧光笔与批注在「我的批注」及文末按句归并精解中正常呈现
+- [ ] 语境刷词：从词汇书库进入全屏语境刷词，确认默认 0 Token 单句模式、中/英切词、「AI」开关与错词重刷正常工作
 - [ ] 设置：模型 / 阅读 / 外观 / 数据四页自动保存、连点设置键无闪烁、刷新后配置不丢
 - [ ] 断网后重开，外壳仍能启动（Service Worker 生效）
 

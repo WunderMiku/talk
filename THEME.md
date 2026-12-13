@@ -20,9 +20,10 @@ in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); this file only covers themes.
 Load order in `index.html`: `css/styles.css` → `css/theme.css` →
 `css/themes/still.css` → `css/themes/constructivist.css` → `css/themes/swiss-lab.css` →
 `css/themes/topo-acid.css` → `css/themes/archive-grid.css` → `css/themes/retro-stub.css` →
-`css/themes/folio-press.css` → `css/themes/nocturne.css` (all theme sheets ship with `media="not all"` and only the active theme unlocks to `media="all"`) → `css/print-reader.css` (also lazy-loaded `media="not all"` until the Intensive Reader opens — never put shared drawer/shell styles here) → `css/pure-en-serif.css` → `css/native-app.css`,
+`css/themes/folio-press.css` → `css/themes/nocturne.css` (all theme sheets ship with `media="not all"` and only the active theme unlocks to `media="all"`) → `css/print-reader.css` (also lazy-loaded `media="not all"` until the Intensive Reader opens — never put shared drawer/shell styles here) → `css/pure-en-serif.css` (also lazy-loaded `media="not all"` until Pure English or Reader serif mode is active) → `css/native-app.css`,
 then `js/data.js`, `js/theme.js`, `js/content.js`, `js/prompts.js`, `js/llm-client.js`,
-`js/i18n.js`, `vendor/idb.js`, `js/wordbooks.js`, `js/doc-parser.js`, `js/doc-reader.js`,
+`vendor/idb.js`, `vendor/lenis.min.js`, `vendor/html-to-image.js`,
+`js/i18n.js`, `js/wordbooks.js`, `js/doc-parser.js`, `js/doc-reader.js`,
 `js/native-bridge.js`, and `<script type="module" src="js/app.js">`. Theme files therefore
 win over both base component rules and the token defaults, while `css/pure-en-serif.css`
 layers Pure English literary serif typography (`html[data-lang-mode="pure-en"][data-theme]`)
@@ -43,6 +44,7 @@ collide with each other or with the base sheet.
 mytheme: {
   id: "mytheme",
   label: "My Theme",
+  mode: "light", // or "dark" to register in darkThemes()
   themeColor: "#101010",
   accent: "#ff5500",
   accentFill: "#ff5500",
@@ -56,9 +58,8 @@ mytheme: {
 4. Add `TALK_CONTENT.themeCopy.mytheme` in `js/content.js` when the theme needs its
    own voice. Missing keys fall back to the base copy.
 
-The one-tap theme grid in **设置 → 外观** is generated from the registry, so no UI
-change is needed. Selection is stored in `talk.theme.v1`; `js/theme.js` applies it
-before the app renders and updates the browser `theme-color` meta tag.
+The one-tap theme grid in **设置 → 外观** is generated from the registry (`lightThemes()` and `darkThemes()`), so no UI
+change is needed. Daytime selection is stored in `talk.theme.v1`, nighttime selection in `talk.darkTheme.v1`, and scheme preference (`system` / `light` / `dark`) in `talk.colorScheme.v1`; `js/theme.js` applies the active theme before the app renders and updates the `theme-color` and `color-scheme` meta tags.
 
 ## Light & Dark themes (8 light + Nocturne night mode)
 

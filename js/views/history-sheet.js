@@ -445,7 +445,7 @@ export function createHistorySheet({
 
     const topTabsHtml = `
       <div class="history-tabs" role="tablist">
-        <button class="history-tab ${topTab === "history" ? "active" : ""}" type="button" role="tab" aria-selected="${topTab === "history"}" data-action="history-tab" data-tab="history">${translating ? "最近翻译" : "历史记录"} (${items.length + revThreads.length})</button>
+        <button class="history-tab ${topTab === "history" ? "active" : ""}" type="button" role="tab" aria-selected="${topTab === "history"}" data-action="history-tab" data-tab="history">${translating ? `最近翻译 (${items.length})` : `历史记录 (${items.length + revThreads.length})`}</button>
         <button class="history-tab ${topTab === "wordbooks" ? "active" : ""}" type="button" role="tab" aria-selected="${topTab === "wordbooks"}" data-action="history-tab" data-tab="wordbooks">词汇书库 (${wbStats.totalSaved ?? wbStats.uniqueWords})</button>
       </div>`;
 
@@ -836,6 +836,8 @@ export function createHistorySheet({
       }
       wordbookExtracting = true;
       renderHistoryContent();
+      const draftBusyTa = $("#wb-import-textarea");
+      if (draftBusyTa && wordbookImportOpen) draftBusyTa.value = raw;
       try {
         const aiRes = await callWordbookAi("extract", { text: raw.slice(0, 6000) });
         const extracted = Array.isArray(aiRes?.words)
@@ -862,7 +864,13 @@ export function createHistorySheet({
         toast(err?.message || "AI 提取失败，请重试");
       } finally {
         wordbookExtracting = false;
-        if (isHistorySheetMounted()) renderHistoryContent({ preserveScroll: true });
+        if (isHistorySheetMounted()) {
+          renderHistoryContent({ preserveScroll: true });
+          const draftRestoreTa = $("#wb-import-textarea");
+          if (draftRestoreTa && wordbookImportOpen && !draftRestoreTa.value) {
+            draftRestoreTa.value = raw;
+          }
+        }
       }
     },
     "wb-export-txt"({ event, target }) {
@@ -1155,8 +1163,8 @@ export function createHistorySheet({
     if (historySheetTab !== "wordbooks" || !isHistorySheetMounted()) return;
     // Update live if currently viewing this book or the shelf list, preserving scroll cleanly.
     if (!activeWordbookId || activeWordbookId === bookId) {
-      // Never nuke an active import textarea while the user is typing/pasting words.
-      if (activeWordbookId === bookId && wordbookImportOpen) {
+      // Never nuke an active import textarea or focused inline book-name input while typing.
+      if ((activeWordbookId === bookId && wordbookImportOpen) || document.activeElement?.id === "wb-inline-name") {
         const holder = $("#sheet-scroll");
         const existingCard = holder ? $("#wb-batch-card", holder) : null;
         const book = window.TALK_WORDBOOKS?.getBook?.(bookId);
@@ -1174,8 +1182,8 @@ export function createHistorySheet({
           } else {
             existingCard.remove();
           }
-          return;
         }
+        return;
       }
       renderHistoryContent({ preserveScroll: true });
     }

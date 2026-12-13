@@ -1,6 +1,6 @@
 /* ============================================================
-   talk. — offline demo corpus
-   Curated, hand-written entries for the interactive prototype.
+   talk. — offline built-in corpus
+   Curated, hand-written demo entries for zero-key offline exploration.
    ============================================================ */
 
 window.TALK_DATA = (() => {

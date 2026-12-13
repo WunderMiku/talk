@@ -111,7 +111,7 @@ export function createSentenceView({
     for (const match of text.matchAll(re)) {
       out += esc(text.slice(last, match.index));
       const matched = items.find((item) => item.surface.toLowerCase() === match[0].toLowerCase()) || items[0];
-      out += `<button class="kw" type="button" data-action="open-key" data-index="${matched.index}"${matched.tip ? ` data-tip="${attr(matched.tip)}"` : ""} aria-label="查看 ${attr(matched.word)}">${esc(match[0])}</button>`;
+      out += `<button class="kw" type="button" data-action="open-key" data-index="${matched.index}" data-word="${attr(matched.word)}"${matched.tip ? ` data-tip="${attr(matched.tip)}"` : ""} aria-label="查看 ${attr(matched.word)}">${esc(match[0])}</button>`;
       last = match.index + match[0].length;
     }
     out += esc(text.slice(last));
@@ -588,7 +588,7 @@ export function createSentenceView({
   const actions = {
     "seg-open"({ event, target }) {
       const seg = target.closest(".seg");
-      const view = document.querySelector(".sentence-page")?.dataset.view;
+      const view = seg?.closest(".sentence-page")?.dataset.view;
       if (!seg || view !== "segments") return;
       event.preventDefault();
       if (seg.dataset.chunk) {
@@ -598,7 +598,7 @@ export function createSentenceView({
           void openChunkLayer(seg.dataset.chunk, { relation: "句中意群", origin: "句子" });
           return;
         }
-        if (cacheGetChunk(chunkSlug(seg.dataset.chunk))) {
+        if (cacheGetChunk(seg.dataset.chunk)) {
           navigate({ name: "chunk", query: seg.dataset.chunk });
         } else {
           void runSearch(seg.dataset.chunk, "chunk");
@@ -627,9 +627,10 @@ export function createSentenceView({
     "tree-toggle-all"({ event, target }) {
       event.preventDefault();
       const expand = target.dataset.mode !== "collapse";
-      $$(".tree-children").forEach((box) => { box.hidden = !expand; });
-      $$(".tree-node").forEach((node) => node.classList.toggle("open", expand));
-      $$(".tree-expand").forEach((btn) => btn.setAttribute("aria-expanded", String(expand)));
+      const scope = target.closest(".sentence-page") || document;
+      $$(".tree-children", scope).forEach((box) => { box.hidden = !expand; });
+      $$(".tree-node", scope).forEach((node) => node.classList.toggle("open", expand));
+      $$(".tree-expand", scope).forEach((btn) => btn.setAttribute("aria-expanded", String(expand)));
     },
     "sentence-view"({ event, target }) {
       event.preventDefault();
@@ -650,7 +651,7 @@ export function createSentenceView({
         void openChunkLayer(chunk, { relation: "句中意群", origin: "句子" });
         return;
       }
-      if (cacheGetChunk(chunkSlug(chunk))) {
+      if (cacheGetChunk(chunk)) {
         navigate({ name: "chunk", query: chunk });
       } else {
         void runSearch(chunk, "chunk");

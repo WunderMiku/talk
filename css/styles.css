@@ -294,6 +294,7 @@ textarea:focus-visible,
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overflow: clip;
   background: var(--paper);
   border-radius: 0 0 48px 48px;
   isolation: isolate;
@@ -3660,7 +3661,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
    Responsive
    ============================================================ */
 
-@media (max-width: 860px) {
+@media (max-width: 959px) {
   body {
     background: var(--paper);
   }
@@ -4147,7 +4148,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   padding-top: var(--result-top-gap);
 }
 
-@media (max-width: 860px) {
+@media (max-width: 959px) {
   .word-layer {
     left: 0;
     right: 0;
@@ -4462,7 +4463,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   position: absolute;
   right: 10px;
   bottom: calc(10px + env(safe-area-inset-bottom));
-  z-index: 150;
+  z-index: 180;
   display: grid;
   place-items: end;
   width: 26px;
@@ -6986,6 +6987,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overflow: clip;
   background: var(--paper);
   transform: translateY(100%);
   transition: transform 0.48s var(--ease-out);
@@ -8741,6 +8743,10 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
     --rail-w: 88px;
   }
 
+  html[data-lang-mode="en"] {
+    --rail-w: 104px;
+  }
+
   .app {
     display: grid;
     grid-template-columns: var(--rail-w, 88px) minmax(0, 1fr);
@@ -9899,6 +9905,13 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   user-select: text;
   -webkit-touch-callout: default;
   touch-action: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app :is(.example-en, .example-zh, .sense-en, .sense-zh, .sense-desc, .sheet-definition, .sheet-usage-note, .chunk-meaning, .chunk-explain, .origin-story, .origin-original, .seg-en, .seg-zh, .sentence-quote, .sentence-translation, .translation-text, .translation-detail-copy, .dq-passage, .rss-body-p) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
 }
 
 .copy-inline {
@@ -14378,28 +14391,47 @@ html[data-lang-mode="pure-en"] .practice-natural-en {
 }
 [data-theme="constructivist"] .ctx-bubble-inner::before {
   top: -6px;
-  border-width: 2px;
+  border-top-width: 2px;
+  border-left-width: 2px;
   border-color: var(--ink);
 }
 [data-theme="constructivist"] .ctx-bubble[data-placement="top"] .ctx-bubble-inner::before {
   top: auto;
   bottom: -6px;
+  border-top-width: 0;
+  border-left-width: 0;
+  border-right-width: 2px;
+  border-bottom-width: 2px;
 }
 [data-theme="archive-grid"] .ctx-bubble-inner {
   border: 1.5px solid var(--ink);
   box-shadow: 5px 5px 0 rgba(19, 19, 19, 0.85);
 }
 [data-theme="archive-grid"] .ctx-bubble-inner::before {
-  border-width: 1.5px;
+  border-top-width: 1.5px;
+  border-left-width: 1.5px;
   border-color: var(--ink);
+}
+[data-theme="archive-grid"] .ctx-bubble[data-placement="top"] .ctx-bubble-inner::before {
+  border-top-width: 0;
+  border-left-width: 0;
+  border-right-width: 1.5px;
+  border-bottom-width: 1.5px;
 }
 [data-theme="topo-acid"] .ctx-bubble-inner {
   border: 1.5px solid var(--ink);
   box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.14);
 }
 [data-theme="topo-acid"] .ctx-bubble-inner::before {
-  border-width: 1.5px;
+  border-top-width: 1.5px;
+  border-left-width: 1.5px;
   border-color: var(--ink);
+}
+[data-theme="topo-acid"] .ctx-bubble[data-placement="top"] .ctx-bubble-inner::before {
+  border-top-width: 0;
+  border-left-width: 0;
+  border-right-width: 1.5px;
+  border-bottom-width: 1.5px;
 }
 [data-theme="retro-stub"] .ctx-bubble-inner {
   background: var(--paper-2, var(--card));
@@ -14408,8 +14440,15 @@ html[data-lang-mode="pure-en"] .practice-natural-en {
 }
 [data-theme="retro-stub"] .ctx-bubble-inner::before {
   background: var(--paper-2, var(--card));
-  border-width: 1.5px;
+  border-top-width: 1.5px;
+  border-left-width: 1.5px;
   border-color: var(--ink);
+}
+[data-theme="retro-stub"] .ctx-bubble[data-placement="top"] .ctx-bubble-inner::before {
+  border-top-width: 0;
+  border-left-width: 0;
+  border-right-width: 1.5px;
+  border-bottom-width: 1.5px;
 }
 [data-theme="retro-stub"] .ctx-bubble-pattern {
   background: var(--paper-3, rgba(25, 20, 16, 0.06));

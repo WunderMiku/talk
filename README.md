@@ -11,7 +11,7 @@
 ![backend](https://img.shields.io/badge/backend-none-0969da?style=flat-square)
 ![protocols](https://img.shields.io/badge/API-OpenAI%20%7C%20Claude%20%7C%20Gemini-1b4332?style=flat-square)
 ![themes](https://img.shields.io/badge/themes-8%20light%20%2B%20Nocturne%20dark-171813?style=flat-square)
-![tests](https://img.shields.io/badge/tests-19%20suites%20%C2%B7%20135%20offline-4c7a34?style=flat-square)
+![tests](https://img.shields.io/badge/tests-19%20suites%20%C2%B7%20139%20offline-4c7a34?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-555555?style=flat-square)
 
 <br>
@@ -26,7 +26,7 @@
     <a href="#核心优势一览">核心优势</a> &nbsp;·&nbsp;
     <a href="#原生单手探索动线">探索动线</a> &nbsp;·&nbsp;
     <a href="#外刊精读与多风格译稿">精读与译稿</a> &nbsp;·&nbsp;
-    <a href="#八套编辑部主题">八套主题</a> &nbsp;·&nbsp;
+    <a href="#九套编辑部主题">九套主题</a> &nbsp;·&nbsp;
     <a href="#本地优先架构与隐私">架构与隐私</a> &nbsp;·&nbsp;
     <a href="#快速开始">快速开始</a>
   </sub>
@@ -40,7 +40,7 @@
 | :--- | :--- | :--- | :--- |
 | **句中遇到生词与搭配** | 只能机械切词，查完还要切回原句 | 每次手打复制粘贴，破坏阅读流 | **全局 400ms 长按原地浮现语境气泡**，自动合并句中搭配高亮并一键下钻意群 |
 | **想表达某种中文感觉** | 词典查不到地道口语与语域差异 | 聊天记录难以沉淀，无法直接点词深挖 | **语境寻词**流式 Markdown + `[[锚点]]` 直查 + `>>>` 递进追问 + 可选联网核查 |
-| **外刊长文精读与复习** | 精读、翻译、词书分散在三四个软件 | 长文排版松散，无词册与打印装订 | **RSS 全文抓取 + 册子化精读 + 伴读浮坞 + 零丢失 13 域词册 + A4 装订 PDF** |
+| **外刊长文精读与复习** | 精读、翻译、词书分散在三四个软件 | 长文排版松散，无词册与打印装订 | **RSS 全文抓取 + 册子化精读（含纯读模式与文末划线精解）+ 伴读浮坞 + 零丢失 13 域词册 / 句本 + 全屏语境刷词 + A4 装订 PDF** |
 | **部署、费用与数据主权** | 订阅锁死、广告、云端绑定 | 无结构化离线词库 | **0 构建 < 5 MB 纯静态**，用户自备 API Key 直连 OpenAI / Claude / Gemini，全量 7-IDB 本地永久存储 |
 
 ---
@@ -48,7 +48,7 @@
 ## 核心优势一览
 
 <p align="center">
-  <img src="docs/screenshots/bento-capabilities.jpg" width="920" alt="talk. 核心优势 Bento 视图：句中长按合并搭配气泡、零构建外壳、三大原生协议、三视角拆句、7 个域隔离 IndexedDB 与 121 离线测试">
+  <img src="docs/screenshots/bento-capabilities.jpg" width="920" alt="talk. 核心优势 Bento 视图：句中长按合并搭配气泡、零构建外壳、三大原生协议、三视角拆句、7 个域隔离 IndexedDB 与 139 离线测试">
 </p>
 
 ---
@@ -65,15 +65,15 @@
   <tr>
     <td width="33%" valign="top">
       <strong>01 · 语境寻词与可选联网</strong><br>
-      <sub>用自然中文描述场景与语气，流式输出 <code>[[表达]]</code> 锚点与上下文递进追问（<code>>>></code>）；支持为 Qwen 3.7/3.8-flash、DeepSeek、Gemini、Claude 按需开启联网核查与实时参考来源，删除线程支持 5 秒撤销。</sub>
+      <sub>用自然中文描述场景与语气，流式输出 <code>[[表达]]</code> 锚点（长按填入输入框）与上下文递进追问（<code>>>></code>）；支持为 Qwen 3.7/3.8-flash、DeepSeek（flash / v4）、Gemini、Claude 按需开启联网核查、实时思考过程与参考来源，删除线程支持 5 秒撤销。</sub>
     </td>
     <td width="33%" valign="top">
       <strong>02 · 长按语境气泡</strong><br>
       <sub>在除精读页外的任意英文句上长按，原地浮现克制释义；自动识别含屈折与断续槽位的伴随词并同行合并为单条胶囊，无搭配静默留白，原生支持 L2-First 与 Pure English。</sub>
     </td>
     <td width="34%" valign="top">
-      <strong>03 · 零丢失书库与原位返回</strong><br>
-      <sub>从历史/书库抽屉点开词条，按返回自动还原原抽屉并记住顶栏 Tab；词册新建、重命名、换册与删除全内联完成（零系统弹窗），13 域 AI 归类与删册全程零丢词审计。</sub>
+      <strong>03 · 零丢失书库、句本与语境刷词</strong><br>
+      <sub>从历史/书库抽屉点开词条，按返回自动还原原抽屉并记住顶栏 Tab；词册新建、重命名、换册与删除全内联完成（零系统弹窗），13 域 AI 归类与独立「句本」零丢词审计；支持词册速刷与 0-Token 全屏语境刷词（优先取精读划线/句本/跨词缓存单句，支持中/英切换、可选自动切词与可选 AI 精准出题）。</sub>
     </td>
   </tr>
 </table>
@@ -86,22 +86,22 @@
   <img src="docs/screenshots/spotlight-workspaces.jpg" width="920" alt="talk. 外刊精读伴读浮坞与多风格并行译稿工作区">
 </p>
 
-- **外刊精读本**：粘贴长文 / Markdown 或从 **RSS 订阅源**一键抓取全文，进入独立精读册子（支持原文/降阶对照、「专注英文」遮罩、切换语言自动并发补全缺失译注与 A4 装订 PDF 导出）；轻点生词唤起底部伴读浮坞，不打断阅读流即可查词并收入书库；顶栏细进度条随滚动显示**阅读进度**、重新打开自动回到上次读到的位置，**Aa 面板**可调字号 / 行距 / 字体（无衬线·衬线）/ 窄栏版心，浮坞「划线」支持 3 色荧光笔与批注（随精读文档云同步，可在「我的批注」中定位 / 编辑 / 删除）。
+- **外刊精读本**：粘贴长文 / Markdown 或从 **RSS 订阅源**一键抓取全文，进入独立精读册子（支持原文/降阶对照、「专注英文」遮罩、切换语言自动并发补全缺失译注与 A4 装订 PDF 导出）；轻点生词唤起底部伴读浮坞（不自动打断阅读、可按需查词/收词/划线）；支持沉浸**纯读模式**（隐藏导读与侧边词注，只留正文与划线，文末「完成阅读」一键退出）；顶栏细进度条随滚动显示**阅读进度**、重新打开自动回到上次位置，**Aa 面板**可调字号 / 行距 / 字体（无衬线·衬线）/ 窄栏版心；3 色零重叠荧光笔与批注可在「我的批注」管理并在文末自动按句归并，支持**一键理解划线词**（按句持久化并随精读文档云同步）。
 - **多风格翻译台**：一句话一次并行产出最多 5 种语域（极简口语 / 地道习语 / 书面正式 / 网络流行 / 优雅文句），未勾选风格不写入提示词，实打实省 Token，自动 / 中→英 / 英→英结果永久缓存本地。
 - **首页轻仪式**：极简每日一词（自动屏蔽贬义词 + 东西方节日彩蛋）、首页固定 RSS 编辑部来信，以及 AI 策展「主题词展」（联动词册未展词汇且仅手动翻版）与 1080px 分享长图。
 
 ---
 
-## 八套编辑部主题
+## 九套编辑部主题
 
-八套主题全部以惰性按需 CSS 挂载，严守设计令牌边界——只切换纸面、配色、字重比例、边框几何与文案声口，零改动核心网格；**Pure English** 模式内置自托管 SIL OFL-1.1 可变衬线字体 `Fraunces` + `Newsreader` 与五层防方框中文回落：
+共 **9 套主题（8 套浅色 + Nocturne 深夜模式）**：Paper 为基础令牌，其余 8 份全部以惰性按需 CSS 挂载，严守设计令牌边界——只切换纸面、配色、字重比例、边框几何与文案声口，零改动核心网格；**Pure English** 模式内置自托管 SIL OFL-1.1 可变衬线字体 `Fraunces` + `Newsreader` 与五层防方框中文回落：
 
 <p align="center">
-  <img src="docs/screenshots/gallery-themes.jpg" width="920" alt="talk. 八套编辑部主题展廊：以 Folio Press Pure English 衬线排印为中心，配 Paper、Constructivist、Topo Acid、Retro Stub 及全 8 套配色色卡">
+  <img src="docs/screenshots/gallery-themes.jpg" width="920" alt="talk. 编辑部主题展廊：8 套浅色主题（以 Folio Press Pure English 衬线排印为中心，配 Paper、Constructivist、Topo Acid、Retro Stub 等色卡），另配 Nocturne 深夜模式">
 </p>
 
 <details>
-<summary><strong>展开查看全部 8 套主题与四分类设置详情</strong></summary>
+<summary><strong>展开查看全部 9 套主题（8 浅 + Nocturne 深夜）与四分类设置详情</strong></summary>
 
 <br>
 
@@ -120,9 +120,9 @@
 **设置面板（模型 / 阅读 / 外观 / 数据，四页自动保存、切页零卡顿）：**
 
 - **模型**：多渠道管理（显示协议标签与主机）、模型拉取、一键连通测试、深度思考开关与预算、WebCrypto AES-256-GCM 加密记住密钥。
-- **阅读**：生成深度、学习阶段（中考 → 托福）、语境寻词输出上限与**可选联网搜索开关**、朗读发音（系统原生 / Qwen 11 套预设与自定义方案）、RSS 订阅管理、二级预加载与各主题例句风格。
-- **外观**：中文 / English / **Pure English** 三档语言切换、双列双色预览卡一键换主题、生成脚注与缓存提示样式。
-- **数据**：毫秒级存储总览、缓存管理明细、JSON 导入导出、**免绑卡云同步（GitHub Private Gist / Google Drive `appDataFolder`，词册与缓存互补填充、强制覆盖预检差异与本机预备份）**、按类清理与脱敏诊断日志。
+- **阅读**：生成深度、学习阶段（中考 → 托福）、语境寻词输出上限与**可选联网搜索开关**、先英后中（L2-First）、词册速刷自动发音、语境刷词「答对自动切下一词」与「AI 精准出题」开关（均默认关闭）、首页主题沙龙每日一印、朗读发音（系统原生 / Qwen 11 套预设与自定义方案）、RSS 订阅管理、二级预加载与各主题例句风格。
+- **外观**：中文 / English / **Pure English** 三档语言切换、**明暗模式（跟随系统 / 浅色 / 深夜）与浅色/深夜主题分轨双卡预览切换**、生成脚注与缓存提示样式。
+- **数据**：毫秒级存储总览、缓存管理明细、JSON 导入导出、**免账号「合并包互传」（`.talksync.json`）** 与 **免绑卡云同步（GitHub Private Gist / Google Drive `appDataFolder`，词册、句本、词条与双语折句缓存互补填充、可选精读文档含划线批注/位置/文末精解、强制覆盖预检差异与本机预备份）**、按类清理与脱敏诊断日志。
 
 </details>
 
@@ -200,19 +200,20 @@ python3 -m http.server 8080
 
 ```text
 index.html                单页入口、静态资源版本参数与构建号
+privacy.html              内置隐私政策页面（随静态发布包部署）
 css/theme.css             基础设计 token（Paper）
 css/styles.css            核心布局、排版 token（--lh-display*）、组件与响应式规则
 css/print-reader.css      长文精读本与 PDF 打印装订样式（惰性按需加载）
 css/pure-en-serif.css     Pure English 文艺衬线字体系统（Fraunces + Newsreader）与防方框中文回落
 css/native-app.css        Capacitor Android 原生壳层样式（X 风格底栏、平板横屏左侧栏、字号底线与安全区适配）
-css/themes/               其余七套主题覆盖（still / constructivist / swiss-lab / topo-acid / archive-grid / retro-stub / folio-press）
+css/themes/               其余八套主题覆盖（still / constructivist / swiss-lab / topo-acid / archive-grid / retro-stub / folio-press / nocturne）
 fonts/                    自托管 SIL OFL-1.1 可变衬线字体（Fraunces + Newsreader WOFF2）与开源许可
 js/llm-client.js          统一模型传输层（OpenAI / Anthropic Claude / Gemini 流式、联网搜索与探测）
 js/app.js                 应用入口：依赖装配、L0 三 Tab 保活路由、L1 推入详情栈与 __TALK_UNWIND_BACK__
 js/content.js             基础文案与各主题语气改写
 js/prompts.js             静态系统提示词（最大化供应商前缀缓存命中）
 js/data.js                内置离线示例词条
-js/theme.js               八套主题注册表与惰性 CSS 激活
+js/theme.js               九套主题（8 浅 + Nocturne 深夜）注册表、明暗分轨与惰性 CSS 激活
 js/i18n.js                中文 / English / Pure English 三档语言映射与沉浸模式
 js/wordbooks.js           词汇书库引擎（多书库、AI 零丢失分册、导入导出）
 js/doc-parser.js          长文精读解析器（Markdown / 纯文本）
@@ -225,8 +226,8 @@ js/features/              朗读（原生 / Qwen）、主题词展、每日一�
 js/views/                 首页、单词/意群/句子/寻词/翻译/语境刷词视图、多层探索栈、历史书库（内联管理）与四页签设置
 sw.js                     PWA App-Shell Service Worker（自动预缓存全部 ESM 子模块）
 vendor/                   随仓库提交的运行依赖（idb、Lenis、html-to-image）
-scripts/                  build-web.mjs / bump-build.mjs / setup-android-native.mjs / screenshots.mjs
-tests/                    单元测试 + Playwright 离线端到端测试套件（19 组 135 例，内置同源 Mock 模型服务）
+scripts/                  build-web.mjs / bump-build.mjs / setup-android-native.mjs / gen-native-floor.mjs / fetch-assets.sh / screenshots.mjs
+tests/                    单元测试 + Playwright 离线端到端测试套件（19 组 139 例，内置同源 Mock 模型服务）
 docs/ARCHITECTURE.md      分层架构、导航回退栈、7-IndexedDB 缓存与数据结构设计说明
 docs/TESTING.md           测试套件清单与编写指南
 ```
@@ -264,8 +265,9 @@ npm run bump           # 递增构建号并自动同步 index.html / sw.js / js/
 
 **talk.** is a zero-build, backend-free English–Chinese AI dictionary, multi-style translator, and intensive reading booklet that runs as both a static PWA and a Capacitor Android app.
 
-- **Seamless user-flow workspaces**: **Dictionary** (living word & chunk entries preserving natural English casing, unified bilingual/Pure-English single-record caching, global long-press contextual gloss bubble with merged same-line collocation highlights & clickable chunk drill-down, 3-view sentence anatomy, multi-turn reverse context search with `[[anchors]]`, dynamic `>>>` progressive follow-ups & opt-in web search), **Translator** (up to 5 English registers in one call), and **Reader** (pushed `.reader-workspace` sub-page with RSS full-text fetch, inline lookup dock, zero-loss wordbooks, and A4 literary-periodical PDF export).
-- **Predictable layered navigation**: keep-alive L0 tabs, multi-step native L1 push stack, drawer origin restore, unified back-unwind (`window.__TALK_UNWIND_BACK__`), inline wordbook controls, and 5-second undo delete.
-- **Native multi-protocol LLM client & 7-IDB local-first storage**: speaks **OpenAI-compatible**, **Anthropic (Claude Messages API)**, and **Google Gemini** natively from the browser with AES-256-GCM sealed key storage, optional GitHub Gist / Google Drive cloud sync, and **8 full editorial design themes** + Chinese / English / Pure English (self-hosted Fraunces + Newsreader literary serif pairing) modes.
+- **Seamless user-flow workspaces**: **Dictionary** (living word & chunk entries preserving natural English casing, unified bilingual/Pure-English single-record caching, L2-first conceptual veil & Pushed Output practice coach, global long-press contextual gloss bubble with merged same-line collocation highlights & clickable chunk drill-down, 3-view sentence anatomy, multi-turn reverse context search with `[[anchors]]`, dynamic `>>>` progressive follow-ups, live thinking progress & opt-in web search), **Translator** (up to 5 English registers in one call), and **Reader** (pushed `.reader-workspace` sub-page with RSS full-text fetch, distraction-free Reading Mode, Aa typography panel, reading progress & position memory, zero-overlap 3-color highlights & grouped end-of-article highlight digest with one-click AI explain, inline lookup dock, and A4 literary-periodical PDF export).
+- **Zero-loss Wordbooks & Context Quiz**: 13-domain taxonomy + dedicated Sentence Vault (`句本`), inline book management, throttled batch loader, rapid swipe deck, and **full-screen context quiz** (0-token 1-sentence default drawn from Reader highlights/sidenotes/passages → Sentence Vault → cross-word cache → own examples, instant ZH/EN toggle, optional auto-advance & opt-in AI quiz toggle).
+- **Predictable layered navigation**: keep-alive L0 tabs, multi-step native L1 push stack, drawer origin restore, unified back-unwind (`window.__TALK_UNWIND_BACK__`), and 5-second undo delete.
+- **Native multi-protocol LLM client, TTS & 7-IDB local-first storage**: speaks **OpenAI-compatible**, **Anthropic (Claude Messages API)**, and **Google Gemini** natively from the browser with AES-256-GCM sealed key storage, Qwen TTS (11 built-in presets + custom bundles), optional GitHub Gist / Google Drive cloud sync & offline `.talksync.json` merge bundles (wordbooks, Sentence Vault, word/sentence caches, optional Reader marks/readPos/markDigest), and **9 editorial themes (8 light + Nocturne dark mode with system/light/dark scheme tracks)** + Chinese / English / Pure English (self-hosted Fraunces + Newsreader literary serif pairing) modes.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layered architecture & cache/data-structure design, and [docs/TESTING.md](docs/TESTING.md) for the 19-suite (135-test) offline test harness.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layered architecture & cache/data-structure design, and [docs/TESTING.md](docs/TESTING.md) for the 19-suite (139-test) offline test harness.

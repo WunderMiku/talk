@@ -1,5 +1,5 @@
 /* ============================================================
-   talk. — interactive dictionary prototype
+   talk. — AI dictionary, multi-style translator & intensive reader
    Vanilla ES Modules. No build step.
    ============================================================ */
 
@@ -99,7 +99,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "385"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "386"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -129,7 +129,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   // It is re-docked whenever a page re-renders its top bar; with no top bar it floats top-right.
   function dockCloudCorner() {
     if (!cloudCorner || !screen) return;
-    const slot = screen.querySelector(".topbar .top-actions");
+    const slot = screen.querySelector(".topbar .top-actions, .reverse-topbar .reverse-topbar-actions");
     if (slot) {
       if (cloudCorner.parentElement !== slot) slot.prepend(cloudCorner);
     } else if (app && cloudCorner.parentElement !== app) {
@@ -379,6 +379,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     reduceMotion,
     updateScrollLock,
     flushSettingsDraft: () => settingsSheet.flushSettingsDraft(),
+    onSheetClose: () => settingsSheetRef?.clearSyncPending?.(),
     renderSettingsContent: () => settingsSheet.renderSettingsContent(),
     wordCacheStats,
     wordCacheEstimate,
@@ -399,6 +400,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     state,
     screen,
     activeWordData,
+    getChunk,
+    getSentence,
     exampleForTheme,
     openSheetShell,
     toast
@@ -416,6 +419,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     openSheetShell,
     closeSheet,
     renderSettingsContent: () => settingsSheet.renderSettingsContent(),
+    onCacheCleared: () => invalidateHomePane(),
     formatBytes,
     toast
   });
@@ -639,6 +643,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     updateCacheCorner,
     hideCacheCorner,
     updateScrollLock,
+    syncAllSaveButtons,
+    abortReverseStream: () => reverseView.abortReverseStream?.(),
     speakText,
     stopSpeech,
     toast
@@ -661,6 +667,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     kvSet,
     onChange: () => {
       settingsSheetRef?.refreshRssSettingsCard?.();
+      invalidateHomePane();
       homeViewRef?.refreshHomeRss?.();
       window.TALK_READER?.refreshRss?.();
     }
@@ -1129,11 +1136,31 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       .catch(() => { /* keep existing display when supplement fails offline */ });
   }
 
+  function resetNativePushState() {
+    nativePushStack.length = 0;
+    nativePushRecord = null;
+    app?.classList.remove("has-push-layer");
+  }
+
+  function closeNonPushLayersImmediate() {
+    let safety = state.wordLayers.length + 2;
+    while (safety-- > 0 && state.wordLayers.length && !nativePushStack.includes(state.wordLayers[state.wordLayers.length - 1])) {
+      const top = state.wordLayers[state.wordLayers.length - 1];
+      popWordLayer({ fromSwipe: true });
+      if (top?.el?.isConnected) top.el.remove();
+    }
+  }
+
   function handleLanguageSwitch() {
     applyContentCopy();
     applyInputMode();
-    closeAllWordLayers({ immediate: true });
-    state.translatorResult = null;
+    if (nativePushRecord?.el?.isConnected) {
+      closeNonPushLayersImmediate();
+    } else {
+      resetNativePushState();
+      closeAllWordLayers({ immediate: true });
+    }
+    state.lastTranslationResult = null;
     if (state.workspaceOpen && state.module === "translator") {
       translator.renderWorkspace?.();
     }
@@ -1168,27 +1195,36 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         } else {
           refreshThemedPage();
         }
-      } else if (route.name === "sentence" && route.query) {
-        if (route.result) {
+      } else if (route.name === "sentence") {
+        const sentQuery = route.query || route.result?.text || getSentence(route)?.text || "";
+        if (route.result || getSentence(route)) {
           refreshThemedPage();
-          maybeSupplementRoute("sentence", route.query, route.result, route);
-        } else if (hasModelConfig()) {
-          void runSearch(route.query, "sentence", { replace: true });
+          if (sentQuery) maybeSupplementRoute("sentence", sentQuery, route.result || getSentence(route), route);
+        } else if (sentQuery && hasModelConfig()) {
+          void runSearch(sentQuery, "sentence", { replace: true });
         } else {
           refreshThemedPage();
         }
       } else if (route.name === "reverse") {
-        const query = route.query || state.reverseThread?.query || "";
+        const firstUserTurn = Array.isArray(state.reverseThread)
+          ? state.reverseThread.find((turn) => turn && turn.role === "user" && (turn.content || turn.text))
+          : null;
+        const query = route.query || firstUserTurn?.content || firstUserTurn?.text || state.reverseTitle || "";
         state.reverseThread = null;
         const nextId = query ? reverseIdFor(query) : "";
-        const saved = nextId ? getReverseThread(nextId) : null;
-        if (saved) {
-          state.reverseThread = saved;
+        const saved = nextId ? loadReverseThread(nextId) : null;
+        if (saved?.messages?.length) {
+          state.reverseThreadId = saved.id;
+          state.reverseThread = saved.messages.map((turn) => ({ ...turn }));
+          state.reverseBudget = Number(saved.budget) || state.reverseBudget;
+          state.reverseStyle = saved.style || state.reverseStyle;
           route.id = nextId;
           refreshThemedPage();
         } else if (query && hasModelConfig()) {
           void runSearch(query, "reverse", { replace: true });
         } else {
+          resetNativePushState();
+          closeAllWordLayers({ immediate: true });
           navigate({ name: "home" }, { replace: true, instant: true });
         }
       }
@@ -1231,6 +1267,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }
   }
 
+  function invalidateHomePane() {
+    delete l0Fragments.home;
+    if (state.route?.name !== "home") {
+      l0Mounted.home = false;
+    }
+  }
+
   let nativePushPopTimer = 0;
 
   function syncHomeRecentRow() {
@@ -1241,7 +1284,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       return;
     }
     const copy = copyFor("home");
-    const recent = sanitizeHistory(state.history).slice(0, 8);
+    const dictionaryHistory = (state.history || []).filter((item) => item && item.type !== "translation");
+    const recent = dictionaryHistory.length ? dictionaryHistory.slice(0, 3) : sanitizeHistory(DATA.recent);
     row.innerHTML = `<span class="recent-label">${esc(copy.recentLabel || "最近")}</span>` + recent.map((item) => `
       <button class="chip" type="button" data-action="lookup" data-query="${attr(item.query)}" data-type="${attr(item.type)}">
         ${item.type === "sentence" ? `<span class="quote-dot"></span>` : ""}
@@ -1330,13 +1374,37 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   function refreshThemedPage() {
     if (!screen || !state.route || state.route.name === "loading") return;
+    if (!state.settings?.showGenMeta) {
+      layerRoot?.querySelectorAll(".gen-meta").forEach((el) => el.remove());
+    }
+    if (window.TALK_READER?.isDocOpen?.()) {
+      window.TALK_READER?.refreshTheme?.();
+    }
     if (nativePushRecord?.el?.isConnected) {
       const html = pageHtml(state.route);
       if (html) {
         layers.replaceLayerContent(nativePushRecord, html);
         nativePushRecord.el.querySelectorAll(".reveal, .reveal-item").forEach((el) => el.classList.add("is-in"));
       }
-      invalidateL0Panes("");
+      // Keep Home mounted in #screen so popping back preserves L1 native push capability
+      // while re-rendering Home itself to reflect updated theme/language.
+      l0Mounted.translator = false;
+      l0Mounted.reader = false;
+      delete l0Fragments.translator;
+      delete l0Fragments.reader;
+      if (l0Mounted.home && screen.dataset.page === "home") {
+        const prevSearchVal = $("#search-input", screen)?.value || "";
+        screen.innerHTML = homePage();
+        l0HomeHistorySig = currentHistorySig();
+        screen.querySelectorAll(".reveal, .reveal-item").forEach((el) => el.classList.add("is-in"));
+        if (prevSearchVal) {
+          const inp = $("#search-input", screen);
+          if (inp) inp.value = prevSearchVal;
+        }
+        enhanceWordColumns(screen);
+        refreshCacheBorders(screen);
+        scrollScreenTo(l0ScrollTop.home || 0, true);
+      }
       updateModuleBar();
       applyContentCopy();
       window.TALK_I18N?.apply(document.body);
@@ -1363,6 +1431,12 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     if (prevTransVal) {
       const inp = $("#translator-input", screen);
       if (inp) inp.value = prevTransVal;
+    }
+    if (state.route.name === "translator") {
+      updateTranslatorLanguage?.();
+    }
+    if (state.route.name === "reader") {
+      window.TALK_READER?.onMount?.(screen);
     }
     enhanceWordColumns(screen);
     applyCacheDisplay();
@@ -1707,8 +1781,14 @@ import { applyInputMode, createHomeView } from "./views/home.js";
           closeSheet({ immediate: true });
         }
         const html = pageHtml(route);
-        const label = route.word || route.chunk || route.query || route.name;
-        const entryData = route.name === "word" ? getWord(route) : route.name === "chunk" ? getChunk(route) : null;
+        const entryData = route.name === "word"
+          ? getWord(route)
+          : route.name === "chunk"
+            ? getChunk(route)
+            : route.name === "sentence"
+              ? getSentence(route)
+              : null;
+        const label = route.word || route.chunk || route.query || entryData?.text || route.name;
         const updateInPlace = Boolean(
           nativePushRecord?.el?.isConnected
           && (replace || nativePushRecord.loading || direction === "back")
@@ -1745,6 +1825,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
             };
           }
           if (!nativePushStack.length) closeAllWordLayers({ immediate: true });
+          else closeNonPushLayersImmediate();
           const nextRec = layers.mountWordLayer({
             word: label,
             query: label,
@@ -2030,6 +2111,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     const settingsBack = overlayRoot?.querySelector?.('[data-action="settings-back"]');
     if (settingsBack) {
       settingsBack.click();
+      return true;
+    }
+    const syncCancel = overlayRoot?.querySelector?.('[data-action="cloud-sync-cancel"]');
+    if (syncCancel) {
+      syncCancel.click();
       return true;
     }
     if (state.sheetStack.length > 1) {
@@ -3315,7 +3401,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }
 
     function appendToComposer(text) {
-      const field = $("#reverse-input");
+      const host = reverseView.activeReverseHost?.() || document;
+      const field = $("#reverse-input", host) || $("#reverse-input");
       if (!field) return false;
       const clean = String(text || "").replace(/\s+/g, " ").trim();
       if (!clean) return false;

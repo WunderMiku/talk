@@ -632,7 +632,26 @@ html.is-native-app .theme-apply {
 html.is-native-app .theme-row-current {
   font-size: 12px;
 }
-html.is-native-app .qwen-tts-panel input[type="text"] {
+html.is-native-app .qwen-tts-preset-head strong {
+  font-size: 12px;
+}
+html.is-native-app .qwen-tts-badge {
+  font-size: 12px;
+}
+html.is-native-app .qwen-tts-preset-desc {
+  font-size: 12px;
+}
+html.is-native-app .qwen-tts-save-row input[type="text"] {
+  font-size: 12px;
+}
+html.is-native-app .tts-save-preset-btn {
+  font-size: 12px;
+}
+html.is-native-app .qwen-tts-guard-note {
+  font-size: 12px;
+}
+html.is-native-app .qwen-tts-panel input[type="text"],
+html.is-native-app .qwen-tts-instruct-input {
   font-size: 12px;
 }
 html.is-native-app .module-version {
@@ -669,6 +688,13 @@ html.is-native-app .poster-brand-section {
   font-size: 12px;
 }
 html.is-native-app .poster-edition {
+  font-size: 12px;
+}
+html.is-native-app .poster-daily-pill,
+html.is-native-app .poster-wb-pill {
+  font-size: 12px;
+}
+html.is-native-app .poster-wb-tag {
   font-size: 12px;
 }
 html.is-native-app .poster-subtitle {
@@ -890,6 +916,12 @@ html.is-native-app .reverse-markdown .rev-compare-k {
 html.is-native-app .reverse-hint {
   font-size: 12px;
 }
+html.is-native-app .rev-search-pill {
+  font-size: 12px;
+}
+html.is-native-app .rev-live-thinking-head {
+  font-size: 12px;
+}
 html.is-native-app .translation-example span {
   font-size: 12px;
 }
@@ -929,6 +961,9 @@ html.is-native-app .sync-diff-item small {
 html.is-native-app .apk-oauth-bridge-card {
   box-shadow: 0px 7px 16px 0px rgba(0, 0, 0, 0.12);
 }
+html.is-native-app .ctx-bubble-pos {
+  font-size: 12px;
+}
 html.is-native-app .reverse-kicker {
   font-size: 12px;
 }
@@ -947,6 +982,9 @@ html.is-native-app .talk-splash .ts-think-stream {
 html.is-native-app .wb-pop-menu {
   box-shadow: 0px 5px 16px 0px rgba(0, 0, 0, 0.14);
 }
+html.is-native-app .wb-move-chip small {
+  font-size: 12px;
+}
 html.is-native-app .wb-pin-tag {
   font-size: 12px;
 }
@@ -958,6 +996,21 @@ html.is-native-app .wb-batch-fail-pill {
 }
 html.is-native-app .wb-batch-sub,
 html.is-native-app .wb-batch-fail-note {
+  font-size: 12px;
+}
+html.is-native-app .dq-source-pill {
+  font-size: 12px;
+}
+html.is-native-app .dq-target-pos {
+  font-size: 12px;
+}
+html.is-native-app .dq-opt-key {
+  font-size: 12px;
+}
+html.is-native-app .dq-opt-origin {
+  font-size: 12px;
+}
+html.is-native-app .dq-auto-hint {
   font-size: 12px;
 }
 html.is-native-app[data-lang-mode="pure-en"][data-theme] .module-bar-label,
@@ -1474,11 +1527,16 @@ html.is-native-app .translation-workspace.show {
   html.is-native-app .app:not(.is-detail-page) .toast {
     bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
   }
+
+  html.is-native-app .app.has-push-layer #layer-root,
+  html.is-native-app #layer-root:has(.word-layer.is-push-layer) {
+    left: var(--rail-w, 88px);
+  }
 }
 
 /* Secondary pages (word / chunk / sentence / reverse / loading) rendered inside #screen,
    open Reader articles, and the soft keyboard collapse the bottom tab bar on phones.
-   L1 push layers cover the whole viewport (#layer-root z-index: 70) and glide the Home
+   L1 push layers cover the whole viewport (#layer-root z-index: 170) and glide the Home
    screen + tab bar smoothly left together without triggering a flex height reflow. */
 @media (max-width: 959px) {
   html.is-native-app .app.is-detail-page:not(.has-push-layer) .module-bar,

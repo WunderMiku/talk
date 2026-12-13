@@ -188,11 +188,11 @@ export function createTranslatorView({
       </main>`;
   }
 
-  function translatorSourceLanguage() {
+  function translatorSourceLanguage(text = "") {
     if (isPureEnglish()) return "en";
     if (state.translatorMode === "zh" || state.translatorMode === "en") return state.translatorMode;
     const input = $("#translator-input");
-    return detectSourceLanguage(input?.value || "");
+    return detectSourceLanguage(text || input?.value || "");
   }
 
   function translatorTargetIsChinese() {
@@ -264,6 +264,7 @@ export function createTranslatorView({
         <button class="btn btn-secondary" type="button" data-action="demo-translation">先看一段示例</button>
       </div>
     </div>`;
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(host);
   }
 
   function renderTranslatorError(message) {
@@ -274,6 +275,7 @@ export function createTranslatorView({
       <p>这次没有翻完：${esc(shorten(message || "未知错误", 160))}</p>
       <button class="btn btn-secondary" type="button" data-action="regenerate-translation">${icon("refresh")} 重试</button>
     </div>`;
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(host);
   }
 
   function demoTranslationResult(text) {
@@ -451,7 +453,7 @@ export function createTranslatorView({
       return;
     }
     const token = ++state.translatorSeq;
-    const sourceLanguage = translatorSourceLanguage();
+    const sourceLanguage = translatorSourceLanguage(text);
     state.lastTranslationInput = text;
     updateTranslatorLanguage();
     const cacheKey = `${sourceLanguage}|${selectedStyles.join(",")}|${text}`;
@@ -480,17 +482,8 @@ export function createTranslatorView({
     }
   }
 
-  function openTranslationWorkspace(text) {
-    const value = String(text || "").trim();
-    if (!value) {
-      toast("先输入一句中文或英文");
-      return;
-    }
-    window.TALK_READER?.closeDoc?.({ immediate: true });
-    state.workspaceOpen = true;
-    state.lastTranslationInput = value;
-    workspaceRoot.querySelectorAll(".translation-workspace").forEach((el) => el.remove());
-    workspaceRoot.insertAdjacentHTML("beforeend", `<section class="translation-workspace" aria-label="翻译结果">
+  function buildWorkspaceHtml(value) {
+    return `<section class="translation-workspace" aria-label="翻译结果">
       <header class="translation-workspace-head">
         <div>
           <span class="mono">${esc(copyFor("translator").workspaceKicker || "MULTI-STYLE")}</span>
@@ -516,7 +509,22 @@ export function createTranslatorView({
         </div>
         <div class="translation-workspace-results" id="translation-workspace-results"></div>
       </div>
-    </section>`);
+    </section>`;
+  }
+
+  function openTranslationWorkspace(text) {
+    const value = String(text || "").trim();
+    if (!value) {
+      toast("先输入一句中文或英文");
+      return;
+    }
+    window.TALK_READER?.closeDoc?.({ immediate: true });
+    state.workspaceOpen = true;
+    state.lastTranslationInput = value;
+    workspaceRoot.querySelectorAll(".translation-workspace").forEach((el) => el.remove());
+    workspaceRoot.insertAdjacentHTML("beforeend", buildWorkspaceHtml(value));
+    const inserted = $(".translation-workspace", workspaceRoot);
+    if (inserted && window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(inserted);
     updateScrollLock();
     requestAnimationFrame(() => {
       const panel = $(".translation-workspace", workspaceRoot);
@@ -527,6 +535,22 @@ export function createTranslatorView({
       updateTranslatorStyleControls();
     });
     runTranslation(value);
+  }
+
+  function renderWorkspace() {
+    if (!state.workspaceOpen) return;
+    const value = String($("#workspace-translator-input", workspaceRoot)?.value || state.lastTranslationInput || "").trim();
+    if (!value) return;
+    workspaceRoot.querySelectorAll(".translation-workspace").forEach((el) => el.remove());
+    workspaceRoot.insertAdjacentHTML("beforeend", buildWorkspaceHtml(value));
+    const panel = $(".translation-workspace", workspaceRoot);
+    if (panel) {
+      panel.classList.add("show");
+      if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(panel);
+    }
+    updateTranslatorLanguage({ syncInputMode: true });
+    updateTranslatorStyleControls();
+    void runTranslation(value);
   }
 
   function closeTranslationWorkspace({ immediate = false } = {}) {
@@ -595,13 +619,16 @@ export function createTranslatorView({
     },
     "demo-translation": ({ event }) => {
       event.preventDefault();
-      renderTranslatorResult(demoTranslationResult($("#translator-input")?.value || $("#workspace-translator-input")?.value));
+      const result = demoTranslationResult($("#translator-input")?.value || $("#workspace-translator-input")?.value);
+      state.lastTranslationResult = result;
+      renderTranslatorResult(result);
     }
   };
 
   return {
     translatorPage,
     openTranslationWorkspace,
+    renderWorkspace,
     closeTranslationWorkspace,
     syncTranslatorInputsFromWorkspace,
     updateTranslatorLanguage,

@@ -283,6 +283,24 @@
   color: var(--ink);
 }
 
+[data-theme="nocturne"] .origin-card {
+  border-color: var(--line);
+  background:
+    radial-gradient(240px 140px at 100% 0%, rgba(78, 154, 118, 0.16), transparent 72%),
+    linear-gradient(145deg, #1b201c 0%, #151815 100%);
+  color: var(--ink);
+}
+
+[data-theme="nocturne"] .origin-root {
+  background: rgba(229, 225, 213, 0.08);
+  border-color: var(--line);
+  color: var(--nc-sage-bright);
+}
+
+[data-theme="nocturne"] .origin-original b {
+  color: var(--ink);
+}
+
 [data-theme="nocturne"] .speak-btn,
 [data-theme="nocturne"] .l2-toggle-pill,
 [data-theme="nocturne"] .cache-state-pill,
@@ -299,11 +317,30 @@
 [data-theme="nocturne"] .translation-card-box,
 [data-theme="nocturne"] .contrast-card,
 [data-theme="nocturne"] .construction-row,
-[data-theme="nocturne"] .kw-card,
+[data-theme="nocturne"] .key-card,
+[data-theme="nocturne"] .key-card.open,
 [data-theme="nocturne"] .practice-card {
   background: var(--card);
   border-color: var(--line);
   color: var(--ink);
+}
+
+[data-theme="nocturne"] .key-card.open {
+  background: var(--surface-raised);
+  border-color: var(--line-strong);
+}
+
+[data-theme="nocturne"] .sheet-context,
+[data-theme="nocturne"] .context-note {
+  background:
+    radial-gradient(220px 120px at 100% 0%, rgba(78, 154, 118, 0.14), transparent 72%),
+    linear-gradient(150deg, #1a221d 0%, #161b18 100%);
+  border-color: rgba(126, 203, 165, 0.24);
+  color: var(--ink);
+}
+
+[data-theme="nocturne"] .context-note .mono {
+  color: var(--nc-sage-bright);
 }
 
 [data-theme="nocturne"] .l2-toggle-pill.is-active {
@@ -323,10 +360,43 @@
 }
 
 [data-theme="nocturne"] .relation-card .relation-badge,
-[data-theme="nocturne"] .relation-row {
+[data-theme="nocturne"] .rel-chip,
+[data-theme="nocturne"] .mini-rel {
   background: rgba(229, 225, 213, 0.06);
   border-color: var(--line);
   color: var(--ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="nocturne"] .rel-chip:hover,
+  [data-theme="nocturne"] .mini-rel:hover {
+    background: rgba(229, 225, 213, 0.13);
+    border-color: var(--line-strong);
+  }
+}
+
+[data-theme="nocturne"] .rel-gloss,
+[data-theme="nocturne"] .mood-kicker,
+[data-theme="nocturne"] .mood-words,
+[data-theme="nocturne"] .memory-label {
+  color: var(--muted);
+}
+
+[data-theme="nocturne"] .cache-corner path {
+  stroke: rgba(229, 225, 213, 0.55);
+}
+
+[data-theme="nocturne"] .cache-corner.is-filled path {
+  fill: rgba(229, 225, 213, 0.78);
+  stroke: rgba(229, 225, 213, 0.78);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="nocturne"] .sheet-head-back:hover,
+  [data-theme="nocturne"] .sheet-close:hover {
+    background: rgba(229, 225, 213, 0.11);
+    color: var(--ink);
+  }
 }
 
 [data-theme="nocturne"] .example-en mark,
@@ -360,10 +430,22 @@
 
 /* ---------- Long-Press Context Gloss Bubble ---------- */
 [data-theme="nocturne"] #context-gloss-bubble {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+
+[data-theme="nocturne"] #context-gloss-bubble .ctx-bubble-inner {
   background: var(--surface-raised);
   border-color: rgba(229, 225, 213, 0.18);
   color: var(--ink);
   box-shadow: var(--shadow-float);
+}
+
+[data-theme="nocturne"] #context-gloss-bubble .ctx-bubble-inner::before {
+  background: var(--surface-raised);
+  border-color: rgba(229, 225, 213, 0.18);
 }
 
 [data-theme="nocturne"] .ctx-bubble-pos,
@@ -431,10 +513,17 @@
 
 [data-theme="nocturne"] .translation-card .icon-btn,
 [data-theme="nocturne"] .translation-card .copy-btn,
-[data-theme="nocturne"] .translator-copy-btn {
+[data-theme="nocturne"] .translator-copy-btn,
+[data-theme="nocturne"] .translation-copy,
+[data-theme="nocturne"] .translation-detail-copy {
   background: rgba(25, 28, 25, 0.72);
   border-color: var(--line-strong);
   color: var(--ink);
+}
+
+[data-theme="nocturne"] .translation-copy:hover,
+[data-theme="nocturne"] .translation-detail-copy:hover {
+  background: rgba(229, 225, 213, 0.1);
 }
 
 /* ---------- Reverse Context Search & Ask AI Overlay ---------- */

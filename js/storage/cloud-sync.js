@@ -464,9 +464,10 @@ export function mergeWordCaches(localRecords, remoteRecords, wordbookTerms = [],
  * Pure-function Intensive Reader docs & blocks merge (optional sync scope).
  */
 /**
- * Reader per-document extras (highlights/notes + reading position) merge
- * independently of which side wins the doc body: marks are unioned by id
- * (newer `at` wins, tombstones `del` win ties) and the latest readPos is kept.
+ * Reader per-document extras (highlights/notes, grouped highlight digest & reading position)
+ * merge independently of which side wins the doc body: marks are unioned by id
+ * (newer `at` wins, tombstones `del` win ties), markDigest keeps the latest `updatedAt`
+ * per language, and the latest readPos is kept.
  */
 export function mergeDocExtras(winner, l, r) {
   const byId = new Map();
@@ -924,7 +925,9 @@ export async function githubPushSnapshot(cfg, snapshot) {
 
   const encCache = await compressJsonToString(snapshot.wordCache || []);
   const sentencesList = Array.isArray(snapshot.sentenceCache) ? snapshot.sentenceCache : [];
-  const encSentences = sentencesList.length ? await compressJsonToString(sentencesList) : null;
+  const encSentences = (sentencesList.length || existingId)
+    ? await compressJsonToString(sentencesList)
+    : null;
   const includeReader = Boolean(snapshot.meta?.includeReader);
   const encReader = includeReader ? await compressJsonToString(snapshot.reader || { docs: [], blocks: [] }) : null;
 
@@ -1092,7 +1095,12 @@ export function loadGoogleGis(timeoutMs = 8000) {
   }
   if (gisLoadPromise) return gisLoadPromise;
   gisLoadPromise = new Promise((resolve, reject) => {
+    let activeScript = null;
+    const cleanupFailedScript = () => {
+      if (activeScript && activeScript.parentNode) activeScript.remove();
+    };
     const timer = window.setTimeout(() => {
+      cleanupFailedScript();
       gisLoadPromise = null;
       reject(new Error("Google 登录组件加载超时"));
     }, timeoutMs);
@@ -1101,21 +1109,25 @@ export function loadGoogleGis(timeoutMs = 8000) {
       if (window.google?.accounts?.oauth2?.initTokenClient) {
         resolve(window.google.accounts.oauth2);
       } else {
+        cleanupFailedScript();
         gisLoadPromise = null;
         reject(new Error("Google 登录组件不可用"));
       }
     };
     const existing = document.querySelector('script[data-talk-gis="1"]');
     if (existing) {
+      activeScript = existing;
       existing.addEventListener("load", done, { once: true });
       existing.addEventListener("error", () => {
         window.clearTimeout(timer);
+        cleanupFailedScript();
         gisLoadPromise = null;
         reject(new Error("无法加载 Google 登录组件"));
       }, { once: true });
       return;
     }
     const script = document.createElement("script");
+    activeScript = script;
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
     script.defer = true;
@@ -1123,6 +1135,7 @@ export function loadGoogleGis(timeoutMs = 8000) {
     script.onload = done;
     script.onerror = () => {
       window.clearTimeout(timer);
+      cleanupFailedScript();
       gisLoadPromise = null;
       reject(new Error("无法加载 Google 登录组件"));
     };

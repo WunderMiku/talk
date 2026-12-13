@@ -1,14 +1,15 @@
 /* talk. — theme registry.
  *
- * One entry per theme. Everything the app needs to know about a theme lives
- * here: the label it shows, the browser chrome colour, the stylesheet that
- * carries its overrides, and which copy block gives it a voice.
+ * One entry per theme (9 total: 8 light + Nocturne dark), with dual-track light/dark
+ * scheme preference persisted in talk.colorScheme.v1 / talk.theme.v1 / talk.darkTheme.v1.
+ * Everything the app needs to know about a theme lives here: label, mode ("light"|"dark"),
+ * chrome colour, stylesheet for lazy activation, and copy key.
  *
  * Adding a theme:
  *   1. create css/themes/<id>.css with a [data-theme="<id>"] block
  *   2. add css/themes/<id>.css to index.html (with media="not all": theme.js flips the
  *      active theme's link to media="all") and to the SHELL list in sw.js
- *   3. register the entry below (css + copyKey + label + accent)
+ *   3. register the entry below (mode + css + copyKey + label + accent)
  *   4. add a TALK_CONTENT.themeCopy[<id>] block when it needs its own voice
  */
 (function () {

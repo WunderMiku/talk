@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * Configures the generated Capacitor Android project:
- * 1. Enables cleartext HTTP in AndroidManifest.xml (for local LAN LLM proxies).
- * 2. Registers TalkPrintBridge (Android PrintManager) in MainActivity.java so
- *    Intensive Reader PDF export works natively inside the APK WebView.
+ * 1. Enables cleartext HTTP & VIBRATE permission in AndroidManifest.xml, configures
+ *    windowSoftInputMode="adjustResize" and custom_url_scheme OAuth deep link.
+ * 2. Registers TalkPrintBridge (Android PrintManager), TalkNativeMeta JS bridge, and
+ *    WindowInsetsCompat.Type.ime() keyboard insets in MainActivity.java.
  * 3. Copies icons/icon-512.png into mipmap launcher icons if present.
  */
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";

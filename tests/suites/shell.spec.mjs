@@ -132,17 +132,23 @@ suite("shell · build versions, SW precache & static integrity (unit)", { timeou
     const missingAssets = readmeAssets.filter((rel) => !fs.existsSync(path.join(ROOT, rel)));
     t.expect(missingAssets).toEqual([]);
 
-    // 2) Every theme registered in js/theme.js must be documented in README.md and THEME.md.
+    // 2) Every theme registered in js/theme.js must be documented in README.md and THEME.md,
+    //    and every non-default theme stylesheet stem must appear in README.md & docs/ARCHITECTURE.md.
     const themeIds = [...themeJs.matchAll(/\bid:\s*"([a-z0-9-]+)"/g)].map((m) => m[1]);
-    t.expect(themeIds.length).toBeGreaterThanOrEqual(7);
+    t.expect(themeIds.length).toBeGreaterThanOrEqual(9);
     const missingThemes = [];
     for (const id of themeIds) {
       if (!themeDoc.includes(`\`${id}\``)) missingThemes.push(`THEME.md:${id}`);
       const labelMatch = themeJs.match(new RegExp(`id:\\s*"${id}"[\\s\\S]{0,120}?label:\\s*"([^"]+)"`));
       const label = labelMatch ? labelMatch[1] : id;
       if (!readme.includes(label)) missingThemes.push(`README.md:${label}`);
+      if (id !== "paper") {
+        if (!readme.includes(id)) missingThemes.push(`README.md:id:${id}`);
+        if (!arch.includes(id)) missingThemes.push(`ARCHITECTURE.md:id:${id}`);
+      }
     }
     t.expect(missingThemes).toEqual([]);
+    t.expect(arch.includes("privacy.html")).toBe(true);
 
     // 3) Every ESM submodule under js/*/*.js must be listed in docs/ARCHITECTURE.md.
     const submodules = collectEsmSubmodules(ROOT).map((p) => path.basename(p));

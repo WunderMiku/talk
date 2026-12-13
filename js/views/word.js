@@ -214,14 +214,12 @@ export function createWordView({
         </section>`;
   }
 
-  function updateExamplesBlock(word) {
-    if (!screen || state.route?.name !== "word") return false;
-    // A slow theme-example refill must not overwrite another word's page.
-    if (normalizeWord(state.route.word) !== normalizeWord(word.word)) return false;
-    const section = $(".word-example-block", screen);
+  function updateExamplesBlockInContainer(container, scrollEl, word) {
+    if (!container) return false;
+    const section = $(".word-example-block", container);
     const no = section?.dataset?.blockNo;
     if (!section || !no) return false;
-    const scroll = screen.scrollTop;
+    const scrollTop = scrollEl ? scrollEl.scrollTop : 0;
     const html = exampleBlockHtml(word, no);
     if (!html) {
       section.remove();
@@ -233,11 +231,30 @@ export function createWordView({
       if (next) section.replaceWith(next);
       else section.outerHTML = html;
     }
-    scrollScreenTo(scroll, true);
+    if (scrollEl === screen) scrollScreenTo(scrollTop, true);
+    else if (scrollEl) scrollEl.scrollTop = scrollTop;
     applyCacheDisplay();
-    refreshCacheBorders(screen);
-    window.TALK_I18N?.apply(screen);
+    refreshCacheBorders(container);
+    window.TALK_I18N?.apply(container);
     return true;
+  }
+
+  function updateExamplesBlock(word) {
+    const targetKey = normalizeWord(word?.word || "");
+    if (!targetKey) return false;
+    let updated = false;
+    document.querySelectorAll('#layer-root .word-layer:not(.is-closing)[data-page="word"]').forEach((layerEl) => {
+      const layerTitle = layerEl.querySelector(".word-title")?.getAttribute("aria-label")
+        || layerEl.querySelector(".word-title")?.textContent
+        || "";
+      if (normalizeWord(layerTitle) !== targetKey) return;
+      const scrollEl = $(".layer-scroll", layerEl) || layerEl;
+      if (updateExamplesBlockInContainer(layerEl, scrollEl, word)) updated = true;
+    });
+    if (screen && state.route?.name === "word" && normalizeWord(state.route.word) === targetKey) {
+      if (updateExamplesBlockInContainer(screen, screen, word)) updated = true;
+    }
+    return updated;
   }
 
   function glossOf(item) {

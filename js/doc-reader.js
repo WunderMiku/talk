@@ -3,8 +3,9 @@
    Renders reading docs in a pushed .reader-workspace sub-page
    over #workspace-root while keeping the Reader landing L0 live;
    auto-regenerates missing per-language overviews/blocks on switch.
-   Reading comfort layer: scroll-driven reading progress, position memory
-   (doc.readPos), Aa typography prefs, and highlights/notes (doc.marks).
+   Reading comfort layer: distraction-free Reading Mode, scroll-driven reading progress,
+   position memory (doc.readPos), Aa typography prefs, zero-overlap highlights/notes
+   (doc.marks), and grouped highlight digest with one-click AI explain (doc.markDigest).
    Bridges cleanly with app.js via window.__TALK_BRIDGE__
    ============================================================ */
 (function () {
@@ -840,8 +841,8 @@ A more mature generation of tools will learn when to get out of the way—and wh
             <button type="button" class="reader-primary-btn" data-reader-action="start-read">开始精读</button>
           </div>
         </div>
-        ${renderWordbookGeneratorHtml()}
-        ${renderRssReaderBarHtml()}
+        <div id="reader-wb-slot">${renderWordbookGeneratorHtml()}</div>
+        <div id="reader-rss-slot">${renderRssReaderBarHtml()}</div>
         <div id="reader-recent-slot">${renderRecentDocsHtml()}</div>
       </section>
     `;
@@ -2223,9 +2224,6 @@ A more mature generation of tools will learn when to get out of the way—and wh
       readerState.restorePos = { b: pos.b, o: pos.o, until: Date.now() + 500, notified: true };
       applyRestorePos(ws);
       readerState.restorePos = null;
-    markDigestAbort?.abort();
-    markDigestBusy = false;
-    markDigestError = "";
     }
     updateReadProgress(ws);
   }
@@ -2234,7 +2232,10 @@ A more mature generation of tools will learn when to get out of the way—and wh
     ensureReaderStyles();
     const appEl = document.getElementById("app");
     const inDoc = Boolean(readerState.view === "doc");
+    const screenPage = document.getElementById("screen")?.dataset?.page;
+    const hasL0Modal = Boolean(!inDoc && screenPage === "reader" && (readerState.wbSheetOpen || readerState.rssSheetOpen));
     appEl?.classList.toggle("is-reader-doc", inDoc);
+    appEl?.classList.toggle("has-reader-modal", hasL0Modal);
     bridge()?.updateScrollLock?.();
   }
 
@@ -2391,6 +2392,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
 
     const ws = document.querySelector("#workspace-root .reader-workspace");
     if (ws) {
+      ws._cleanupResize?.();
       hideLookupDock(ws);
       if (readerWorkspaceCloseTimer) {
         window.clearTimeout(readerWorkspaceCloseTimer);
@@ -2487,6 +2489,8 @@ A more mature generation of tools will learn when to get out of the way—and wh
 
     readerState.rssSheetOpen = false;
     readerState.wbSheetOpen = false;
+    document.querySelectorAll("#screen .reader-wb-backdrop").forEach((el) => el.remove());
+    syncReaderDocChrome();
 
     if (b?.hasModelConfig?.()) {
       await runDocPipeline(doc);
@@ -2959,14 +2963,16 @@ A more mature generation of tools will learn when to get out of the way—and wh
   function bindReaderDom(root) {
     const ta = root.querySelector("#reader-textarea");
     const stat = root.querySelector("#reader-word-stat");
-    if (ta && stat) {
+    if (ta && stat && ta.dataset.bound !== "1") {
+      ta.dataset.bound = "1";
       ta.addEventListener("input", () => {
         stat.textContent = `${window.TALK_DOC_PARSER.countWords(ta.value)} 词`;
       });
     }
 
     const wbSelect = root.querySelector("#reader-wb-book-select");
-    if (wbSelect) {
+    if (wbSelect && wbSelect.dataset.bound !== "1") {
+      wbSelect.dataset.bound = "1";
       wbSelect.addEventListener("change", () => {
         readerState.wbBookId = wbSelect.value || "";
         readerState.wbSelected.clear();
@@ -2977,7 +2983,8 @@ A more mature generation of tools will learn when to get out of the way—and wh
     }
 
     const fileInput = root.querySelector("#reader-file-input");
-    if (fileInput) {
+    if (fileInput && fileInput.dataset.bound !== "1") {
+      fileInput.dataset.bound = "1";
       fileInput.addEventListener("change", async () => {
         const file = fileInput.files?.[0];
         if (!file) return;
@@ -3267,6 +3274,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
           }
           return;
         }
+        if (Date.now() - lastSwipeEndAt < 380 && e.target.closest(".pdf-en-prose")) return;
         if (!e.target.closest("#reader-lookup-dock")) {
           hideLookupDock(root);
         }
@@ -3581,7 +3589,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
         const range = markRangeFromDock();
         if (!range) return;
         const hits = overlappingMarks(range);
-        const mark = hits[0] || upsertMark(range, 0);
+        const mark = hits[0] || upsertMark(range, readerState.lastMarkColor || 0);
         if (!mark) return;
         applyMarksDom(root);
         openMarkEditor(root, mark.id);
@@ -3695,6 +3703,11 @@ A more mature generation of tools will learn when to get out of the way—and wh
         const open = target.dataset.open === "1";
         target.dataset.open = open ? "0" : "1";
         target.textContent = open ? "________" : target.dataset.answer;
+        const btn = target.closest(".pdf-cloze-item")?.querySelector('[data-reader-action="toggle-cloze-btn"]');
+        if (btn) {
+          const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+          btn.textContent = i18nT(open ? "核对答案" : "隐藏答案");
+        }
       } else if (act === "toggle-cloze-btn") {
         const item = target.closest(".pdf-cloze-item");
         const slot = item?.querySelector(".pdf-cloze-blank");
@@ -3737,11 +3750,13 @@ A more mature generation of tools will learn when to get out of the way—and wh
       dockState.endIdx = eIdx;
       if (readerState.readingMode) {
         if (sIdx >= 0 && eIdx >= sIdx) {
+          lastSwipeEndAt = Date.now();
           try { sel?.removeAllRanges?.(); } catch (_) {}
           commitReadingModeRange(root);
         }
         return;
       }
+      lastSwipeEndAt = Date.now();
       if (sIdx >= 0 && eIdx >= sIdx) {
         applyWordRangeSelection(root);
       } else {
@@ -3749,7 +3764,16 @@ A more mature generation of tools will learn when to get out of the way—and wh
       }
     });
 
-    window.addEventListener("resize", () => syncDockGeometry(root));
+    const onResize = () => syncDockGeometry(root);
+    window.addEventListener("resize", onResize);
+    root._cleanupResize = () => {
+      window.removeEventListener("resize", onResize);
+      root._cleanupResize = null;
+    };
+  }
+
+  function activeDocRoot() {
+    return document.querySelector("#workspace-root .reader-workspace") || document.getElementById("screen");
   }
 
   function isLookupDockOpen() {
@@ -3758,7 +3782,11 @@ A more mature generation of tools will learn when to get out of the way—and wh
   }
 
   function hasOpenReaderModal() {
-    return Boolean(readerState.modalOpen || readerState.wbSheetOpen || readerState.rssSheetOpen || isLookupDockOpen());
+    const docRoot = activeDocRoot();
+    const hasSubOverlay = Boolean(
+      docRoot?.querySelector?.(".reader-mark-pop, .reader-marks-sheet, .reader-typo-panel")
+    );
+    return Boolean(readerState.modalOpen || readerState.wbSheetOpen || readerState.rssSheetOpen || hasSubOverlay || isLookupDockOpen());
   }
 
   function closeAllReaderModals() {
@@ -3766,10 +3794,14 @@ A more mature generation of tools will learn when to get out of the way—and wh
     if (readerState.modalOpen) { readerState.modalOpen = false; changed = true; }
     if (readerState.wbSheetOpen) { readerState.wbSheetOpen = false; changed = true; }
     if (readerState.rssSheetOpen) { readerState.rssSheetOpen = false; changed = true; }
-    const docRoot = document.querySelector("#workspace-root .reader-workspace") || document.getElementById("screen");
-    if (docRoot && isLookupDockOpen()) {
-      hideLookupDock(docRoot);
+    const docRoot = activeDocRoot();
+    if (docRoot) {
+      closeMarkEditor(docRoot);
+      docRoot.querySelector(".reader-marks-sheet")?.remove();
+      closeTypoPanel(docRoot);
+      if (isLookupDockOpen()) hideLookupDock(docRoot);
     }
+    syncReaderDocChrome();
     if (changed) renderIntoScreen();
   }
 
@@ -3789,8 +3821,19 @@ A more mature generation of tools will learn when to get out of the way—and wh
       renderIntoScreen();
       return true;
     }
+    const docRoot = activeDocRoot();
+    if (docRoot?.querySelector?.(".reader-mark-pop")) {
+      closeMarkEditor(docRoot);
+      return true;
+    }
+    if (docRoot?.querySelector?.(".reader-marks-sheet")) {
+      docRoot.querySelector(".reader-marks-sheet")?.remove();
+      return true;
+    }
+    if (closeTypoPanel(docRoot)) {
+      return true;
+    }
     if (isLookupDockOpen()) {
-      const docRoot = document.querySelector("#workspace-root .reader-workspace") || document.getElementById("screen");
       if (docRoot) hideLookupDock(docRoot);
       return true;
     }
@@ -3832,11 +3875,24 @@ A more mature generation of tools will learn when to get out of the way—and wh
       if (readerState.view === "doc") {
         closeReaderDoc({ immediate: true });
       }
-      document.getElementById("app")?.classList.remove("is-reader-doc");
+      const appEl = document.getElementById("app");
+      appEl?.classList.remove("is-reader-doc", "has-reader-modal");
     },
     async onMount(screen, { keptAlive = false } = {}) {
       syncReaderDocChrome();
-      if (!keptAlive) bindReaderDom(screen);
+      if (keptAlive && screen?.dataset?.page === "reader") {
+        const wbSlot = screen.querySelector("#reader-wb-slot");
+        if (wbSlot) {
+          wbSlot.innerHTML = renderWordbookGeneratorHtml();
+          if (isEnUi()) window.TALK_I18N.apply(wbSlot);
+        }
+        const rssSlot = screen.querySelector("#reader-rss-slot");
+        if (rssSlot) {
+          rssSlot.innerHTML = renderRssReaderBarHtml();
+          if (isEnUi()) window.TALK_I18N.apply(rssSlot);
+        }
+      }
+      bindReaderDom(screen);
       const prevSig = readerState.recentDocs
         .map((d) => `${d.docHash}:${d.updatedAt || 0}:${d.wordCount || 0}:${d.overview?.titleZh || d.title || ""}`)
         .join("|");

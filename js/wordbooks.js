@@ -661,9 +661,12 @@
         if (parsed && Array.isArray(parsed.books)) {
           for (const incoming of parsed.books) {
             if (!incoming || !Array.isArray(incoming.items)) continue;
+            const isSentenceBook = incoming.id === SENTENCE_BOOK_ID || incoming.kind === "sentences" || incoming.name === SENTENCE_BOOK_NAME;
             const dest = incoming.id === DEFAULT_BOOK_ID || incoming.name === DEFAULT_BOOK_NAME
               ? getBook(DEFAULT_BOOK_ID)
-              : createBook(incoming.name || "导入分册");
+              : isSentenceBook
+                ? getSentenceBook({ create: incoming.items.length > 0 })
+                : createBook(incoming.name || "导入分册");
             if (!dest) continue;
             booksImported += 1;
             for (const it of incoming.items) {

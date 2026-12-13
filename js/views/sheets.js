@@ -25,6 +25,7 @@ export function createSheetController({
   reduceMotion,
   updateScrollLock,
   flushSettingsDraft,
+  onSheetClose = () => {},
   renderSettingsContent,
   wordCacheStats,
   wordCacheEstimate,
@@ -275,6 +276,7 @@ export function createSheetController({
     state.settingsSubView = "";
     state.providerDraft = null;
     state.providerStatus = null;
+    onSheetClose?.();
     state.sheetOpen = false;
     state.sheetStack = [];
     updateScrollLock();
@@ -451,6 +453,7 @@ export function createSheetController({
   async function renderCacheContent() {
     const holder = $("#sheet-scroll");
     if (!holder) return;
+    const token = sheetAnimToken;
     const words = wordCacheStats({ limit: 24 });
     const average = words.count ? words.bytes / words.count : 2600;
     const recent = words.entries;
@@ -458,7 +461,7 @@ export function createSheetController({
       getAudioStats(),
       getStorageEstimate ? getStorageEstimate() : Promise.resolve({ usage: 0, quota: 0, persisted: false })
     ]);
-    if (!holder.isConnected) return;
+    if (token !== sheetAnimToken || !state.sheetOpen || !holder.isConnected) return;
     const dateLocale = window.TALK_I18N?.isEnglish ? "en-US" : "zh-CN";
     const totalBytes = words.bytes + audio.bytes;
     const quotaText = quotaEst.quota > 0

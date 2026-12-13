@@ -23,10 +23,9 @@ const EXCLUDE_SELECTOR = [
   "label",
   "summary",
   "[contenteditable]",
-  "[data-action]",
-  "[data-reader-action]",
-  ".rev-compare-card",
+  ".kw",
   ".rev-anchor",
+  ".rev-compare-card",
   ".reader-page",
   ".reader-workspace",
   ".reader-wb-backdrop",
@@ -446,14 +445,25 @@ function measureBlockOffset(blockEl, targetNode, targetOffset) {
   return { text: norm, offset: foundOffset };
 }
 
+function isBubbleExcluded(node) {
+  const el = node instanceof Element ? node : node?.parentElement;
+  if (!el) return true;
+  if (el.closest(EXCLUDE_SELECTOR) || el.closest("[data-reader-action]")) return true;
+  const actionEl = el.closest("[data-action]");
+  if (!actionEl) return false;
+  const act = actionEl.dataset.action || "";
+  if (act === "translation-detail" && el.closest(".translation-text")) return false;
+  if (act === "seg-open" && !actionEl.closest('.sentence-page[data-view="segments"]')) return false;
+  return true;
+}
+
 function resolveEnglishWordHit(target, clientX, clientY) {
-  const el = target instanceof Element ? target : target?.parentElement;
-  if (!el || el.closest(EXCLUDE_SELECTOR)) return null;
+  if (isBubbleExcluded(target)) return null;
 
   const pt = caretTextPoint(clientX, clientY);
   if (!pt || pt.node?.nodeType !== 3) return null;
   const hostEl = pt.node.parentElement;
-  if (!hostEl || hostEl.closest(EXCLUDE_SELECTOR)) return null;
+  if (isBubbleExcluded(hostEl)) return null;
 
   const raw = pt.node.nodeValue || "";
   if (!raw || !/[A-Za-z]/.test(raw)) return null;
@@ -916,6 +926,7 @@ export function createContextBubble({
 
     const p = {
       hit,
+      pointerType: event.pointerType || "",
       x: event.clientX,
       y: event.clientY,
       visualTimer: 0,
@@ -958,7 +969,11 @@ export function createContextBubble({
   };
 
   const onSelectStart = (event) => {
-    if (press || Date.now() < suppressContextUntil) {
+    if (Date.now() < suppressContextUntil) {
+      event.preventDefault();
+      return;
+    }
+    if (press && press.pointerType !== "mouse") {
       event.preventDefault();
     }
   };

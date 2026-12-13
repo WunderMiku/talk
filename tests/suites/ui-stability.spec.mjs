@@ -3059,4 +3059,58 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(phone.errors).toEqual([]);
     await phone.close();
   });
+
+  s.test("keeps Native L1 push pages unlocked across language switches, fills 861-959px viewports, and preserves tablet rail & sentence Share", async (state, t) => {
+    // 1. Native L1 sentence push: Share succeeds & language switch does not trap .has-push-layer on #screen.
+    state.env.server.mock.on("sentence", { fixture: "sentence-min" });
+    const phone = await state.env.newPage({ viewport: { width: 390, height: 844 } });
+    await phone.addInitScript(() => {
+      window.Capacitor = { isNativePlatform: () => true };
+    });
+    await phone.open("/");
+    await phone.waitForSelector('.home-recent [data-type="sentence"]');
+    await phone.click('.home-recent [data-type="sentence"]');
+    await phone.waitForSelector('.word-layer.is-push-layer[data-page="sentence"] .sentence-stage');
+
+    // Share works on L1 pushed sentence layer.
+    await phone.click('.word-layer.is-push-layer[data-page="sentence"] [data-action="share-page"]');
+    await phone.waitForSelector(".sheet.show .share-sheet");
+    const shareToast = await phone.locator(".toast.show").innerText().catch(() => "");
+    t.expect(shareToast.includes("还没有可分享的内容")).toBe(false);
+    await phone.click(".sheet-close");
+    await phone.waitForTimeout(320);
+
+    // Language switch on L1 pushed layer keeps layer alive and #screen unblocked after Back.
+    await phone.evaluate(() => window.TALK_I18N.set("en"));
+    await phone.waitForTimeout(180);
+    await phone.click('.word-layer.is-push-layer[data-page="sentence"] [data-action="back"]');
+    await phone.waitForFunction(() => !document.getElementById("app")?.classList.contains("has-push-layer"));
+    const pe = await phone.evaluate(() => getComputedStyle(document.getElementById("screen")).pointerEvents);
+    t.expect(pe === "none").toBe(false);
+
+    // 2. Native tablet (>= 960px) L1 push keeps persistent left .module-bar clickable.
+    await phone.setViewportSize({ width: 1024, height: 768 });
+    await phone.click(".daily");
+    await phone.waitForSelector('.word-layer.is-push-layer[data-page="word"]');
+    const railHit = await phone.evaluate(() => {
+      const btn = document.querySelector('.module-bar [data-module="translator"]');
+      const r = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return Boolean(btn.contains(hit) || hit === btn);
+    });
+    t.expect(railHit).toBe(true);
+    t.expect(phone.errors).toEqual([]);
+    await phone.close();
+
+    // 3. 900px (861-959px) viewport must render full-bleed instead of collapsing to 430px bezel.
+    const mid = await state.env.newPage({ viewport: { width: 900, height: 780 } });
+    await mid.open("/");
+    const widths = await mid.evaluate(() => ({
+      win: window.innerWidth,
+      dev: Math.round(document.getElementById("device").getBoundingClientRect().width)
+    }));
+    t.expect(widths.dev).toBe(widths.win);
+    t.expect(mid.errors).toEqual([]);
+    await mid.close();
+  });
 });

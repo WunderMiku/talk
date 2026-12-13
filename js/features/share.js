@@ -220,7 +220,7 @@ function shareChoicesHtml(sections, picked) {
       </label>`).join("");
 }
 
-export function createShareController({ state, screen, activeWordData, exampleForTheme, openSheetShell, toast }) {
+export function createShareController({ state, screen, activeWordData, getChunk = null, getSentence = null, exampleForTheme, openSheetShell, toast }) {
   function sharePageData() {
     const route = state.route;
     const theme = window.TALK_THEME?.current?.() || { label: "Talk" };
@@ -260,7 +260,8 @@ export function createShareController({ state, screen, activeWordData, exampleFo
     if (state.wordLayers.length || route.name === "word") {
       const word = activeWordData();
       if (!word?.word) return null;
-      const example = exampleForTheme(word) || word.examples?.[0] || null;
+      const themeEx = exampleForTheme(word);
+      const example = (Array.isArray(themeEx) ? themeEx[0] : themeEx) || word.examples?.[0] || null;
       return {
         kind: "单词",
         title: word.word,
@@ -277,7 +278,7 @@ export function createShareController({ state, screen, activeWordData, exampleFo
       };
     }
     if (route.name === "chunk") {
-      const chunk = route.result;
+      const chunk = route.result || getChunk?.(route) || null;
       if (!chunk?.chunk) return null;
       const example = chunk.examples?.[0] || null;
       return {
@@ -290,13 +291,13 @@ export function createShareController({ state, screen, activeWordData, exampleFo
         example: example?.en || "",
         exampleZh: pure ? "" : (example?.zh || ""),
         senses: (chunk.senses || []).map((sense) => (pure ? (pureEnText(sense.en) || pureEnText(sense.zh)) : sense.zh)).filter(Boolean).slice(0, 3),
-        collocations: (chunk.variants || []).map((item) => item.text || item).filter(Boolean).slice(0, 4),
+        collocations: (chunk.variants || []).map((item) => item?.form || item?.text || (typeof item === "string" ? item : "")).filter(Boolean).slice(0, 4),
         family: [],
         theme: theme.label || "Talk"
       };
     }
     if (route.name === "sentence") {
-      const sentence = route.result;
+      const sentence = route.result || getSentence?.(route) || null;
       if (!sentence?.text) return null;
       return {
         kind: "句子",
@@ -428,6 +429,7 @@ export function createShareController({ state, screen, activeWordData, exampleFo
         </div>
         <p class="share-hint">${esc(data.theme)} 主题 · ${esc(data.kind)}</p>
       </div>`;
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(body);
     const canvas = (window.htmlToImage && await buildShareImage(data, sections)) || shareCardCanvas(data);
     const sheet = body.querySelector(".share-sheet");
     if (!canvas) {
@@ -466,6 +468,7 @@ export function createShareController({ state, screen, activeWordData, exampleFo
         <button class="btn btn-primary" type="button" data-action="share-generate">生成分享图</button>
         <p class="share-hint">${esc(data.theme)} 主题 · ${esc(data.kind)}</p>
       </div>`;
+    if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(body);
   }
 
   async function openShareSheet() {

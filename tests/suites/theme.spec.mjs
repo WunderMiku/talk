@@ -135,5 +135,40 @@ suite("themes · retro-stub chunk page", { timeout: 45_000 }, (s) => {
     await page.waitForTimeout(160);
     t.expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("folio-press");
     t.expect(await page.evaluate(() => document.documentElement.dataset.colorScheme)).toBe("light");
+
+    // 9. Nocturne dark surfaces: verify .origin-card, .rel-chip, and .key-card.open are dark (no white-on-white leak).
+    await page.click('[data-action="color-scheme"][data-scheme="dark"]');
+    await page.waitForTimeout(140);
+    await page.click(".sheet-close");
+    await page.waitForTimeout(320);
+    await page.fill("#search-input", "serendipity");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".word-title");
+    await auditDarkSurfaces("word-detail", [".origin-card", ".origin-root", ".rel-chip"]);
+    state.env.server.mock.on("sentence", {
+      content: JSON.stringify({
+        text: "We are all ephemeral guests on a planet that will outlast us.",
+        translation: "我们都只是这颗星球上转瞬即逝的过客。",
+        tone: "克制",
+        syntax: "主句 + 定语从句",
+        summary: "短暂与存续。",
+        segments: [{ text: "We are all ephemeral guests", role: "theme", gloss: "我们是短暂过客" }],
+        contrast: { label: "最小内核", text: "We are guests.", zh: "我们是过客。" },
+        keyWords: [{
+          word: "ephemeral",
+          pos: "adj.",
+          meaningZh: "短暂的",
+          synonyms: [{ word: "fleeting", gloss: "短暂的" }]
+        }]
+      })
+    });
+    await page.click('[data-action="back"]');
+    await page.waitForSelector('.home-recent [data-type="sentence"]');
+    await page.click('.home-recent [data-type="sentence"]');
+    await page.waitForSelector(".sentence-page .key-card");
+    const hasOpenKey = await page.locator(".sentence-page .key-card.open").count();
+    if (!hasOpenKey) await page.locator(".sentence-page .key-card").first().click();
+    await page.waitForSelector(".sentence-page .key-card.open");
+    await auditDarkSurfaces("sentence-key", [".sentence-page .key-card.open", ".sentence-page .mini-rel"]);
   });
 });

@@ -55,7 +55,7 @@
         popupToggle.click();
         return;
       }
-      const overlayBack = document.querySelector("#overlay-root .sheet:not([hidden]) [data-action='wb-back-shelf'], #overlay-root .sheet:not([hidden]) [data-action='settings-back'], #overlay-root .sheet:not([hidden]) [data-action='sheet-back']");
+      const overlayBack = document.querySelector("#overlay-root .sheet:not([hidden]) [data-action='wb-back-shelf'], #overlay-root .sheet:not([hidden]) [data-action='settings-back'], #overlay-root .sheet:not([hidden]) [data-action='cloud-sync-cancel'], #overlay-root .sheet:not([hidden]) [data-action='sheet-back']");
       if (overlayBack) {
         overlayBack.click();
         return;

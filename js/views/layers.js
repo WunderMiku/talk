@@ -1,5 +1,6 @@
 /* ============================================================
-   talk. — Nested exploration layers (word / chunk / sentence stack)
+   talk. — Nested exploration layers, native L1 push stack, wordbook rapid swipe deck
+   & full-screen context-first deck quiz (0-token 1-sentence default + opt-in AI quiz)
    ============================================================ */
 
 import {
@@ -80,6 +81,8 @@ export function createLayerController({
   updateCacheCorner,
   hideCacheCorner,
   updateScrollLock,
+  syncAllSaveButtons = () => {},
+  abortReverseStream = () => {},
   speakText,
   stopSpeech,
   toast
@@ -167,7 +170,7 @@ export function createLayerController({
       return null;
     };
 
-    const resolveUnderBar = () => (record.push ? document.querySelector(".app > .module-bar") : null);
+    const resolveUnderBar = () => (record.push && state.wordLayers.indexOf(record) === 0 ? document.querySelector(".app > .module-bar") : null);
 
     const clearUnderStyle = (el, spring = false) => {
       if (!el) return;
@@ -491,6 +494,7 @@ export function createLayerController({
       const scroll = $(".layer-scroll", layer.el);
       if (!scroll) return;
       layer.scrollTop = scroll.scrollTop;
+      if (scroll.childElementCount) layer.content = scroll.innerHTML;
       scroll.replaceChildren();
       layer.shelved = true;
     });
@@ -508,6 +512,7 @@ export function createLayerController({
     enhanceWordColumns(scroll);
     applyCacheDisplay();
     refreshCacheBorders(scroll);
+    syncAllSaveButtons?.();
     const offset = record.scrollTop || 0;
     scroll.scrollTop = offset;
     requestAnimationFrame(() => {
@@ -641,14 +646,19 @@ export function createLayerController({
       record.data = data;
       record.word = data.word;
       record.loading = false;
+      if (record.pushRoute) record.pushRoute.result = data;
+      if (record.push && state.wordLayers[state.wordLayers.length - 1] === record && state.route) {
+        state.route.result = data;
+      }
       record.el.setAttribute("aria-label", `${data.word} 词条，第 ${record.depth} 层`);
       addHistory("word", data.word);
-      replaceLayerContent(record, wordPage(data, {
+      const layerMeta = record.push ? null : {
         origin: record.origin,
         relation: record.relation,
         depth: record.depth,
         query: record.query
-      }));
+      };
+      replaceLayerContent(record, wordPage(data, layerMeta));
       if (state.wordLayers[state.wordLayers.length - 1] === record) {
         schedulePrefetch(data);
       }
@@ -765,8 +775,13 @@ export function createLayerController({
       record.data = chunkData;
       record.word = chunkData.chunk;
       record.loading = false;
+      if (record.pushRoute) record.pushRoute.result = chunkData;
+      if (record.push && state.wordLayers[state.wordLayers.length - 1] === record && state.route) {
+        state.route.result = chunkData;
+      }
       addHistory("chunk", chunkData.chunk);
-      replaceLayerContent(record, chunkPage(chunkData, { origin: record.origin, relation: record.relation, depth: record.depth }));
+      const layerMeta = record.push ? null : { origin: record.origin, relation: record.relation, depth: record.depth };
+      replaceLayerContent(record, chunkPage(chunkData, layerMeta));
     } catch (error) {
       if (!state.wordLayers.includes(record) || record.el?.classList.contains("is-closing") || record.deck?.token !== expectedToken) return;
       record.loading = false;
@@ -848,8 +863,13 @@ export function createLayerController({
       record.data = sentData;
       record.word = shorten(sentData?.text || clean, 26);
       record.loading = false;
+      if (record.pushRoute) record.pushRoute.result = sentData;
+      if (record.push && state.wordLayers[state.wordLayers.length - 1] === record && state.route) {
+        state.route.result = sentData;
+      }
       addHistory("sentence", sentData?.text || clean);
-      replaceLayerContent(record, sentencePage(sentData, { origin: record.origin, relation: record.relation, depth: record.depth }));
+      const layerMeta = record.push ? null : { origin: record.origin, relation: record.relation, depth: record.depth };
+      replaceLayerContent(record, sentencePage(sentData, layerMeta));
     } catch (error) {
       if (!state.wordLayers.includes(record) || record.el?.classList.contains("is-closing") || record.deck?.token !== expectedToken) return;
       record.loading = false;
@@ -964,10 +984,31 @@ export function createLayerController({
     });
   }
 
-  function openKeyLayer(index) {
-    const sentence = getSentence(state.route);
-    const keyWord = sentence?.keyWords?.[index];
+  function openKeyLayer(index, target = null) {
+    const topSentenceLayer = [...(state.wordLayers || [])].reverse().find((rec) => rec?.kind === "sentence" && rec.data);
+    const sentence = topSentenceLayer?.data || getSentence(state.route);
+    if (!sentence) return;
+    const wordHint = String(target?.dataset?.word || "").trim().toLowerCase();
+    const allPartKws = Array.isArray(sentence.sentences)
+      ? sentence.sentences.flatMap((p) => (Array.isArray(p?.keyWords) ? p.keyWords : []))
+      : [];
+    const partEl = target?.closest?.(".sentence-part");
+    const partKws = partEl && Array.isArray(sentence.sentences)
+      ? (() => {
+          const parts = [...(partEl.parentElement?.querySelectorAll?.(":scope > .sentence-part") || [])];
+          const pIdx = parts.indexOf(partEl);
+          return Array.isArray(sentence.sentences[pIdx]?.keyWords) ? sentence.sentences[pIdx].keyWords : [];
+        })()
+      : null;
+    const pool = partKws?.length
+      ? partKws
+      : (Array.isArray(sentence.keyWords) && sentence.keyWords.length ? sentence.keyWords : allPartKws);
+    const keyWord = (wordHint && pool.find((item) => String(item?.word || "").toLowerCase() === wordHint))
+      || pool[index]
+      || sentence.keyWords?.[index]
+      || (wordHint && allPartKws.find((item) => String(item?.word || "").toLowerCase() === wordHint));
     if (!keyWord) return;
+    const siblingPool = pool.length ? pool : (sentence.keyWords || []);
     openWordLayer(keyWord.word, {
       context: keyWord,
       gloss: keyWord.meaning,
@@ -976,7 +1017,7 @@ export function createLayerController({
       pos: keyWord.pos,
       relation: "重点词",
       origin: "句子",
-      siblings: uniqueWords(sentence.keyWords.map((item) => item.word), keyWord.word)
+      siblings: uniqueWords(siblingPool.map((item) => item.word), keyWord.word)
     });
   }
 
@@ -1610,7 +1651,7 @@ export function createLayerController({
     await renderDeckItemIntoRecord(record, cleanItems[startIndex], { animate: false });
   }
 
-  function openReverseLayer({ title = "向 AI 提问", subject = "", content = "", id = "" } = {}) {
+  function openReverseLayer({ title = "向 AI 提问", subject = "", content = "", id = "", prevReverseSnapshot = null } = {}) {
     const depth = state.wordLayers.length + 1;
     const isNative = typeof document !== "undefined" && document.documentElement.classList.contains("is-native-app");
     const record = mountWordLayer({
@@ -1627,6 +1668,7 @@ export function createLayerController({
     });
     record.el.classList.add("is-reverse-layer");
     record.reverseId = id;
+    if (prevReverseSnapshot) record.prevReverseSnapshot = prevReverseSnapshot;
     window.TALK_I18N?.apply?.(record.el);
     return record;
   }
@@ -1667,7 +1709,7 @@ export function createLayerController({
       const depth = i + 1;
       const meta = { origin: snap.origin, relation: snap.relation, depth, query: snap.query };
       let html = snap.content || "";
-      if (snap.data) {
+      if (snap.data && snap.kind !== "reverse") {
         if (snap.kind === "chunk") html = chunkPage(snap.data, meta);
         else if (snap.kind === "sentence") html = sentencePage(snap.data, meta);
         else html = wordPage(snap.data, meta);
@@ -1712,6 +1754,17 @@ export function createLayerController({
     if (item.deck) {
       clearDeckAutoAdvance(item);
       cancelDeckAutoSpeak();
+    }
+    if (item.kind === "reverse") {
+      abortReverseStream?.();
+      if (item.prevReverseSnapshot) {
+        const snap = item.prevReverseSnapshot;
+        state.reverseThreadId = snap.id;
+        state.reverseThread = snap.thread;
+        state.reverseTitle = snap.title;
+        state.reverseBudget = snap.budget;
+        state.reverseStyle = snap.style;
+      }
     }
     item.deckGesture?.destroy?.();
     item.destroyEdgeBack?.();
@@ -1964,7 +2017,7 @@ export function createLayerController({
     "open-key"({ event, target }) {
       event.preventDefault();
       tapFeedback();
-      openKeyLayer(Number(target.dataset.index || 0));
+      openKeyLayer(Number(target.dataset.index || 0), target);
     },
     "word-layer"({ event, target }) {
       event.preventDefault();

@@ -358,7 +358,7 @@ export function createTtsController({ state, usableApiKey, toast }) {
       if (audio.dataset.url) URL.revokeObjectURL(audio.dataset.url);
     }
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    $$(".is-speaking, .is-loading").forEach((item) => {
+    $$(".is-speaking, .speak-btn.is-loading, .example-speak.is-loading, [data-action='speak'].is-loading, [data-action='test-tts'].is-loading").forEach((item) => {
       item.classList.remove("is-speaking", "is-loading");
       item.removeAttribute("aria-busy");
     });
@@ -733,6 +733,10 @@ export function createTtsController({ state, usableApiKey, toast }) {
     const sample = "Talk is ready. Let's explore each word clearly in real context.";
     const result = await speakText(sample, button, selected, { bypassCache: true });
     if (engine === "native") {
+      refreshTtsError();
+      return;
+    }
+    if (result === "aborted") {
       refreshTtsError();
       return;
     }

@@ -1,6 +1,6 @@
 /* ============================================================
    talk. — Intensive Reader & Full-Bleed Vector Print Styles
-   Inherits all 6 themes natively via CSS variables (no foreign chrome).
+   Inherits all 9 themes (8 light + Nocturne dark) natively via CSS variables.
    ============================================================ */
 
 /* ---------- Reader Input View ---------- */
@@ -1124,7 +1124,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  z-index: 90;
+  z-index: 105;
   padding: 12px;
 }
 
@@ -2702,6 +2702,11 @@
   border-radius: 999px;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+/* Lift Reader L0 screen above .module-bar (60) and #layer-root (170) when a modal is open */
+.app.has-reader-modal > .screen {
+  z-index: 185;
 }
 
 .reader-wb-backdrop {

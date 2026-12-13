@@ -677,4 +677,62 @@ suite("reader · intensive booklet & linkages", { timeout: 60_000 }, (s) => {
     t.expect(await page.locator("#reader-mark-digest .pdf-digest-hit").count()).toBe(2);
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("keeps lookup dock open after mouse drag-selection, unwinds Aa panel on Escape, and layers Reader L0 modals above native bottom dock", async (state, t) => {
+    const page = await state.env.newPage();
+    await page.open("/#/reader");
+    await page.click('[data-reader-action="load-sample"]');
+    await page.waitForSelector(".pdf-en-prose p .pdf-w");
+
+    // 1. Desktop mouse drag-selection across 2+ words must keep #reader-lookup-dock visible after mouseup + click.
+    const dragPts = await page.evaluate(() => {
+      const p = document.querySelector(".pdf-en-prose p");
+      p.scrollIntoView({ block: "center", behavior: "instant" });
+      const ws = [...p.querySelectorAll(".pdf-w")];
+      const r1 = ws[0].getBoundingClientRect();
+      const r2 = ws[2].getBoundingClientRect();
+      return {
+        x1: r1.left + 3,
+        y1: r1.top + r1.height / 2,
+        x2: r2.right - 3,
+        y2: r2.top + r2.height / 2
+      };
+    });
+    await page.mouse.move(dragPts.x1, dragPts.y1);
+    await page.mouse.down();
+    await page.mouse.move(dragPts.x2, dragPts.y2, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    t.expect(await page.locator("#reader-lookup-dock").isHidden()).toBe(false);
+
+    // 2. Escape unwinds Aa typography panel before leaving the Reader article.
+    await page.click('[data-reader-action="typo-toggle"]');
+    await page.waitForSelector(".reader-typo-panel");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector(".reader-typo-panel"));
+    t.expect(await page.locator("#workspace-root .reader-workspace").count()).toBe(1);
+
+    // 3. Native mobile Reader L0 modal (wb-open-modal) stacks above the bottom .module-bar.
+    const phone = await state.env.newPage({ viewport: { width: 390, height: 844 } });
+    await phone.addInitScript(() => {
+      window.Capacitor = { isNativePlatform: () => true };
+      localStorage.setItem("talk.wordbooks.v1", JSON.stringify({
+        version: 1,
+        books: [{ id: "dense-stacks", name: "密集书库", system: true, items: [{ term: "serendipity" }] }]
+      }));
+    });
+    await phone.open("/#/reader");
+    await phone.click('[data-reader-action="wb-open-modal"]');
+    await phone.waitForSelector('.reader-wb-backdrop [data-reader-action="wb-generate-reader"]');
+    const topHit = await phone.evaluate(() => {
+      const btn = document.querySelector('.reader-wb-backdrop [data-reader-action="wb-generate-reader"]');
+      const r = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return Boolean(btn.contains(hit) || hit === btn);
+    });
+    t.expect(topHit).toBe(true);
+    t.expect(phone.errors).toEqual([]);
+    await phone.close();
+    t.expect(page.errors).toEqual([]);
+  });
 });

@@ -14,7 +14,7 @@ This file defines mandatory workflow rules and invariants for any agent or contr
 ## 2. Mandatory Documentation & Comment Sync (Every Change)
 Before committing any feature, UI, protocol, storage, theme, or test change, review and update every affected document so descriptions never drift from code:
 
-1. **`README.md`**: feature table, 3 workspaces (词典 / 翻译 / 精读), 4-tab settings, 7 themes, 3 native LLM protocols (OpenAI-compatible / Anthropic Claude / Google Gemini), deployment/APK instructions, and `docs/screenshots/*.jpg` when UI changes visibly.
+1. **`README.md`**: feature table, 3 workspaces (词典 / 翻译 / 精读), 4-tab settings (`模型` / `阅读` / `外观` / `数据`), 9 themes (8 light + Nocturne dark), 3 native LLM protocols (OpenAI-compatible / Anthropic Claude / Google Gemini), deployment/APK instructions, and `docs/screenshots/*.jpg` when UI changes visibly.
 2. **`docs/ARCHITECTURE.md`**: module directory tree, request/streaming pipeline, IndexedDB/localStorage table, protocol details, test counts, and manual QA checklist.
 3. **`docs/TESTING.md`**: fixture inventory and complete `tests/suites/*.spec.mjs` list.
 4. **`THEME.md`**: asset load order, theme registry list, settings navigation path (`设置 → 外观`), and design token contract.
