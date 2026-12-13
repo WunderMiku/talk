@@ -41,6 +41,7 @@ const LIGHT_HAPTIC_ACTIONS = new Set([
   "deck-quiz-speak",
   "deck-quiz-speak-word",
   "deck-quiz-toggle-auto",
+  "deck-quiz-toggle-ai",
   "deck-quiz-retry-missed",
   "deck-quiz-restart",
   "wb-context-quiz",

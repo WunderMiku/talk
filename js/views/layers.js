@@ -15,7 +15,7 @@ import {
 import { icon } from "../core/icons.js";
 import { ensureWord, ensureChunk, missingCacheLang } from "../model/normalize.js";
 import { attachDeckSwipeGesture } from "../features/wordbook-deck.js";
-import { buildDeckQuizQuestion } from "../features/deck-quiz.js";
+import { buildDeckQuizQuestion, aiQuizCacheKey, applyAiQuizPayload } from "../features/deck-quiz.js";
 import { deckQuizPageHtml, deckQuizSummaryHtml } from "./deck-quiz-view.js";
 
 export function uniqueWords(items, exclude = "") {
@@ -1028,6 +1028,123 @@ export function createLayerController({
     }
   }
 
+  const AI_QUIZ_CACHE_KEY = "talk.deckQuizAi.v1";
+  const AI_QUIZ_CACHE_MAX = 120;
+  let aiQuizCacheMem = null;
+  const aiQuizInFlight = new Map();
+
+  function loadAiQuizCache() {
+    if (aiQuizCacheMem) return aiQuizCacheMem;
+    aiQuizCacheMem = new Map();
+    try {
+      const raw = localStorage.getItem(AI_QUIZ_CACHE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        for (const [k, v] of parsed) {
+          if (k && v && typeof v === "object") aiQuizCacheMem.set(k, v);
+        }
+      }
+    } catch (_) { /* ignore */ }
+    return aiQuizCacheMem;
+  }
+
+  function saveAiQuizCache(key, data) {
+    const map = loadAiQuizCache();
+    map.delete(key);
+    map.set(key, data);
+    while (map.size > AI_QUIZ_CACHE_MAX) {
+      const first = map.keys().next().value;
+      map.delete(first);
+    }
+    try {
+      localStorage.setItem(AI_QUIZ_CACHE_KEY, JSON.stringify([...map.entries()]));
+    } catch (_) { /* quota */ }
+  }
+
+  async function fetchAiQuizData(quiz, activeCtx) {
+    const excerpt = activeCtx?.excerpt || "";
+    const key = aiQuizCacheKey(quiz.term, excerpt);
+    const cache = loadAiQuizCache();
+    if (cache.has(key)) return cache.get(key);
+    if (aiQuizInFlight.has(key)) return aiQuizInFlight.get(key);
+    const callJson = window.__TALK_BRIDGE__?.callModelJSON;
+    const prompt = window.TALK_PROMPTS?.deckQuiz;
+    if (!hasModelConfig() || typeof callJson !== "function" || !prompt) return null;
+
+    const correctOpt = (quiz.options || []).find((o) => o.correct) || null;
+    const p = callJson(
+      prompt,
+      {
+        task: "deckQuiz",
+        term: quiz.term,
+        kind: quiz.kind,
+        pos: quiz.pos || "",
+        sentence: excerpt,
+        baseZh: correctOpt?.zh || "",
+        baseEn: correctOpt?.en || ""
+      },
+      { maxTokens: 480, temperature: 0.35 }
+    ).then((res) => {
+      if (res && typeof res === "object" && (res.correct?.zh || res.correct?.en)) {
+        saveAiQuizCache(key, res);
+        return res;
+      }
+      return null;
+    }).catch(() => null).finally(() => {
+      aiQuizInFlight.delete(key);
+    });
+    aiQuizInFlight.set(key, p);
+    return p;
+  }
+
+  function prefetchNextAiQuiz(record) {
+    if (!record?.deck || !state.settings?.deckQuizAi || !hasModelConfig()) return;
+    const nextIdx = record.deck.index + 1;
+    if (nextIdx >= record.deck.items.length || !record.deck.corpus) return;
+    const nextRaw = record.deck.items[nextIdx];
+    const nextEntry = resolveDeckEntry(nextRaw);
+    if (!nextEntry.text || nextEntry.kind === "sentence") return;
+    const nextQuiz = buildDeckQuizQuestion({
+      term: nextEntry.text,
+      kind: nextEntry.kind,
+      corpus: record.deck.corpus,
+      bookItems: record.deck.items,
+      lexicon: DATA.lexicon
+    });
+    void fetchAiQuizData(nextQuiz, nextQuiz.contexts?.[0] || null);
+  }
+
+  async function maybeEnhanceQuizWithAi(record) {
+    if (!record?.deck || !record.deck.quiz || !state.settings?.deckQuizAi || !hasModelConfig()) return;
+    const expectedToken = record.deck.token;
+    const baseQuiz = record.deck.quiz;
+    const activeCtx = baseQuiz.contexts?.[record.deck.quizState?.activeContextIdx || 0] || null;
+    const key = aiQuizCacheKey(baseQuiz.term, activeCtx?.excerpt || "");
+    const cached = loadAiQuizCache().get(key);
+    if (cached) {
+      const merged = applyAiQuizPayload(baseQuiz, cached);
+      if (merged) {
+        record.deck.quiz = merged;
+        record.deck.quizState.aiLoading = false;
+        paintDeckQuiz(record, { preserveScroll: true });
+      }
+      prefetchNextAiQuiz(record);
+      return;
+    }
+
+    record.deck.quizState.aiLoading = true;
+    paintDeckQuiz(record, { preserveScroll: true });
+    const aiData = await fetchAiQuizData(baseQuiz, activeCtx);
+    if (!record.el?.isConnected || record.el.classList.contains("is-closing") || record.deck?.token !== expectedToken) return;
+    record.deck.quizState.aiLoading = false;
+    if (aiData && !record.deck.quizState?.chosenId && !record.deck.revealedCard && !record.deck.quizState?.summaryOpen) {
+      const merged = applyAiQuizPayload(baseQuiz, aiData);
+      if (merged) record.deck.quiz = merged;
+    }
+    paintDeckQuiz(record, { preserveScroll: true });
+    prefetchNextAiQuiz(record);
+  }
+
   function defaultQuizLang() {
     const uiLang = window.TALK_I18N?.lang || "zh";
     return uiLang === "zh" ? "zh" : "en";
@@ -1131,6 +1248,8 @@ export function createLayerController({
         quizState: record.deck.quizState || {},
         quizLang: record.deck.quizLang || defaultQuizLang(),
         autoAdvance: Boolean(state.settings?.deckQuizAutoAdvance),
+        aiEnabled: Boolean(state.settings?.deckQuizAi),
+        aiLoading: Boolean(record.deck.quizState?.aiLoading),
         isLast: idx >= total - 1
       });
     }
@@ -1179,10 +1298,14 @@ export function createLayerController({
       chosenId: null,
       expanded: false,
       activeContextIdx: 0,
-      summaryOpen: false
+      summaryOpen: false,
+      aiLoading: false
     };
     scheduleDeckAutoSpeak(record, entry.text);
     paintDeckQuiz(record);
+    if (state.settings?.deckQuizAi && hasModelConfig()) {
+      void maybeEnhanceQuizWithAi(record);
+    }
   }
 
   async function renderDeckItemIntoRecord(record, rawTerm, { animate = false } = {}) {
@@ -1784,6 +1907,26 @@ export function createLayerController({
       persistSettings?.(state.settings);
       paintDeckQuiz(top, { preserveScroll: true });
       toast?.(state.settings.deckQuizAutoAdvance ? "已开启：答对自动切下一词" : "已关闭：答对停留当前页");
+    },
+    "deck-quiz-toggle-ai"({ event }) {
+      event.preventDefault();
+      tapFeedback();
+      const top = topDeckRecord();
+      if (!top) return;
+      if (!state.settings.deckQuizAi && !hasModelConfig()) {
+        toast?.("请先在设置中配置模型 API Key");
+        return;
+      }
+      state.settings.deckQuizAi = !state.settings.deckQuizAi;
+      persistSettings?.(state.settings);
+      if (state.settings.deckQuizAi) {
+        toast?.("已开启 AI 精准出题（自动缓存）");
+        void maybeEnhanceQuizWithAi(top);
+      } else {
+        toast?.("已切回 0 Token 本地出题");
+        top.deck.token += 1;
+        void renderDeckQuizIntoRecord(top, top.deck.items[top.deck.index]);
+      }
     },
     "deck-quiz-retry-missed"({ event }) {
       event.preventDefault();

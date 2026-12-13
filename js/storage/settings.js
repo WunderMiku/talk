@@ -35,6 +35,7 @@ export const PREFERENCE_FIELDS = [
   "l2First",
   "deckAutoSpeak",
   "deckQuizAutoAdvance",
+  "deckQuizAi",
   "salonAutoDaily"
 ];
 export const EXAMPLE_STYLE_KEY = "talk.exampleStyles.v1";
@@ -78,6 +79,7 @@ export const DEFAULT_SETTINGS = {
   l2First: false,
   deckAutoSpeak: false,
   deckQuizAutoAdvance: false,
+  deckQuizAi: false,
   salonAutoDaily: true
 };
 

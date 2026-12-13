@@ -65,6 +65,8 @@ export function deckQuizPageHtml({
   quizState = {},
   quizLang = "zh",
   autoAdvance = false,
+  aiEnabled = false,
+  aiLoading = false,
   isLast = false
 }) {
   const contexts = Array.isArray(quiz?.contexts) ? quiz.contexts : [];
@@ -86,6 +88,9 @@ export function deckQuizPageHtml({
         <strong>语境刷词</strong>
       </div>
       <div class="top-actions dq-top-actions">
+        <button class="dq-pill-btn dq-ai-btn${aiEnabled ? " is-active" : ""}" type="button" data-action="deck-quiz-toggle-ai" aria-pressed="${aiEnabled}" title="${aiEnabled ? "AI 精准出题已开启（点此切回 0 Token）" : "当前 0 Token · 点此开启 AI 精准出题"}">
+          <span class="notranslate" translate="no">AI</span>
+        </button>
         <button class="dq-pill-btn${isEnOpts ? " is-active" : ""}" type="button" data-action="deck-quiz-lang" aria-pressed="${isEnOpts}" title="切换中/英选项">
           <span class="notranslate" translate="no">${isEnOpts ? "EN" : "中"}</span>
         </button>
@@ -133,7 +138,7 @@ export function deckQuizPageHtml({
         ${quiz?.phonetic ? `<span class="dq-target-phonetic notranslate" translate="no">${esc(quiz.phonetic)}</span>` : ""}
         ${quiz?.pos ? `<span class="dq-target-pos notranslate" translate="no">${esc(quiz.pos)}</span>` : ""}
       </div>
-      <span class="dq-prompt-label">${isEnOpts ? "Closest meaning" : "选出最相近的意思"}</span>
+      <span class="dq-prompt-label">${aiLoading ? "AI 精编中…" : (quiz?.aiEnhanced ? (isEnOpts ? "AI · Closest meaning" : "AI 精编 · 选出最相近的意思") : (isEnOpts ? "Closest meaning" : "选出最相近的意思"))}</span>
     </div>`;
 
   let bodyInteractive = "";
@@ -141,7 +146,7 @@ export function deckQuizPageHtml({
     bodyInteractive = `
       <div class="dq-uncached-box" role="status">
         <p class="dq-uncached-title">该词条尚未在本地缓存释义</p>
-        <p class="dq-uncached-sub">语境刷词默认 0 Token 运行，不会自动调用模型。可点下方查词并写入本地缓存，或直接跳过下一词。</p>
+        <p class="dq-uncached-sub">${aiLoading ? "正在用 AI 生成语境短句与双语选项…" : "语境刷词默认 0 Token 运行，不会自动调用模型。可点顶部「AI」即时出题、下方加载词条，或直接跳过下一词。"}</p>
         <div class="dq-action-row">
           <button class="dq-btn dq-btn-primary" type="button" data-action="deck-quiz-reveal">查看并加载词条</button>
           <button class="dq-btn dq-btn-secondary" type="button" data-action="deck-quiz-next">${isLast ? "完成本轮" : "跳过 →"}</button>

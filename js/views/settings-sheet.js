@@ -690,6 +690,17 @@ export function createSettingsSheet({
         <div class="settings-card-divider"></div>
         <label class="pref-toggle inline-toggle">
           <span class="pref-copy">
+            <strong>语境刷词 · AI 精准出题</strong>
+            <span>默认关闭（0 Token 纯本地检索）；开启后结合当前句子由 AI 生成更精准的双语释义与高区分度干扰项，自动缓存复用并预取下一词</span>
+          </span>
+          <span class="pref-switch">
+            <input type="checkbox" data-setting="deckQuizAi" ${draft.deckQuizAi ? "checked" : ""} />
+            <span class="pref-slider" aria-hidden="true"></span>
+          </span>
+        </label>
+        <div class="settings-card-divider"></div>
+        <label class="pref-toggle inline-toggle">
+          <span class="pref-copy">
             <strong>主题沙龙每日一印</strong>
             <span>每天首次打开时优先结合词册未展词汇自动印一版新特刊（去重），仍可随时手动「再印一版」</span>
           </span>

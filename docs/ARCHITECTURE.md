@@ -69,7 +69,7 @@ js/
 │   ├── rss.js             RSS / Atom 订阅管理、XML 解析、网页正文自动抓取（Readability / BBC / JSON-LD）、首页来信与精读文章聚合（talk.rss.v1）
 │   ├── wordbook-batch.js  分类词册并发限流后台批量加载、分段进度条与失败重试
 │   ├── wordbook-deck.js   词册速刷非线性阻尼左右滑动手势、阈值切换与边界橡胶回弹
-│   ├── deck-quiz.js       0-Token 语境刷词引擎（精读划线/词注/正文 → 句本 → 跨词缓存 → 本词例句检索、词形匹配与中/英双语干扰项生成）
+│   ├── deck-quiz.js       0-Token 语境刷词引擎（精读划线/词注/正文 → 句本 → 跨词缓存 → 本词例句单句抽取、词形匹配、双语干扰项与可选 AI 精编缓存）
 │   ├── context-bubble.js  全局英文文本长按语境速查气泡（排除精读页，按需展示搭配结构，轻点外部/滚动隐去）
 │   └── share.js           分享图段落选择与 1080px PNG 合成
 └── views/

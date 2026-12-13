@@ -250,9 +250,11 @@ function countWordsSimple(text) {
 }
 
 /**
- * Extracts a balanced 2–3 sentence passage around the matched term without cutting mid-sentence.
+ * Extracts ONLY the single matched sentence by default so the quiz card and all 4 choices
+ * fit comfortably on one mobile screen (pulls in 1 short neighbor only if the sentence is
+ * ultra-brief < 8 words). Keeps `fullText` + `isTrimmed` for on-demand "展开整段".
  */
-export function extractContextExcerpt(fullText, match, { targetMaxWords = 92 } = {}) {
+export function extractContextExcerpt(fullText, match, { targetMaxWords = 28 } = {}) {
   const cleanFull = String(fullText || "").replace(/\s+/g, " ").trim();
   if (!cleanFull) return null;
   const sentences = splitSentences(cleanFull);
@@ -289,21 +291,12 @@ export function extractContextExcerpt(fullText, match, { targetMaxWords = 92 } =
   let hi = hitIdx;
   let totalWords = spans[hitIdx].words;
 
-  // Prefer 1 preceding + 1 following sentence for natural discourse flow.
-  if (lo > 0 && totalWords + spans[lo - 1].words <= targetMaxWords) {
-    lo -= 1;
-    totalWords += spans[lo].words;
-  }
-  if (hi + 1 < spans.length && totalWords + spans[hi + 1].words <= targetMaxWords + 18) {
-    hi += 1;
-    totalWords += spans[hi].words;
-  }
-  // If still quite short (< 42 words), expand one more adjacent sentence if available.
-  if (totalWords < 42) {
-    if (hi + 1 < spans.length && totalWords + spans[hi + 1].words <= targetMaxWords + 24) {
+  // Keep a single sentence unless it is very short (< 8 words) and a neighbor keeps it concise.
+  if (totalWords < 8) {
+    if (hi + 1 < spans.length && totalWords + spans[hi + 1].words <= targetMaxWords) {
       hi += 1;
       totalWords += spans[hi].words;
-    } else if (lo > 0 && totalWords + spans[lo - 1].words <= targetMaxWords + 24) {
+    } else if (lo > 0 && totalWords + spans[lo - 1].words <= targetMaxWords) {
       lo -= 1;
       totalWords += spans[lo].words;
     }
@@ -896,6 +889,94 @@ export function buildDeckQuizQuestion({
     explanation: {
       zh: cleanGlossZh(primaryCtx?.contextNote) || cleanGlossZh(targetData?.note) || correctZh,
       en: cleanGlossEn(targetData?.noteEn) || correctEn
+    }
+  };
+}
+
+/**
+ * Builds a stable cache key for an optional AI-enhanced quiz question.
+ */
+export function aiQuizCacheKey(term, excerpt = "") {
+  const t = String(term || "").trim().toLowerCase();
+  const sig = normExcerptSig(excerpt).slice(0, 64);
+  return `${t}|${sig}`;
+}
+
+/**
+ * Merges an opt-in AI quiz payload onto a base 0-token quiz question cleanly.
+ * Returns a new question object (or null if the AI payload lacks valid options).
+ */
+export function applyAiQuizPayload(baseQuiz, aiData, { rng = Math.random } = {}) {
+  if (!baseQuiz || !aiData || typeof aiData !== "object") return null;
+  const cZh = cleanGlossZh(aiData.correct?.zh || aiData.correctZh);
+  const cEn = cleanGlossEn(aiData.correct?.en || aiData.correctEn);
+  if (!cZh && !cEn) return null;
+
+  const rawD = Array.isArray(aiData.distractors) ? aiData.distractors : [];
+  const distractors = [];
+  for (const item of rawD) {
+    if (!item || typeof item !== "object") continue;
+    const zh = cleanGlossZh(item.zh);
+    const en = cleanGlossEn(item.en);
+    if (!zh && !en) continue;
+    const pair = { zh, en };
+    if (isMeaningTooSimilar(pair, { zh: cZh, en: cEn })) continue;
+    if (distractors.some((d) => isMeaningTooSimilar(d, pair))) continue;
+    distractors.push({
+      zh,
+      en,
+      sourceWord: String(item.hint || item.word || "").trim(),
+      tag: ""
+    });
+    if (distractors.length >= 3) break;
+  }
+  if (distractors.length < 2) return null;
+
+  const contexts = [...(Array.isArray(baseQuiz.contexts) ? baseQuiz.contexts : [])];
+  const aiSent = String(aiData.sentence || "").replace(/\s+/g, " ").trim();
+  if (!contexts.length && aiSent) {
+    const match = findTermMatchInText(aiSent, baseQuiz.term, baseQuiz.kind);
+    contexts.unshift({
+      priority: 50,
+      sourceKind: "ai-sentence",
+      sourceLabel: "AI 语境短句",
+      excerpt: aiSent,
+      fullText: aiSent,
+      isTrimmed: false,
+      trimmedStart: false,
+      trimmedEnd: false,
+      match,
+      contextMeaningZh: cZh,
+      contextMeaningEn: cEn,
+      contextNote: cleanGlossZh(aiData.note?.zh) || ""
+    });
+  }
+
+  const options = shuffleWithRng(
+    [
+      { id: "opt-correct", zh: cZh, en: cEn, correct: true, sourceWord: baseQuiz.term, tag: "" },
+      ...distractors.map((d, idx) => ({
+        id: `opt-ai-d${idx}`,
+        zh: d.zh,
+        en: d.en,
+        correct: false,
+        sourceWord: d.sourceWord,
+        tag: d.tag
+      }))
+    ],
+    rng
+  );
+
+  return {
+    ...baseQuiz,
+    hasMeaning: true,
+    aiEnhanced: true,
+    contexts,
+    options,
+    correctId: "opt-correct",
+    explanation: {
+      zh: cleanGlossZh(aiData.note?.zh || aiData.noteZh) || baseQuiz.explanation?.zh || cZh,
+      en: cleanGlossEn(aiData.note?.en || aiData.noteEn) || baseQuiz.explanation?.en || cEn
     }
   };
 }

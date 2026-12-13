@@ -4,7 +4,8 @@ import {
   findTermMatchInText,
   extractContextExcerpt,
   collectContextPassages,
-  buildDeckQuizQuestion
+  buildDeckQuizQuestion,
+  applyAiQuizPayload
 } from "../../js/features/deck-quiz.js";
 
 suite("deck quiz · 0-token context recall engine (unit)", { timeout: 10_000 }, (s) => {
@@ -27,11 +28,28 @@ suite("deck quiz · 0-token context recall engine (unit)", { timeout: 10_000 }, 
       "Sentence six closes the chapter with a long meditation on craft, patience, and attention in everyday digital workspaces."
     ].join(" ");
     const hit = findTermMatchInText(longPara, "reckoning", "word");
-    const ex = extractContextExcerpt(longPara, hit, { targetMaxWords: 60 });
+    const ex = extractContextExcerpt(longPara, hit);
     t.expect(ex.isTrimmed).toBe(true);
-    t.expect(ex.excerpt).toContain("quiet reckoning");
+    t.expect(ex.excerpt).toBe("Beneath the brisk civility lingers a quiet reckoning that software makers have barely begun to name.");
     t.expect(ex.match?.matchedText).toBe("reckoning");
     t.expect(ex.excerpt.length).toBeLessThan(longPara.length);
+
+    // Opt-in AI payload merger supplies a single sentence when local context is absent and replaces options cleanly.
+    const base = buildDeckQuizQuestion({ term: "pragmatic", kind: "word", corpus: {}, lexicon: {} });
+    const merged = applyAiQuizPayload(base, {
+      sentence: "Her pragmatic approach solved the budget dispute within an afternoon.",
+      correct: { zh: "务实的；讲求实效的", en: "dealing with things sensibly and realistically" },
+      distractors: [
+        { zh: "理想主义的；空想的", en: "guided by ideals rather than practical limits", hint: "idealistic" },
+        { zh: "模棱两可的", en: "open to more than one interpretation", hint: "ambiguous" },
+        { zh: "固执己见的", en: "stubbornly refusing to change one's view", hint: "dogmatic" }
+      ],
+      note: { zh: "这里强调脚踏实地解决预算分歧。", en: "Highlights a practical, results-first mindset." }
+    }, { rng: () => 0.2 });
+    t.expect(merged.aiEnhanced).toBe(true);
+    t.expect(merged.contexts.length).toBe(1);
+    t.expect(merged.contexts[0].sourceKind).toBe("ai-sentence");
+    t.expect(merged.options.length).toBe(4);
   });
 
   s.test("ranks Intensive Reader highlights > sidenotes > passages > sentence cache > cross-word cache > own examples", async (_state, t) => {
@@ -209,19 +227,23 @@ suite("deck quiz · full-screen context recall flow (E2E)", { timeout: 60_000 },
     await page.waitForSelector('[data-action="wb-context-quiz"]');
     await page.click('[data-action="wb-context-quiz"]');
 
-    // 3. Assert full-screen context quiz renders Reader passage with highlighted word and ZERO model requests.
+    // 3. Assert full-screen context quiz renders ONLY the 1 matched Reader sentence (not whole paragraph),
+    // with AI toggle visible & OFF by default, and ZERO model requests.
     await page.waitForSelector(".deck-quiz-screen .dq-passage");
     t.expect(state.env.server.mock.requests.length).toBe(0);
     const firstCard = await page.evaluate(() => ({
       source: document.querySelector(".dq-source-pill")?.textContent?.trim() || "",
       passage: document.querySelector(".dq-passage")?.textContent?.trim() || "",
       hit: document.querySelector(".dq-hit")?.textContent?.trim() || "",
-      optCount: document.querySelectorAll(".dq-opt").length
+      optCount: document.querySelectorAll(".dq-opt").length,
+      aiPressed: document.querySelector('[data-action="deck-quiz-toggle-ai"]')?.getAttribute("aria-pressed")
     }));
     t.expect(firstCard.source).toContain("精读词注");
     t.expect(firstCard.passage).toContain("resilient neighborhoods");
+    t.expect(firstCard.passage.includes("Modern cities face")).toBe(false);
     t.expect(firstCard.hit).toBe("resilient");
     t.expect(firstCard.optCount).toBe(4);
+    t.expect(firstCard.aiPressed).toBe("false");
 
     // 4. Toggle 中 / EN options in-place and confirm order stays stable while text switches to English.
     const zhOrder = await page.evaluate(() =>
@@ -272,6 +294,27 @@ suite("deck quiz · full-screen context recall flow (E2E)", { timeout: 60_000 },
     await page.waitForSelector(".deck-quiz-screen.is-summary", { timeout: 4000 });
     t.expect(await page.locator(".dq-summary-stage").innerText()).toContain("1 / 1");
     t.expect(state.env.server.mock.requests.length).toBe(0);
+
+    // 8. Restart and opt IN to AI context quiz via the topbar AI button -> enhances choices and caches locally.
+    state.env.server.mock.on({ task: "deckQuiz" }, {
+      content: {
+        kind: "deckQuiz",
+        sentence: "Yet the most resilient neighborhoods adapt through quiet mutual aid.",
+        correct: { zh: "极富韧性的；能迅速恢复的", en: "quick to recover and adapt after shocks" },
+        distractors: [
+          { zh: "一碰就碎的", en: "easily broken under light stress", hint: "fragile" },
+          { zh: "墨守成规的", en: "unwilling to depart from rigid habit", hint: "rigid" },
+          { zh: "漠不关心的", en: "showing no interest or concern", hint: "indifferent" }
+        ],
+        note: { zh: "强调社区在突发冲击后靠互助迅速稳住秩序。", en: "Stresses fast community recovery via mutual aid." }
+      }
+    });
+    await page.click('[data-action="deck-quiz-restart"]');
+    await page.waitForSelector(".deck-quiz-screen .dq-passage");
+    await page.click('[data-action="deck-quiz-toggle-ai"]');
+    await page.waitForFunction(() => document.querySelector(".dq-prompt-label")?.textContent?.includes("AI 精编"));
+    t.expect(state.env.server.mock.requestsOf("deckQuiz").length).toBeGreaterThanOrEqual(1);
+    t.expect(await page.locator('.dq-opt[data-opt-id="opt-correct"] .dq-opt-text').innerText()).toBe("极富韧性的；能迅速恢复的");
     t.expect(page.errors).toEqual([]);
   });
 });

@@ -446,6 +446,27 @@ Few-shot（只示意字段与双语对齐）：
 要求：
 - items 与输入逐一对应、顺序一致；每条 items[].terms 必须覆盖该句 highlights 中的全部高亮表达，不可遗漏。`,
 
+  deckQuiz: `你是 Talk 的语境刷词出题编辑。用户会提供目标英文单词或意群（term）以及它所在的一句英文语境（sentence，若为空则由你写 1 句自然地道的 12–24 词英文单句，且必须包含该词或其自然变形）。
+请严格结合该句语境给出 1 个精准释义和 3 个同词性、语法可代入但语境意思偏差或相反的高区分度干扰项（中英双语各一份）。
+只返回一个合法 JSON 对象，禁止 Markdown 代码块或任何多余文字：
+{
+  "kind": "deckQuiz",
+  "sentence": "若输入已有 sentence 原样返回；若为空则写 1 句地道英文单句（12–24 词）",
+  "correct": {
+    "zh": "仅在本句语境下的精准中文释义（2–14 字）",
+    "en": "concise contextual English gloss (3–10 words)"
+  },
+  "distractors": [
+    { "zh": "同词性易混干扰项中文（2–14 字）", "en": "plausible same-POS English distractor (3–10 words)", "hint": "可选：1 个对应反义/形近英文词" }
+  ],
+  "note": {
+    "zh": "1 句简短中文语境解析（14–36 字）",
+    "en": "1 concise English sentence explaining how the word works here"
+  }
+}
+要求：
+- distractors 严格给 3 个，与 correct 词性一致、字数相近，且严禁给出与 correct 近义的选项。`,
+
   practice: `你是 Talk 的母语级输出教练，专门对学习者用目标英文单词或意群（term）写出的句子（attempt）做精炼诊脉。
 用户输入 JSON：{ kind ("word"|"chunk"), term, gloss, short, attempt }。attempt 可能是纯英文，也可能是中英混写。
 只返回一个合法 JSON 对象，禁止 Markdown 代码块或任何多余文字：
