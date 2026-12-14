@@ -178,6 +178,8 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
       t.expect(manifest.match(/TalkDailyNotifyReceiver/g)?.length).toBe(1);
       t.expect(manifest.includes("android.permission.BIND_REMOTEVIEWS")).toBe(true);
       t.expect(manifest.includes("android.appwidget.action.APPWIDGET_CONFIGURE")).toBe(true);
+      // Android PackageParser rejects leading dots in android:taskAffinity; must be "" or full package name.
+      t.expect(/android:taskAffinity="\./.test(manifest)).toBe(false);
 
       const javaFiles = [
         "MainActivity.java",
@@ -239,7 +241,7 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
         const xml = fs.readFileSync(path.join(tmpRoot, "app/src/main/res/xml", xmlName), "utf8");
         t.expect(xml.includes(`android:previewImage="@drawable/${previewName}"`)).toBe(true);
         t.expect(xml.includes('android:resizeMode="none"')).toBe(true);
-        if (isWide) t.expect(xml.includes('android:minWidth="300dp"')).toBe(true);
+        if (isWide) t.expect(xml.includes('android:minWidth="250dp"')).toBe(true);
         t.expect(xml.includes("android:previewLayout=")).toBe(!needsConfig);
         t.expect(fs.existsSync(path.join(tmpRoot, "app/src/main/res/drawable-nodpi", `${previewName}.png`))).toBe(true);
         if (needsConfig) {

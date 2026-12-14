@@ -68,7 +68,7 @@ export function patchWidgetManifest(manifest) {
             android:label="@string/widget_wordbook_config_title"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:taskAffinity=".widgetconfig"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
@@ -82,7 +82,7 @@ export function patchWidgetManifest(manifest) {
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
-            android:taskAffinity=".widgetrouter"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />`);
   }
   if (!out.includes("TalkDailyNotifyReceiver")) {
@@ -186,7 +186,7 @@ async function writeWidgetResources(resDir) {
     path.join(resDir, "xml/talk_daily_widget_info.xml"),
     `<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="300dp"
+    android:minWidth="250dp"
     android:minHeight="110dp"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
@@ -223,7 +223,7 @@ async function writeWidgetResources(resDir) {
     path.join(resDir, "xml/talk_wordbook_widget_info.xml"),
     `<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="300dp"
+    android:minWidth="250dp"
     android:minHeight="110dp"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
