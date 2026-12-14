@@ -146,6 +146,8 @@ export function createSettingsSheet({
   rssService = null,
   onCloudSyncChanged = () => {},
   onLangChange = () => {},
+  onSettingsCommitted = () => {},
+  onDailyNotifyTest = () => {},
   toast
 }) {
   const VALID_TABS = new Set(["model", "reading", "appearance", "data"]);
@@ -180,6 +182,7 @@ export function createSettingsSheet({
     refreshCacheBorders();
     const active = activeWordData();
     if (active) schedulePrefetch(active);
+    onSettingsCommitted(state.settings);
     settingsStatus("已自动保存");
   }
 
@@ -726,6 +729,56 @@ export function createSettingsSheet({
       </section>
 
       ${rssService ? `<section class="settings-card" id="rss-settings-card">${rssCardBodyHtml()}</section>` : ""}
+
+      <section class="settings-card" id="native-daily-settings-card">
+        <div class="settings-card-head">
+          <span class="settings-subhead">桌面小组件与早安推送</span>
+          <span class="mono">APK · 离线</span>
+        </div>
+        <label class="pref-toggle inline-toggle">
+          <span class="pref-copy">
+            <strong>每日一词早安推送</strong>
+            <span>默认关闭；开启后每天按设定时间发送本地通知，点通知直达词条（离线可用）</span>
+          </span>
+          <span class="pref-switch">
+            <input type="checkbox" data-setting="dailyNotifyEnabled" ${draft.dailyNotifyEnabled ? "checked" : ""} />
+            <span class="pref-slider" aria-hidden="true"></span>
+          </span>
+        </label>
+        <div class="settings-card-divider"></div>
+        <div class="daily-notify-row">
+          <div class="settings-row-label">
+            <strong>推送时间</strong>
+            <span>默认 08:00 · 到点推送当日词条与核心释义</span>
+          </div>
+          <div class="daily-notify-controls">
+            <div class="level-row compact" role="group" aria-label="快捷时间">
+              ${["07:30", "08:00", "09:00"].map((t) => {
+                const curTime = draft.dailyNotifyTime || "08:00";
+                const active = curTime === t;
+                return `<button class="level-chip${active ? " active" : ""}" type="button" data-action="daily-notify-time" data-time="${t}" aria-pressed="${active}">${t}</button>`;
+              }).join("")}
+            </div>
+            <input id="daily-notify-time-input" class="daily-notify-time-input" type="time" data-setting="dailyNotifyTime" value="${attr(draft.dailyNotifyTime || "08:00")}" aria-label="早安推送时间" />
+            <button class="btn settings-compact-btn" type="button" data-action="daily-notify-test">发送测试通知</button>
+          </div>
+        </div>
+        <div class="settings-card-divider"></div>
+        <div class="daily-notify-row">
+          <div class="settings-row-label">
+            <strong>桌面词册卡默认书库</strong>
+            <span>新添加词册小组件的默认书库；每个小组件可长按或点书名独立换册，并用 ‹ / › 翻词</span>
+          </div>
+          <select id="widget-bound-book-select" class="widget-book-select" data-setting="widgetBoundBookId" aria-label="小组件绑定词册">
+            <option value="" ${!draft.widgetBoundBookId ? "selected" : ""}>自动（首个非空词册）</option>
+            ${(window.TALK_WORDBOOKS?.listBooks?.() || [])
+              .filter((b) => b && b.id !== "sentence-vault" && Array.isArray(b.items) && b.items.length > 0)
+              .map((b) => `<option value="${attr(b.id)}" ${draft.widgetBoundBookId === b.id ? "selected" : ""}>${esc(b.name)} (${b.items.length})</option>`)
+              .join("")}
+          </select>
+        </div>
+        ${!window.Capacitor?.isNativePlatform?.() ? `<p class="daily-notify-hint">当前为网页环境：偏好会保存，安装 Android APK 后自动启用桌面小组件与本地早安通知。</p>` : ""}
+      </section>
 
       <details class="settings-card settings-disclosure">
         <summary class="settings-disclosure-head">
@@ -1771,6 +1824,25 @@ export function createSettingsSheet({
         chip.setAttribute("aria-pressed", String(active));
       });
     },
+    "daily-notify-time"({ event, target }) {
+      event.preventDefault();
+      if (!state.draft) return;
+      const nextTime = target.dataset.time || "08:00";
+      state.draft.dailyNotifyTime = nextTime;
+      const input = $("#daily-notify-time-input");
+      if (input) input.value = nextTime;
+      $$('[data-action="daily-notify-time"]').forEach((btn) => {
+        const active = btn.dataset.time === nextTime;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", String(active));
+      });
+      commitSettingsDraft();
+    },
+    "daily-notify-test"({ event }) {
+      event.preventDefault();
+      commitSettingsDraft();
+      onDailyNotifyTest();
+    },
     "reset-example-styles"({ event }) {
       event.preventDefault();
       saveExampleStyles({});
@@ -1788,6 +1860,7 @@ export function createSettingsSheet({
       if (state.draft) state.draft.lang = next;
       renderSettingsContent();
       onLangChange(next);
+      onSettingsCommitted(state.settings);
       window.TALK_I18N?.apply(document.body);
       toast(
         next === "pure-en"
@@ -1845,6 +1918,7 @@ export function createSettingsSheet({
         if (tabLabelMap[btn.dataset.tab]) btn.textContent = tabLabelMap[btn.dataset.tab];
       });
       if (isEn) window.TALK_I18N.apply(overlayRoot || document.body);
+      onSettingsCommitted(state.settings);
     },
     theme({ event, target }) {
       event.preventDefault();
@@ -1894,6 +1968,7 @@ export function createSettingsSheet({
         if (tabLabelMap[btn.dataset.tab]) btn.textContent = tabLabelMap[btn.dataset.tab];
       });
       if (isEn) window.TALK_I18N.apply(overlayRoot || document.body);
+      onSettingsCommitted(state.settings);
     },
     async "copy-diagnostics"() {
       const text = diagText();

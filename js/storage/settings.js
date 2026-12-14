@@ -11,6 +11,7 @@ import {
   DEFAULT_QWEN_TTS_INSTRUCT,
   normalizeCustomTtsPresets
 } from "../features/tts.js";
+import { normalizeDailyNotifyTime } from "../features/widget-snapshot.js";
 
 export const CONFIG_KEY = "talk.model.v1";
 export const CLOUD_SYNC_KEY = "talk.cloudSync.v1";
@@ -36,7 +37,10 @@ export const PREFERENCE_FIELDS = [
   "deckAutoSpeak",
   "deckQuizAutoAdvance",
   "deckQuizAi",
-  "salonAutoDaily"
+  "salonAutoDaily",
+  "dailyNotifyEnabled",
+  "dailyNotifyTime",
+  "widgetBoundBookId"
 ];
 export const EXAMPLE_STYLE_KEY = "talk.exampleStyles.v1";
 export const HISTORY_KEY = "talk.history.v1";
@@ -80,7 +84,10 @@ export const DEFAULT_SETTINGS = {
   deckAutoSpeak: false,
   deckQuizAutoAdvance: false,
   deckQuizAi: false,
-  salonAutoDaily: true
+  salonAutoDaily: true,
+  dailyNotifyEnabled: false,
+  dailyNotifyTime: "08:00",
+  widgetBoundBookId: ""
 };
 
 export const DETAIL_LEVELS = {
@@ -458,6 +465,9 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
       qwenTtsPreset,
       qwenTtsInstruct,
       qwenTtsCustomPresets,
+      dailyNotifyEnabled: Boolean(preferences.dailyNotifyEnabled ?? parsed.dailyNotifyEnabled ?? false),
+      dailyNotifyTime: normalizeDailyNotifyTime(preferences.dailyNotifyTime || parsed.dailyNotifyTime || "08:00"),
+      widgetBoundBookId: String(preferences.widgetBoundBookId || parsed.widgetBoundBookId || ""),
       enableThinking: Boolean(selected?.enableThinking),
       thinkingBudget: Number(selected?.thinkingBudget) || 0,
       profiles: normalized.profiles,

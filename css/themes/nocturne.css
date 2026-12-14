@@ -669,7 +669,9 @@
 [data-theme="nocturne"] .field textarea,
 [data-theme="nocturne"] .wb-inline-input,
 [data-theme="nocturne"] .wb-import-ta,
-[data-theme="nocturne"] .practice-input {
+[data-theme="nocturne"] .practice-input,
+[data-theme="nocturne"] .daily-notify-time-input,
+[data-theme="nocturne"] .widget-book-select {
   background: var(--card);
   border-color: var(--line-strong);
   color: var(--ink);

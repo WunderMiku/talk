@@ -25,6 +25,99 @@
     return false;
   };
 
+  function parseWidgetDeepLink(rawUrl) {
+    const raw = String(rawUrl || "").trim();
+    if (!raw) return null;
+    try {
+      const parsed = new URL(raw);
+      const host = String(parsed.hostname || "").toLowerCase();
+      const path = String(parsed.pathname || "").replace(/^\/+/, "").toLowerCase();
+      if (host !== "open" && path !== "open") return null;
+      const kind = String(parsed.searchParams.get("kind") || "home").trim().toLowerCase();
+      const q = String(parsed.searchParams.get("q") || "").trim();
+      const id = String(parsed.searchParams.get("id") || "").trim();
+      const bookId = String(parsed.searchParams.get("bookId") || "").trim();
+      return { kind, q, id, bookId, rawUrl: raw };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function parseNotifyTimeParts(timeStr = "08:00") {
+    const m = String(timeStr || "").trim().match(/^(\d{1,2}):(\d{1,2})$/);
+    if (!m) return { hour: 8, minute: 0 };
+    const hour = Math.max(0, Math.min(23, Number(m[1]) || 0));
+    const minute = Math.max(0, Math.min(59, Number(m[2]) || 0));
+    return { hour, minute };
+  }
+
+  let lastPolledDeepLink = "";
+  let lastPolledDeepLinkAt = 0;
+  function pollPendingNativeDeepLink() {
+    try {
+      const url = window.TalkWidgetBridge?.consumePendingDeepLink?.();
+      const clean = String(url || "").trim();
+      if (!clean) return;
+      const now = Date.now();
+      if (clean === lastPolledDeepLink && now - lastPolledDeepLinkAt < 1500) return;
+      lastPolledDeepLink = clean;
+      lastPolledDeepLinkAt = now;
+      handleIncomingAppUrl(clean);
+    } catch (_) { /* ignore */ }
+  }
+
+  window.TALK_NATIVE_WIDGET = {
+    isAvailable: () => Boolean(window.TalkWidgetBridge && typeof window.TalkWidgetBridge.pushSnapshot === "function"),
+    pushSnapshot(snapshotObj) {
+      if (!window.TalkWidgetBridge?.pushSnapshot || !snapshotObj) return false;
+      try {
+        window.TalkWidgetBridge.pushSnapshot(JSON.stringify(snapshotObj));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    },
+    syncNotification({ enabled = false, time = "08:00" } = {}) {
+      if (!window.TalkWidgetBridge?.syncNotificationConfig) return "unavailable";
+      const { hour, minute } = parseNotifyTimeParts(time);
+      try {
+        return String(window.TalkWidgetBridge.syncNotificationConfig(Boolean(enabled), hour, minute) || "ok");
+      } catch (_) {
+        return "error";
+      }
+    },
+    sendTestNotification() {
+      if (!window.TalkWidgetBridge?.sendTestNotification) return "unavailable";
+      try {
+        return String(window.TalkWidgetBridge.sendTestNotification() || "ok");
+      } catch (_) {
+        return "error";
+      }
+    },
+    getBoundBookId() {
+      try {
+        return String(window.TalkWidgetBridge?.getBoundBookId?.() || "");
+      } catch (_) {
+        return "";
+      }
+    },
+    setBoundBook(bookId = "") {
+      try {
+        window.TalkWidgetBridge?.setBoundBook?.(String(bookId || ""));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    },
+    getNotificationPermission() {
+      try {
+        return String(window.TalkWidgetBridge?.getNotificationPermissionState?.() || "granted");
+      } catch (_) {
+        return "unknown";
+      }
+    }
+  };
+
   // Sync Android StatusBar + transparent bottom gesture bar with active talk. theme.
   function syncStatusBar() {
     const theme = window.TALK_THEME?.current?.();
@@ -98,6 +191,7 @@
     window.clearTimeout(resumeTimer);
     resumeTimer = window.setTimeout(() => {
       syncStatusBar();
+      pollPendingNativeDeepLink();
       const target = document.body;
       // Only force the opacity flush after a real stay in the background; short
       // blips (permission dialogs, notification shade) would otherwise flicker.
@@ -116,13 +210,19 @@
     }, 32);
   }
 
-  // Handle Android deep-link OAuth return (e.g. app.wundermiku.talk://oauth-callback?access_token=...)
+  // Handle Android deep-link OAuth return & widget/notification launches
   function handleIncomingAppUrl(rawUrl) {
     const url = String(rawUrl || "").trim();
     if (!url) return;
     if (url.includes("oauth-callback") || url.includes("access_token=") || url.includes("state=talk-gdrive-sync")) {
       window.__TALK_PENDING_OAUTH_URL__ = url;
       window.dispatchEvent(new CustomEvent("talk:oauth-callback", { detail: { url } }));
+      return;
+    }
+    const widgetLink = parseWidgetDeepLink(url);
+    if (widgetLink) {
+      window.__TALK_PENDING_DEEPLINK__ = widgetLink;
+      window.dispatchEvent(new CustomEvent("talk:native-deeplink", { detail: widgetLink }));
     }
   }
 
@@ -155,9 +255,14 @@
     if (event.persisted) kickRepaint();
   });
   window.addEventListener("talk:native-resume", kickRepaint);
+  window.addEventListener("talk:native-deeplink-url", (event) => {
+    handleIncomingAppUrl(event?.detail?.url);
+    kickRepaint();
+  });
 
   window.addEventListener("DOMContentLoaded", () => {
     syncStatusBar();
+    pollPendingNativeDeepLink();
     const obs = new MutationObserver(syncStatusBar);
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   });

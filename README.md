@@ -11,7 +11,7 @@
 ![backend](https://img.shields.io/badge/backend-none-0969da?style=flat-square)
 ![protocols](https://img.shields.io/badge/API-OpenAI%20%7C%20Claude%20%7C%20Gemini-1b4332?style=flat-square)
 ![themes](https://img.shields.io/badge/themes-8%20light%20%2B%20Nocturne%20dark-171813?style=flat-square)
-![tests](https://img.shields.io/badge/tests-19%20suites%20%C2%B7%20140%20offline-4c7a34?style=flat-square)
+![tests](https://img.shields.io/badge/tests-20%20suites%20%C2%B7%20143%20offline-4c7a34?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-555555?style=flat-square)
 
 <br>
@@ -182,6 +182,7 @@ python3 -m http.server 8080
 ### Android 原生包（Capacitor）
 
 - **自动构建**：仓库内置 [`.github/workflows/android-apk.yml`](.github/workflows/android-apk.yml)，可直接在 GitHub Actions 构建并发布 Android APK（在 [Releases](https://github.com/WunderMiku/talk/releases) 下载）。
+- **原生桌面小组件与早安推送**：APK 内置**每日词句 + 学习统计卡片**（每日一词 / 每日一句切换）与**单实例可绑定词册卡片**（按小组件独立绑定一本词册、大字翻词卡配 `‹ / ›` 切词，长按或点书名随时换册），配色自动跟随当前主题；支持在 **设置 → 阅读** 开启每日一词早安本地推送并自定义时间，点击小组件或通知直达对应词条/句子/词册。
 - **本地准备**：
   ```bash
   npm install
@@ -222,12 +223,12 @@ js/native-bridge.js       Capacitor Android 原生返回键、状态栏与恢复
 js/core/                  通用工具、图标、脱敏诊断日志与 data-action 分发器
 js/storage/               AES-GCM 密钥封存、设置/历史、通用 IndexedDB KV、词条/句子统一双语缓存与云同步引擎
 js/model/                 流式 JSON 预览、行内锚点、数据归一化与查询编排
-js/features/              朗读（原生 / Qwen）、主题词展、每日一词、RSS 订阅、造句诊脉、词册速刷与 0-Token 语境刷词、全局长按语境气泡与 1080px 分享图
+js/features/              朗读（原生 / Qwen）、主题词展、每日一词、RSS 订阅、造句诊脉、词册速刷与 0-Token 语境刷词、全局长按语境气泡、Android 桌面小组件快照与 1080px 分享图
 js/views/                 首页、单词/意群/句子/寻词/翻译/语境刷词视图、多层探索栈、历史书库（内联管理）与四页签设置
 sw.js                     PWA App-Shell Service Worker（自动预缓存全部 ESM 子模块）
 vendor/                   随仓库提交的运行依赖（idb、Lenis、html-to-image）
-scripts/                  build-web.mjs / bump-build.mjs / setup-android-native.mjs / gen-native-floor.mjs / fetch-assets.sh / screenshots.mjs
-tests/                    单元测试 + Playwright 离线端到端测试套件（19 组 140 例，内置同源 Mock 模型服务）
+scripts/                  build-web.mjs / bump-build.mjs / setup-android-native.mjs / setup-android-widgets.mjs / gen-native-floor.mjs / fetch-assets.sh / screenshots.mjs
+tests/                    单元测试 + Playwright 离线端到端测试套件（20 组 143 例，内置同源 Mock 模型服务）
 docs/ARCHITECTURE.md      分层架构、导航回退栈、7-IndexedDB 缓存与数据结构设计说明
 docs/TESTING.md           测试套件清单与编写指南
 ```

@@ -80,6 +80,7 @@ import { createPracticeFeature } from "./features/practice.js";
 import { createWordbookBatchLoader } from "./features/wordbook-batch.js";
 import { createRssService, formatRssDate } from "./features/rss.js";
 import { createContextBubble } from "./features/context-bubble.js";
+import { buildWidgetSnapshot, normalizeDailyNotifyTime } from "./features/widget-snapshot.js";
 import { createTranslatorView } from "./views/translator.js";
 import { createStatusViews } from "./views/status.js";
 import { createWordView } from "./views/word.js";
@@ -99,7 +100,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "389"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "390"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -321,10 +322,58 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     wordCacheEstimate,
     cachedWordRecords,
     applyCacheDisplay,
-    refreshCacheBorders,
+    refreshCacheBorders: rawRefreshCacheBorders,
     updateCacheCorner,
     hideCacheCorner
   } = cacheStore;
+
+  let widgetSyncTimer = 0;
+  function collectWidgetSnapshot() {
+    return buildWidgetSnapshot({
+      lang: window.TALK_I18N?.lang || state.settings?.lang || "zh",
+      themeId: window.TALK_THEME?.current?.().id || "paper",
+      wordbooks: window.TALK_WORDBOOKS?.listBooks?.() || [],
+      cachedWords: cachedWordRecords(),
+      cachedSentences: [...sentenceCache.values()],
+      lookupChunk: (phrase) => cacheGetChunk(phrase),
+      builtinWords: DATA.words || {},
+      builtinSentences: DATA.sentences || [],
+      builtinDailyKeys: DATA.dailyWords || [],
+      readerDocCount: window.TALK_READER?.getDocCount?.() || 0,
+      boundBookId: state.settings?.widgetBoundBookId || window.TALK_NATIVE_WIDGET?.getBoundBookId?.() || ""
+    });
+  }
+
+  function syncNativeWidgetSnapshot({ immediate = false } = {}) {
+    const hasNative = Boolean(window.TALK_NATIVE_WIDGET?.isAvailable?.());
+    const hasHook = typeof window.__TALK_WIDGET_HOOK__ === "function";
+    if (!hasNative && !hasHook) return;
+    window.clearTimeout(widgetSyncTimer);
+    const flush = () => {
+      widgetSyncTimer = 0;
+      try {
+        const snapshot = collectWidgetSnapshot();
+        if (hasNative) window.TALK_NATIVE_WIDGET.pushSnapshot(snapshot);
+        if (hasHook) window.__TALK_WIDGET_HOOK__(snapshot);
+      } catch (error) {
+        console.warn("Widget snapshot sync skipped.", error);
+      }
+    };
+    if (immediate) flush();
+    else widgetSyncTimer = window.setTimeout(flush, 500);
+  }
+
+  function syncNativeNotificationSchedule() {
+    if (!window.TALK_NATIVE_WIDGET?.isAvailable?.()) return;
+    const enabled = Boolean(state.settings?.dailyNotifyEnabled);
+    const time = normalizeDailyNotifyTime(state.settings?.dailyNotifyTime || "08:00");
+    window.TALK_NATIVE_WIDGET.syncNotification({ enabled, time });
+  }
+
+  function refreshCacheBorders(...args) {
+    rawRefreshCacheBorders(...args);
+    syncNativeWidgetSnapshot();
+  }
 
   const lookup = createLookupService({
     state,
@@ -722,10 +771,31 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     rssService,
     onCloudSyncChanged: updateCloudCorner,
     onLangChange: handleLanguageSwitch,
+    onSettingsCommitted: (nextSettings) => {
+      syncNativeWidgetSnapshot({ immediate: true });
+      syncNativeNotificationSchedule();
+      if (nextSettings?.dailyNotifyEnabled && window.TALK_NATIVE_WIDGET?.isAvailable?.()) {
+        const perm = window.TALK_NATIVE_WIDGET.getNotificationPermission();
+        if (perm === "denied") {
+          toast("请在系统设置中为 talk. 开启通知权限");
+        }
+      }
+    },
+    onDailyNotifyTest: () => {
+      if (!window.TALK_NATIVE_WIDGET?.isAvailable?.()) {
+        toast("仅在 Android APK 中支持本地系统通知");
+        return;
+      }
+      syncNativeWidgetSnapshot({ immediate: true });
+      const res = window.TALK_NATIVE_WIDGET.sendTestNotification();
+      if (res === "ok") toast("已发送今日一词测试通知");
+      else if (res === "permission_requested") toast("请在系统弹窗中允许通知权限");
+      else toast("请在系统设置中为 talk. 开启通知权限");
+    },
     toast
   });
   settingsSheetRef = settingsSheet;
-  const { scheduleSettingsCommit } = settingsSheet;
+  const { scheduleSettingsCommit, commitSettingsDraft } = settingsSheet;
 
   let historySheet = null;
   const wordbookBatchLoader = createWordbookBatchLoader({
@@ -2809,6 +2879,29 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         state.settings = { ...(state.settings || {}), l2First: Boolean(state.draft.l2First) };
         applyL2FirstMode();
       }
+      if (key === "dailyNotifyTime") {
+        const rawTime = String(target.value || "").trim();
+        const isCompleteTime = /^\d{1,2}:\d{2}$/.test(rawTime);
+        if (!isCompleteTime && event.type !== "change") return;
+        const normalizedTime = normalizeDailyNotifyTime(rawTime);
+        state.draft.dailyNotifyTime = normalizedTime;
+        $$('[data-action="daily-notify-time"]').forEach((btn) => {
+          const active = btn.dataset.time === normalizedTime;
+          btn.classList.toggle("active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+        commitSettingsDraft();
+        return;
+      }
+      if (key === "dailyNotifyEnabled") {
+        commitSettingsDraft();
+        return;
+      }
+      if (key === "widgetBoundBookId") {
+        window.TALK_NATIVE_WIDGET?.setBoundBook?.(String(state.draft.widgetBoundBookId || ""));
+        commitSettingsDraft();
+        return;
+      }
       if (key === "reverseMaxTokens") {
         let value = Number(target.value) || 1500;
         for (const stop of [1000, 2000]) {
@@ -3359,6 +3452,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       if (document.visibilityState === "visible") {
         updateCloudCorner();
         scheduleDailyEdition({ delayMs: 600 });
+        syncNativeWidgetSnapshot();
       }
     });
     window.setInterval(updateCloudCorner, 60_000);
@@ -3368,6 +3462,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     rssService.init();
     await window.TALK_WORDBOOKS?.initStore?.(state.saved);
     window.addEventListener("talk:saved-changed", syncAllSaveButtons);
+    window.addEventListener("talk:saved-changed", () => syncNativeWidgetSnapshot());
+    window.addEventListener("talk:reader-docs-changed", () => syncNativeWidgetSnapshot());
+    window.addEventListener("talk:native-resume", () => syncNativeWidgetSnapshot());
     syncSavedFromWordbooks();
     await initThemeStore();
     applyCacheDisplay();
@@ -3680,10 +3777,93 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     history.replaceState({ route: initial, depth: 0 }, "", routeHash(initial));
     setupReveal();
     renderRoute(initial, "forward", { instant: true });
+    let lastDeepLinkKey = "";
+    let lastDeepLinkAt = 0;
+    function handleNativeDeepLink(detail) {
+      if (!detail || typeof detail !== "object") return false;
+      const key = String(detail.rawUrl || `${detail.kind || ""}|${detail.id || ""}|${detail.q || ""}|${detail.bookId || ""}`).trim();
+      const now = Date.now();
+      if (key && key === lastDeepLinkKey && now - lastDeepLinkAt < 1500) return false;
+      lastDeepLinkKey = key;
+      lastDeepLinkAt = now;
+
+      const kind = String(detail.kind || "home").toLowerCase();
+      const q = String(detail.q || "").trim();
+      const id = String(detail.id || "").trim();
+      const bookId = String(detail.bookId || "").trim();
+
+      contextBubble?.hide?.();
+      closeAllWordLayers({ immediate: true });
+      if (state.workspaceOpen) closeTranslationWorkspace({ immediate: true });
+      if (window.TALK_READER?.isDocOpen?.()) {
+        window.TALK_READER.closeDoc?.({ immediate: true });
+      }
+      closeSheet({ immediate: true });
+
+      if (kind === "word" && q) {
+        openWordRoute(q);
+        return true;
+      }
+      if (kind === "chunk" && q) {
+        runSearch(q, "chunk");
+        return true;
+      }
+      if (kind === "sentence") {
+        if (id) {
+          const hit = DATA.sentences.find((item) => item.id === id);
+          if (hit) {
+            addHistory("sentence", hit.text);
+            navigate({ name: "sentence", id: hit.id, result: hit });
+            return true;
+          }
+        }
+        if (q) {
+          runSearch(q, "sentence");
+          return true;
+        }
+      }
+      if (kind === "wordbook") {
+        const books = window.TALK_WORDBOOKS?.listBooks?.() || [];
+        const targetBook = bookId && books.find((b) => b.id === bookId);
+        if (targetBook && typeof historySheet?.restoreSheetOrigin === "function") {
+          historySheet.restoreSheetOrigin({
+            type: "history",
+            tab: "wordbooks",
+            wordbookSubTab: "books",
+            bookId: targetBook.id
+          });
+          return true;
+        }
+        openHistorySheet("wordbooks");
+        if (bookId && !targetBook) {
+          toast("未在词库中找到该词册，已打开全部词册");
+        }
+        return true;
+      }
+      navigate({ name: "home" });
+      return true;
+    }
+
+    window.addEventListener("talk:native-deeplink", (event) => {
+      handleNativeDeepLink(event?.detail);
+    });
+    window.addEventListener("talk:notify-permission", (event) => {
+      const granted = Boolean(event?.detail?.granted);
+      toast(granted ? "已开启每日一词通知权限" : "请在系统设置中为 talk. 开启通知权限");
+    });
+
     setupSmoothScroll();
     registerServiceWorker();
     void rssService.refreshPinnedIfStale();
     scheduleDailyEdition({ delayMs: 1200 });
+    syncNativeWidgetSnapshot({ immediate: true });
+    syncNativeNotificationSchedule();
+    void window.TALK_READER?.refreshDocCount?.().then(() => syncNativeWidgetSnapshot());
+    if (window.__TALK_PENDING_DEEPLINK__) {
+      const pendingLink = window.__TALK_PENDING_DEEPLINK__;
+      window.__TALK_PENDING_DEEPLINK__ = null;
+      handleNativeDeepLink(pendingLink);
+    }
 
     // Expose a tiny debugging surface for the design review.
     window.TALK_APP = {
@@ -3695,6 +3875,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       },
       search: (query, mode = "auto") => runSearch(query, mode),
       ensureDailySalon: (opts) => ensureDailyEdition(opts),
+      buildWidgetSnapshot: collectWidgetSnapshot,
+      handleDeepLink: handleNativeDeepLink,
       wordCacheStats,
       exportWordCache,
       state
@@ -3809,6 +3991,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     try {
       applyContentCopy();
       refreshThemedPage();
+      syncNativeWidgetSnapshot();
     } catch (_) { /* ignore before mount */ }
   });
 

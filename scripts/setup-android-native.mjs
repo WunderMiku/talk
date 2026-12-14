@@ -11,9 +11,12 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { setupAndroidWidgets } from "./setup-android-widgets.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ANDROID = path.join(ROOT, "android");
+const ANDROID = process.env.TALK_ANDROID_DIR
+  ? path.resolve(process.env.TALK_ANDROID_DIR)
+  : path.join(ROOT, "android");
 
 if (!existsSync(ANDROID)) {
   console.error("android/ directory not found. Run `npx cap add android` first.");
@@ -69,13 +72,21 @@ if (!manifest.includes("custom_url_scheme")) {
   console.log("Patched AndroidManifest.xml (custom_url_scheme OAuth callback intent-filter)");
 }
 
-// 2. MainActivity.java — transparent bottom gesture bar + IME-aware safe-area insets + PrintManager bridge
+// 1b. Android home screen widgets (Daily Word/Quote + per-widget bindable Wordbook card) & morning push
+await setupAndroidWidgets({ androidDir: ANDROID });
+console.log("Injected Android home screen widgets & morning daily word notifications");
+
+// 2. MainActivity.java — transparent bottom gesture bar + IME-aware safe-area insets + PrintManager + Widget bridges
 const mainActPath = path.join(ANDROID, "app/src/main/java/app/wundermiku/talk/MainActivity.java");
 if (existsSync(mainActPath)) {
   const javaCode = `package app.wundermiku.talk;
 
+import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
@@ -87,22 +98,29 @@ import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.core.app.ActivityCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
+    private static final int REQ_POST_NOTIFICATIONS = 9101;
     private int lastBottomDp = -1;
     private int lastTopDp = -1;
     private int lastImeDp = -1;
     private boolean lastImeOpen = false;
+    private volatile String pendingDeepLinkUrl = "";
+    private volatile boolean pendingTestNotifyAfterPerm = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        TalkDailyNotifyScheduler.ensureChannel(this);
+        captureDeepLinkIntent(getIntent());
 
         Window window = getWindow();
         WindowCompat.setDecorFitsSystemWindows(window, false);
@@ -156,6 +174,56 @@ public class MainActivity extends BridgeActivity {
             wv.addJavascriptInterface(new TalkSystemBars(), "TalkSystemBars");
             wv.addJavascriptInterface(new TalkHaptics(), "TalkHaptics");
             wv.addJavascriptInterface(new TalkNativeMeta(), "TalkNativeMeta");
+            wv.addJavascriptInterface(new TalkWidgetBridge(), "TalkWidgetBridge");
+        }
+    }
+
+    @Override
+    public void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        captureDeepLinkIntent(intent);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_POST_NOTIFICATIONS) return;
+        boolean granted = grantResults != null && grantResults.length > 0
+            && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (granted) {
+            TalkDailyNotifyScheduler.scheduleNext(this);
+            if (pendingTestNotifyAfterPerm) {
+                pendingTestNotifyAfterPerm = false;
+                TalkDailyNotifyScheduler.postDailyNotification(this, true);
+            }
+        } else {
+            pendingTestNotifyAfterPerm = false;
+        }
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView != null) {
+            final String js = "window.dispatchEvent(new CustomEvent('talk:notify-permission',{detail:{granted:"
+                + (granted ? "true" : "false") + "}}));";
+            webView.post(() -> webView.evaluateJavascript(js, null));
+        }
+    }
+
+    private void captureDeepLinkIntent(Intent intent) {
+        if (intent == null) return;
+        String raw = intent.getStringExtra("talk_deeplink_url");
+        if (raw == null || raw.trim().isEmpty()) {
+            Uri data = intent.getData();
+            if (data != null) raw = data.toString();
+        }
+        if (raw == null || raw.trim().isEmpty()) return;
+        final String clean = raw.trim();
+        if (!clean.contains("://open") && !clean.contains("kind=")) return;
+        pendingDeepLinkUrl = clean;
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView != null) {
+            final String js = "window.dispatchEvent(new CustomEvent('talk:native-deeplink-url',{detail:{url:"
+                + JSONObject.quote(clean) + "}}));";
+            webView.post(() -> webView.evaluateJavascript(js, null));
         }
     }
 
@@ -277,6 +345,79 @@ public class MainActivity extends BridgeActivity {
                     .build();
                 pm.print(name, adapter, attrs);
             });
+        }
+    }
+
+    private class TalkWidgetBridge {
+        @JavascriptInterface
+        public void pushSnapshot(final String json) {
+            TalkWidgetStore.saveSnapshot(MainActivity.this, json);
+            TalkWidgetStore.refreshAllWidgets(MainActivity.this);
+            if (TalkWidgetStore.isNotifyEnabled(MainActivity.this)) {
+                TalkDailyNotifyScheduler.scheduleNext(MainActivity.this);
+            }
+        }
+
+        @JavascriptInterface
+        public void setBoundBook(final String bookId) {
+            TalkWidgetStore.setDefaultBoundBook(MainActivity.this, bookId);
+        }
+
+        @JavascriptInterface
+        public String syncNotificationConfig(final boolean enabled, final int hour, final int minute) {
+            TalkWidgetStore.saveNotificationConfig(MainActivity.this, enabled, hour, minute);
+            if (!enabled) {
+                TalkDailyNotifyScheduler.scheduleNext(MainActivity.this);
+                return "disabled";
+            }
+            if (TalkDailyNotifyScheduler.hasNotificationPermission(MainActivity.this)) {
+                TalkDailyNotifyScheduler.scheduleNext(MainActivity.this);
+                return "ok";
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runOnUiThread(() -> ActivityCompat.requestPermissions(
+                    MainActivity.this,
+                    new String[] { Manifest.permission.POST_NOTIFICATIONS },
+                    REQ_POST_NOTIFICATIONS
+                ));
+                return "permission_requested";
+            }
+            return "denied";
+        }
+
+        @JavascriptInterface
+        public String sendTestNotification() {
+            if (TalkDailyNotifyScheduler.hasNotificationPermission(MainActivity.this)) {
+                TalkDailyNotifyScheduler.postDailyNotification(MainActivity.this, true);
+                return "ok";
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pendingTestNotifyAfterPerm = true;
+                runOnUiThread(() -> ActivityCompat.requestPermissions(
+                    MainActivity.this,
+                    new String[] { Manifest.permission.POST_NOTIFICATIONS },
+                    REQ_POST_NOTIFICATIONS
+                ));
+                return "permission_requested";
+            }
+            return "denied";
+        }
+
+        @JavascriptInterface
+        public String getBoundBookId() {
+            return TalkWidgetStore.getDefaultBoundBookId(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public String getNotificationPermissionState() {
+            return TalkDailyNotifyScheduler.hasNotificationPermission(MainActivity.this) ? "granted" : "denied";
+        }
+
+        @JavascriptInterface
+        public String consumePendingDeepLink() {
+            String url = pendingDeepLinkUrl;
+            pendingDeepLinkUrl = "";
+            return url != null ? url : "";
         }
     }
 }

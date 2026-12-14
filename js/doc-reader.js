@@ -738,6 +738,12 @@ A more mature generation of tools will learn when to get out of the way—and wh
     return entryHtml + modalHtml;
   }
 
+  function setRecentDocs(docs) {
+    readerState.recentDocs = Array.isArray(docs) ? docs : [];
+    try { window.dispatchEvent(new CustomEvent("talk:reader-docs-changed")); } catch (_) { /* no-op */ }
+    return readerState.recentDocs;
+  }
+
   function renderRssReaderBarHtml() {
     const feeds = bridge()?.getRssFeeds?.() || [];
     if (!feeds.length) return "";
@@ -824,6 +830,12 @@ A more mature generation of tools will learn when to get out of the way—and wh
       </div>`;
 
     return entryHtml + modalHtml;
+  }
+
+  function setRecentDocs(docs) {
+    readerState.recentDocs = Array.isArray(docs) ? docs : [];
+    try { window.dispatchEvent(new CustomEvent("talk:reader-docs-changed")); } catch (_) { /* no-op */ }
+    return readerState.recentDocs;
   }
 
   function renderRecentDocsHtml() {
@@ -2448,7 +2460,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
     }
 
     void dbListDocs().then((docs) => {
-      readerState.recentDocs = docs;
+      setRecentDocs(docs);
       const screen = document.getElementById("screen");
       const slot = screen?.dataset?.page === "reader" ? screen.querySelector("#reader-recent-slot") : null;
       if (slot) {
@@ -2635,7 +2647,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
         readerState.overview = ov;
         readerState.overviewState = "done";
         await dbPutDoc(withDocOverviewForLang({ ...(cachedDoc || doc), ...doc, level, updatedAt: Date.now() }, ov));
-        readerState.recentDocs = await dbListDocs();
+        setRecentDocs(await dbListDocs());
         renderIntoScreen();
       } catch (err) {
         if (err?.name === "AbortError" || seq !== readerState.runSeq || readerState.view !== "doc") return;
@@ -2645,7 +2657,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
       }
     } else {
       await dbPutDoc(withDocOverviewForLang({ ...(cachedDoc || doc), ...doc, level, updatedAt: Date.now() }, readerState.overview));
-      readerState.recentDocs = await dbListDocs();
+      setRecentDocs(await dbListDocs());
     }
 
     // Stage B: Concurrent block processing (MAX_CONCURRENCY = 3)
@@ -3487,7 +3499,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
           readerState.overview = null;
           readerState.blockResults.clear();
         }
-        readerState.recentDocs = await dbListDocs();
+        setRecentDocs(await dbListDocs());
         renderIntoScreen();
         bridge()?.toast?.("已删除该篇精读缓存");
       } else if (act === "clear-recent") {
@@ -3495,7 +3507,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
         readerState.doc = null;
         readerState.overview = null;
         readerState.blockResults.clear();
-        readerState.recentDocs = [];
+        setRecentDocs([]);
         renderIntoScreen();
         bridge()?.toast?.("已清空本地精读库");
       } else if (act === "back-input") {
@@ -3886,6 +3898,8 @@ A more mature generation of tools will learn when to get out of the way—and wh
 
   /* ---------- Public Hooks for app.js ---------- */
   window.TALK_READER = {
+    getDocCount: () => (Array.isArray(readerState.recentDocs) ? readerState.recentDocs.length : 0),
+    refreshDocCount: async () => setRecentDocs(await dbListDocs()).length,
     isDocOpen: () => readerState.view === "doc",
     hasOpenModal: () => hasOpenReaderModal(),
     closeAllModals: () => closeAllReaderModals(),
@@ -3937,7 +3951,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
         .map((d) => `${d.docHash}:${d.updatedAt || 0}:${d.wordCount || 0}:${d.overview?.titleZh || d.title || ""}`)
         .join("|");
       const docs = await dbListDocs();
-      readerState.recentDocs = docs;
+      setRecentDocs(docs);
       const nextSig = docs
         .map((d) => `${d.docHash}:${d.updatedAt || 0}:${d.wordCount || 0}:${d.overview?.titleZh || d.title || ""}`)
         .join("|");
@@ -3987,7 +4001,7 @@ A more mature generation of tools will learn when to get out of the way—and wh
           try { await db.put("blocks", blk); } catch (_) { /* no-op */ }
         }
       }
-      readerState.recentDocs = await dbListDocs();
+      setRecentDocs(await dbListDocs());
       renderIntoScreen();
       return { docs: docs.length, blocks: blocks.length };
     },

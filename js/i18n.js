@@ -1243,7 +1243,24 @@
     "正在测试…": "Testing…",
     "正在请求 Qwen 语音…": "Requesting Qwen TTS…",
     "正在使用设备系统语音": "Using device system speech",
-    "Qwen 语音已就绪": "Qwen TTS ready"
+    "Qwen 语音已就绪": "Qwen TTS ready",
+    "桌面小组件与早安推送": "Home widgets & morning push",
+    "APK · 离线": "APK · Offline",
+    "每日一词早安推送": "Morning daily word notification",
+    "默认关闭；开启后每天按设定时间发送本地通知，点通知直达词条（离线可用）": "Off by default; sends an offline local notification daily at your chosen time and opens the entry on tap",
+    "推送时间": "Delivery time",
+    "默认 08:00 · 到点推送当日词条与核心释义": "Default 08:00 · Sends today’s word and core gloss",
+    "发送测试通知": "Send test notification",
+    "桌面词册卡默认书库": "Default wordbook for widget",
+    "新添加词册小组件的默认书库；每个小组件可长按或点书名独立换册，并用 ‹ / › 翻词": "Default deck for new wordbook widgets; long-press or tap the book name on any widget to switch decks and flip cards with ‹ / ›",
+    "自动（首个非空词册）": "Auto (first non-empty deck)",
+    "当前为网页环境：偏好会保存，安装 Android APK 后自动启用桌面小组件与本地早安通知。": "Web preview: preferences are saved; Android homescreen widgets and local morning notifications activate in the APK.",
+    "已发送今日一词测试通知": "Test daily word notification sent",
+    "请在系统弹窗中允许通知权限": "Please allow notifications in the system prompt",
+    "请在系统设置中为 talk. 开启通知权限": "Please enable notifications for talk. in Android settings",
+    "仅在 Android APK 中支持本地系统通知": "Local system notifications are only supported in the Android APK",
+    "未在词库中找到该词册，已打开全部词册": "Deck not found — opened all wordbooks",
+    "已开启每日一词通知权限": "Daily word notifications enabled"
   };
 
   // Reverse lookup is only a fallback for nodes that were never translated by

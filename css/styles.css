@@ -13262,6 +13262,50 @@ html[lang="en"] .translator-title em {
   border-color: var(--ink);
 }
 
+/* Settings -> Reading Native Widget & Morning Daily Word Notification card */
+.daily-notify-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.daily-notify-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.daily-notify-time-input,
+.widget-book-select {
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.widget-book-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.daily-notify-time-input:focus,
+.widget-book-select:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
+.daily-notify-hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .rss-feed-list {
   display: flex;
   flex-direction: column;
