@@ -353,7 +353,7 @@ icons/ css/ js/ vendor/ fonts/
 
 Android APK 通过 Capacitor + `.github/workflows/android-apk.yml` 自动打包，由 `scripts/setup-android-native.mjs`（联动 `scripts/setup-android-widgets.mjs`）注入局域网 HTTP 支持、`TalkPrintBridge`（让长文精读本 PDF 导出在 WebView 内调用系统打印服务）、`TalkWidgetBridge`（原生桌面小组件与早安本地推送同步）及启动图标：
 
-- **桌面小组件**：提供**每日词句 + 统计卡片**（`TalkDailyWidgetProvider`，支持每日一词 / 每日一句一键切换与 14 天离线日程）以及**单实例可绑定词册卡片**（`TalkWordbookWidgetProvider`，支持按小组件独立绑定一本词册、大字卡片配合 `‹ / ›` 翻词，长按重新配置或轻点书名打开 `TalkWordbookConfigActivity` 换册）；整体样式随当前主题（含 Nocturne 深夜模式）自动同步，点击直达对应词条、句子或词册。
+- **桌面小组件**：提供四款克制现代排版的小组件（均含高 DPI `previewImage` + `previewLayout` 预览缩略图）：**2×2 每日一词**（`TalkDailyCompactWidgetProvider`）、**4×2 每日词句 + 统计**（`TalkDailyWidgetProvider`，支持每日一词 / 每日一句切换，14 天离线队列无手动乱跳）以及 **2×2 / 4×2 单实例可绑定词册卡片**（`TalkWordbookCompactWidgetProvider` / `TalkWordbookWidgetProvider` + `TalkWordbookWidgetService`，按小组件独立绑定一本词册并支持直接上下滑动全幅大字卡片翻词，长按重新配置或轻点书名打开 `TalkWordbookConfigActivity` 换册）；整体样式随 9 套主题（含 elevated Nocturne 深夜模式）自动同步，点击直达对应词条、句子或词册。
 - **可选早安每日一词通知**：可在 **设置 → 阅读 → 桌面小组件与早安推送** 开启（默认关闭），自定义发送时间并支持测试通知；通过 `AlarmManager.setAndAllowWhileIdle` 与 `TalkDailyNotifyReceiver` 离线按时推送当日词条，点击直达词页。
 
 改前端资源或增删 `js/` 下的 ES 子模块后，运行一键脚本同步三处版本号与 `sw.js` 的 ESM 预缓存清单：

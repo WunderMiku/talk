@@ -767,7 +767,7 @@ export function createSettingsSheet({
         <div class="daily-notify-row">
           <div class="settings-row-label">
             <strong>桌面词册卡默认书库</strong>
-            <span>新添加词册小组件的默认书库；每个小组件可长按或点书名独立换册，并用 ‹ / › 翻词</span>
+            <span>新添加词册小组件（2×2 / 4×2）的默认书库；每个小组件可长按或点书名独立换册，并直接上下滑动翻词</span>
           </div>
           <select id="widget-bound-book-select" class="widget-book-select" data-setting="widgetBoundBookId" aria-label="小组件绑定词册">
             <option value="" ${!draft.widgetBoundBookId ? "selected" : ""}>自动（首个非空词册）</option>

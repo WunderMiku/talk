@@ -11,6 +11,6 @@ opencode.jsonc
 .env.*
 *.local
 secrets/
-android/
+/android/
 
 .local-keys/

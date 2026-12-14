@@ -47,7 +47,10 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
     t.expect(normalizeDailyNotifyTime("invalid")).toBe("08:00");
 
     t.expect(resolveWidgetTheme("nocturne").isDark).toBe(true);
+    t.expect(resolveWidgetTheme("nocturne").bg).toBe("#1c1e1c");
+    t.expect(Boolean(resolveWidgetTheme("nocturne").inkSoft)).toBe(true);
     t.expect(resolveWidgetTheme("paper").isDark).toBe(false);
+    t.expect(Boolean(resolveWidgetTheme("paper").inkSoft)).toBe(true);
     t.expect(resolveWidgetTheme("unknown-theme").id).toBe("paper");
 
     const snap = buildWidgetSnapshot({
@@ -165,17 +168,24 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
       t.expect(manifest.includes("android.permission.POST_NOTIFICATIONS")).toBe(true);
       t.expect(manifest.includes("android.permission.RECEIVE_BOOT_COMPLETED")).toBe(true);
       t.expect(manifest.includes("SCHEDULE_EXACT_ALARM")).toBe(false);
+      t.expect(manifest.match(/TalkDailyCompactWidgetProvider/g)?.length).toBe(1);
       t.expect(manifest.match(/TalkDailyWidgetProvider/g)?.length).toBe(1);
+      t.expect(manifest.match(/TalkWordbookCompactWidgetProvider/g)?.length).toBe(1);
       t.expect(manifest.match(/TalkWordbookWidgetProvider/g)?.length).toBe(1);
+      t.expect(manifest.match(/TalkWordbookWidgetService/g)?.length).toBe(1);
       t.expect(manifest.match(/TalkWordbookConfigActivity/g)?.length).toBe(1);
       t.expect(manifest.match(/TalkDailyNotifyReceiver/g)?.length).toBe(1);
+      t.expect(manifest.includes("android.permission.BIND_REMOTEVIEWS")).toBe(true);
       t.expect(manifest.includes("android.appwidget.action.APPWIDGET_CONFIGURE")).toBe(true);
 
       const javaFiles = [
         "MainActivity.java",
         "TalkWidgetStore.java",
         "TalkDailyWidgetProvider.java",
+        "TalkDailyCompactWidgetProvider.java",
         "TalkWordbookWidgetProvider.java",
+        "TalkWordbookCompactWidgetProvider.java",
+        "TalkWordbookWidgetService.java",
         "TalkWordbookConfigActivity.java",
         "TalkDailyNotifyScheduler.java",
         "TalkDailyNotifyReceiver.java"
@@ -192,11 +202,45 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
       t.expect(mainSrc.includes("TalkWidgetBridge")).toBe(true);
       t.expect(mainSrc.includes("setBoundBook")).toBe(true);
 
-      const wbInfo = fs.readFileSync(path.join(tmpRoot, "app/src/main/res/xml/talk_wordbook_widget_info.xml"), "utf8");
-      t.expect(wbInfo.includes('android:configure="app.wundermiku.talk.TalkWordbookConfigActivity"')).toBe(true);
-      t.expect(wbInfo.includes('android:widgetFeatures="reconfigurable|configuration_optional"')).toBe(true);
-      t.expect(fs.existsSync(path.join(tmpRoot, "app/src/main/res/layout/widget_talk_daily.xml"))).toBe(true);
-      t.expect(fs.existsSync(path.join(tmpRoot, "app/src/main/res/layout/widget_talk_wordbook.xml"))).toBe(true);
+      const dailyProv = fs.readFileSync(path.join(pkgDir, "TalkDailyWidgetProvider.java"), "utf8");
+      t.expect(dailyProv.includes("ACTION_NEXT_ITEM")).toBe(false);
+      t.expect(dailyProv.includes("↻")).toBe(false);
+
+      const wbProv = fs.readFileSync(path.join(pkgDir, "TalkWordbookWidgetProvider.java"), "utf8");
+      t.expect(wbProv.includes("new Intent(context, MainActivity.class)")).toBe(true);
+      t.expect(wbProv.includes("FLAG_MUTABLE")).toBe(true);
+      t.expect(wbProv.includes("setPendingIntentTemplate")).toBe(true);
+
+      const notifySrc = fs.readFileSync(path.join(pkgDir, "TalkDailyNotifyScheduler.java"), "utf8");
+      t.expect(notifySrc.includes('body.append("\\n")')).toBe(true);
+
+      for (const [xmlName, previewName, needsConfig] of [
+        ["talk_daily_compact_widget_info.xml", "preview_daily_2x2", false],
+        ["talk_daily_widget_info.xml", "preview_daily_4x2", false],
+        ["talk_wordbook_compact_widget_info.xml", "preview_wordbook_2x2", true],
+        ["talk_wordbook_widget_info.xml", "preview_wordbook_4x2", true]
+      ]) {
+        const xml = fs.readFileSync(path.join(tmpRoot, "app/src/main/res/xml", xmlName), "utf8");
+        t.expect(xml.includes(`android:previewImage="@drawable/${previewName}"`)).toBe(true);
+        t.expect(xml.includes("android:previewLayout=")).toBe(true);
+        t.expect(fs.existsSync(path.join(tmpRoot, "app/src/main/res/drawable-nodpi", `${previewName}.png`))).toBe(true);
+        if (needsConfig) {
+          t.expect(xml.includes('android:configure="app.wundermiku.talk.TalkWordbookConfigActivity"')).toBe(true);
+          t.expect(xml.includes('android:widgetFeatures="reconfigurable|configuration_optional"')).toBe(true);
+        }
+      }
+      for (const layoutName of [
+        "widget_talk_daily_compact.xml",
+        "widget_talk_daily.xml",
+        "widget_talk_wordbook_compact.xml",
+        "widget_talk_wordbook.xml",
+        "widget_talk_wordbook_item_compact.xml",
+        "widget_talk_wordbook_item.xml"
+      ]) {
+        const xml = fs.readFileSync(path.join(tmpRoot, "app/src/main/res/layout", layoutName), "utf8");
+        t.expect(xml.includes("点击看词 · 长按换册")).toBe(false);
+        t.expect(xml.includes("↻")).toBe(false);
+      }
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

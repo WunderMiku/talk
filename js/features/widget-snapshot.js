@@ -8,15 +8,15 @@
 import { pickDailyWord, localDateKey, isNonDerogatoryDailyWord } from "./daily-word.js";
 
 const WIDGET_THEME_PALETTES = {
-  still: { bg: "#fafaf9", card: "#ffffff", ink: "#141414", muted: "#6b6b68", accent: "#141414", accentBg: "#ecece8", border: "#e2e2dd", isDark: false },
-  paper: { bg: "#f3f0e7", card: "#fbf9f3", ink: "#171813", muted: "#717269", accent: "#557000", accentBg: "#e8f3b5", border: "#ddd8cb", isDark: false },
-  constructivist: { bg: "#f4ede2", card: "#fbf6ee", ink: "#191514", muted: "#6b5f58", accent: "#9e1f18", accentBg: "#f5d7d3", border: "#dfd3c3", isDark: false },
-  "swiss-lab": { bg: "#e7e3da", card: "#f5f2eb", ink: "#1a1917", muted: "#68645c", accent: "#8f451f", accentBg: "#edd9cc", border: "#d2ccc0", isDark: false },
-  "topo-acid": { bg: "#f4f4f2", card: "#ffffff", ink: "#141412", muted: "#666660", accent: "#6f6100", accentBg: "#f7f3a6", border: "#dcdcd6", isDark: false },
-  "archive-grid": { bg: "#f2f0ea", card: "#faf9f5", ink: "#151612", muted: "#68695f", accent: "#4f6500", accentBg: "#e4f2a6", border: "#d8d5cb", isDark: false },
-  "retro-stub": { bg: "#f1e6cb", card: "#f9f2df", ink: "#1d1a14", muted: "#6e6553", accent: "#2f6f6a", accentBg: "#d6e8e4", border: "#dccba7", isDark: false },
-  "folio-press": { bg: "#f6f1e6", card: "#fcf9f2", ink: "#1b1a16", muted: "#6b6659", accent: "#1c4a38", accentBg: "#dce9e2", border: "#e0d8c7", isDark: false },
-  nocturne: { bg: "#121412", card: "#1a1d1a", ink: "#ece8df", muted: "#9aa097", accent: "#7ecba5", accentBg: "#21362b", border: "#2b302b", isDark: true }
+  still: { bg: "#f9f9f7", card: "#ffffff", ink: "#141414", inkSoft: "#3a3a37", muted: "#757570", accent: "#141414", accentBg: "#ecece8", border: "#e6e6e1", isDark: false },
+  paper: { bg: "#f5f2ea", card: "#fbf9f3", ink: "#171813", inkSoft: "#42433b", muted: "#7c7d73", accent: "#4e6800", accentBg: "#e8f3b5", border: "#e2ddd0", isDark: false },
+  constructivist: { bg: "#f4ede2", card: "#fbf6ee", ink: "#191514", inkSoft: "#453d39", muted: "#776b63", accent: "#9e1f18", accentBg: "#f5d7d3", border: "#e2d6c7", isDark: false },
+  "swiss-lab": { bg: "#ebe7de", card: "#f5f2eb", ink: "#1a1917", inkSoft: "#44413c", muted: "#736e66", accent: "#8f451f", accentBg: "#edd9cc", border: "#d6d0c4", isDark: false },
+  "topo-acid": { bg: "#f4f4f1", card: "#ffffff", ink: "#141412", inkSoft: "#3e3e39", muted: "#72726b", accent: "#6b5d00", accentBg: "#f7f3a6", border: "#e1e1db", isDark: false },
+  "archive-grid": { bg: "#f2f0ea", card: "#faf9f5", ink: "#151612", inkSoft: "#3f4139", muted: "#74756a", accent: "#4c6200", accentBg: "#e4f2a6", border: "#dcd9cf", isDark: false },
+  "retro-stub": { bg: "#f1e7ce", card: "#f9f2df", ink: "#1d1a14", inkSoft: "#474136", muted: "#786e5c", accent: "#2b6b66", accentBg: "#d6e8e4", border: "#dfd0af", isDark: false },
+  "folio-press": { bg: "#f6f1e6", card: "#fcf9f2", ink: "#1b1a16", inkSoft: "#444139", muted: "#767063", accent: "#1c4a38", accentBg: "#dce9e2", border: "#e2dac9", isDark: false },
+  nocturne: { bg: "#1c1e1c", card: "#242724", ink: "#f2efe8", inkSoft: "#c9c6be", muted: "#8c9189", accent: "#86d4ad", accentBg: "#243a2e", border: "#2c302c", isDark: true }
 };
 
 function clip(text, max = 140) {
