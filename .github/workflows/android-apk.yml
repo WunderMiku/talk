@@ -2,12 +2,12 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, master, neo]
+    branches: [main, master]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
       channel:
-        description: "Optional APK suffix/channel (blank = auto from branch; e.g. neo)"
+        description: "Optional APK suffix/channel (blank = standard release build)"
         required: false
         default: ""
 
