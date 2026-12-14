@@ -210,19 +210,30 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
       t.expect(wbProv.includes("new Intent(context, MainActivity.class)")).toBe(true);
       t.expect(wbProv.includes("FLAG_MUTABLE")).toBe(true);
       t.expect(wbProv.includes("setPendingIntentTemplate")).toBe(true);
+      t.expect(wbProv.includes("OPTION_APPWIDGET_SIZES")).toBe(true);
+
+      const wbSvc = fs.readFileSync(path.join(pkgDir, "TalkWordbookWidgetService.java"), "utf8");
+      t.expect(wbSvc.includes("setViewLayoutHeight")).toBe(true);
+      t.expect(wbSvc.includes("repeatCount")).toBe(true);
+      t.expect(wbSvc.includes("widget_wb_item_card_bg")).toBe(true);
 
       const notifySrc = fs.readFileSync(path.join(pkgDir, "TalkDailyNotifyScheduler.java"), "utf8");
       t.expect(notifySrc.includes('body.append("\\n")')).toBe(true);
 
-      for (const [xmlName, previewName, needsConfig] of [
-        ["talk_daily_compact_widget_info.xml", "preview_daily_2x2", false],
-        ["talk_daily_widget_info.xml", "preview_daily_4x2", false],
-        ["talk_wordbook_compact_widget_info.xml", "preview_wordbook_2x2", true],
-        ["talk_wordbook_widget_info.xml", "preview_wordbook_4x2", true]
+      t.expect(fs.existsSync(path.join(tmpRoot, "app/src/main/res/drawable/bg_widget_inner_card.xml"))).toBe(true);
+      t.expect(fs.existsSync(path.join(tmpRoot, "app/src/main/res/layout/widget_talk_wordbook_loading.xml"))).toBe(true);
+
+      for (const [xmlName, previewName, needsConfig, isWide] of [
+        ["talk_daily_compact_widget_info.xml", "preview_daily_2x2", false, false],
+        ["talk_daily_widget_info.xml", "preview_daily_4x2", false, true],
+        ["talk_wordbook_compact_widget_info.xml", "preview_wordbook_2x2", true, false],
+        ["talk_wordbook_widget_info.xml", "preview_wordbook_4x2", true, true]
       ]) {
         const xml = fs.readFileSync(path.join(tmpRoot, "app/src/main/res/xml", xmlName), "utf8");
         t.expect(xml.includes(`android:previewImage="@drawable/${previewName}"`)).toBe(true);
-        t.expect(xml.includes("android:previewLayout=")).toBe(true);
+        t.expect(xml.includes('android:resizeMode="none"')).toBe(true);
+        if (isWide) t.expect(xml.includes('android:minWidth="300dp"')).toBe(true);
+        t.expect(xml.includes("android:previewLayout=")).toBe(!needsConfig);
         t.expect(fs.existsSync(path.join(tmpRoot, "app/src/main/res/drawable-nodpi", `${previewName}.png`))).toBe(true);
         if (needsConfig) {
           t.expect(xml.includes('android:configure="app.wundermiku.talk.TalkWordbookConfigActivity"')).toBe(true);
@@ -240,6 +251,16 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
         const xml = fs.readFileSync(path.join(tmpRoot, "app/src/main/res/layout", layoutName), "utf8");
         t.expect(xml.includes("点击看词 · 长按换册")).toBe(false);
         t.expect(xml.includes("↻")).toBe(false);
+        t.expect(xml.includes("widget_wb_item_divider")).toBe(false);
+      }
+      for (const itemXml of [
+        "widget_talk_daily_compact.xml",
+        "widget_talk_daily.xml",
+        "widget_talk_wordbook_item_compact.xml",
+        "widget_talk_wordbook_item.xml"
+      ]) {
+        const xml = fs.readFileSync(path.join(tmpRoot, "app/src/main/res/layout", itemXml), "utf8");
+        t.expect(xml.includes('android:autoSizeTextType="uniform"')).toBe(true);
       }
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });

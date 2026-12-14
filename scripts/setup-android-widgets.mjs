@@ -135,6 +135,16 @@ async function writeWidgetResources(resDir) {
   );
 
   await writeTextFile(
+    path.join(resDir, "drawable/bg_widget_inner_card.xml"),
+    `<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FFFFFFFF" />
+    <corners android:radius="16dp" />
+</shape>
+`
+  );
+
+  await writeTextFile(
     path.join(resDir, "drawable/ic_stat_talk.xml"),
     `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -158,12 +168,10 @@ async function writeWidgetResources(resDir) {
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="110dp"
     android:minHeight="110dp"
-    android:minResizeWidth="110dp"
-    android:minResizeHeight="110dp"
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
-    android:resizeMode="horizontal|vertical"
+    android:resizeMode="none"
     android:widgetCategory="home_screen"
     android:initialLayout="@layout/widget_talk_daily_compact"
     android:previewImage="@drawable/preview_daily_2x2"
@@ -176,14 +184,12 @@ async function writeWidgetResources(resDir) {
     path.join(resDir, "xml/talk_daily_widget_info.xml"),
     `<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="250dp"
+    android:minWidth="300dp"
     android:minHeight="110dp"
-    android:minResizeWidth="180dp"
-    android:minResizeHeight="110dp"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
-    android:resizeMode="horizontal|vertical"
+    android:resizeMode="none"
     android:widgetCategory="home_screen"
     android:initialLayout="@layout/widget_talk_daily"
     android:previewImage="@drawable/preview_daily_4x2"
@@ -198,16 +204,13 @@ async function writeWidgetResources(resDir) {
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="110dp"
     android:minHeight="110dp"
-    android:minResizeWidth="110dp"
-    android:minResizeHeight="110dp"
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
-    android:resizeMode="horizontal|vertical"
+    android:resizeMode="none"
     android:widgetCategory="home_screen"
     android:initialLayout="@layout/widget_talk_wordbook_compact"
     android:previewImage="@drawable/preview_wordbook_2x2"
-    android:previewLayout="@layout/widget_talk_wordbook_compact"
     android:configure="app.wundermiku.talk.TalkWordbookConfigActivity"
     android:widgetFeatures="reconfigurable|configuration_optional"
     android:description="@string/widget_wordbook_compact_desc" />
@@ -218,18 +221,15 @@ async function writeWidgetResources(resDir) {
     path.join(resDir, "xml/talk_wordbook_widget_info.xml"),
     `<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="250dp"
+    android:minWidth="300dp"
     android:minHeight="110dp"
-    android:minResizeWidth="180dp"
-    android:minResizeHeight="110dp"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
-    android:resizeMode="horizontal|vertical"
+    android:resizeMode="none"
     android:widgetCategory="home_screen"
     android:initialLayout="@layout/widget_talk_wordbook"
     android:previewImage="@drawable/preview_wordbook_4x2"
-    android:previewLayout="@layout/widget_talk_wordbook"
     android:configure="app.wundermiku.talk.TalkWordbookConfigActivity"
     android:widgetFeatures="reconfigurable|configuration_optional"
     android:description="@string/widget_wordbook_desc" />
@@ -301,6 +301,24 @@ async function writeDailyLayouts(resDir) {
             <TextView
                 android:id="@+id/widget_title"
                 android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:autoSizeMaxTextSize="25sp"
+                android:autoSizeMinTextSize="13sp"
+                android:autoSizeStepGranularity="1sp"
+                android:autoSizeTextType="uniform"
+                android:ellipsize="end"
+                android:fontFamily="serif"
+                android:gravity="center_vertical|start"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.025"
+                android:maxLines="1"
+                android:text="serendipity"
+                android:textSize="25sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_title_multi"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:fontFamily="serif"
@@ -308,9 +326,9 @@ async function writeDailyLayouts(resDir) {
                 android:letterSpacing="-0.025"
                 android:lineSpacingMultiplier="1.08"
                 android:maxLines="2"
-                android:text="serendipity"
-                android:textSize="25sp"
-                android:textStyle="bold" />
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/widget_sub"
@@ -439,16 +457,34 @@ async function writeDailyLayouts(resDir) {
                 <TextView
                     android:id="@+id/widget_title"
                     android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:autoSizeMaxTextSize="34sp"
+                    android:autoSizeMinTextSize="16sp"
+                    android:autoSizeStepGranularity="1sp"
+                    android:autoSizeTextType="uniform"
+                    android:ellipsize="end"
+                    android:fontFamily="serif"
+                    android:gravity="center_vertical|start"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.025"
+                    android:maxLines="1"
+                    android:text="serendipity"
+                    android:textSize="34sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_title_multi"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:fontFamily="serif"
                     android:includeFontPadding="false"
                     android:letterSpacing="-0.025"
-                    android:lineSpacingMultiplier="1.08"
-                    android:maxLines="2"
-                    android:text="serendipity"
-                    android:textSize="34sp"
-                    android:textStyle="bold" />
+                    android:lineSpacingMultiplier="1.12"
+                    android:maxLines="3"
+                    android:textSize="19sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/widget_sub"
@@ -471,18 +507,6 @@ async function writeDailyLayouts(resDir) {
                     android:maxLines="2"
                     android:text="意外发现美好事物的运气"
                     android:textSize="15.5sp" />
-
-                <TextView
-                    android:id="@+id/widget_example"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="5dp"
-                    android:ellipsize="end"
-                    android:fontFamily="serif"
-                    android:lineSpacingMultiplier="1.22"
-                    android:maxLines="2"
-                    android:textSize="12.5sp"
-                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
 
@@ -522,16 +546,18 @@ async function writeWordbookLayouts(resDir) {
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingStart="17dp"
-        android:paddingTop="15dp"
-        android:paddingEnd="17dp"
-        android:paddingBottom="12dp">
+        android:paddingStart="14dp"
+        android:paddingTop="13dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="10dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="3dp"
+            android:paddingEnd="3dp">
 
             <LinearLayout
                 android:id="@+id/widget_wb_book_btn"
@@ -611,16 +637,18 @@ async function writeWordbookLayouts(resDir) {
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingStart="20dp"
-        android:paddingTop="16dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="12dp">
+        android:paddingStart="16dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="10dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
 
             <LinearLayout
                 android:id="@+id/widget_wb_book_btn"
@@ -685,154 +713,238 @@ async function writeWordbookLayouts(resDir) {
   await writeTextFile(
     path.join(resDir, "layout/widget_talk_wordbook_item_compact.xml"),
     `<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_wb_item_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:gravity="center_vertical"
-    android:minHeight="102dp"
-    android:orientation="vertical"
-    android:paddingTop="6dp"
-    android:paddingBottom="4dp">
+    android:minHeight="128dp"
+    android:paddingBottom="6dp">
 
-    <LinearLayout
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="top"
-        android:orientation="horizontal">
+        android:layout_height="match_parent"
+        android:minHeight="122dp">
 
-        <TextView
-            android:id="@+id/widget_wb_item_term"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="serif"
-            android:includeFontPadding="false"
-            android:letterSpacing="-0.025"
-            android:lineSpacingMultiplier="1.08"
-            android:maxLines="2"
-            android:text="luminous"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+        <ImageView
+            android:id="@+id/widget_wb_item_card_bg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitXY"
+            android:src="@drawable/bg_widget_inner_card" />
 
-        <TextView
-            android:id="@+id/widget_wb_item_num"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:fontFamily="monospace"
-            android:fontFeatureSettings="tnum"
-            android:maxLines="1"
-            android:text="01"
-            android:textSize="10.5sp" />
-    </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:minHeight="122dp"
+            android:orientation="vertical"
+            android:paddingStart="13dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="13dp"
+            android:paddingBottom="10dp">
 
-    <TextView
-        android:id="@+id/widget_wb_item_meta"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:ellipsize="end"
-        android:fontFamily="monospace"
-        android:maxLines="1"
-        android:textSize="11sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="top"
+                android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/widget_wb_item_meaning"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
-        android:ellipsize="end"
-        android:lineSpacingMultiplier="1.24"
-        android:maxLines="2"
-        android:textSize="13.5sp" />
+                <TextView
+                    android:id="@+id/widget_wb_item_term"
+                    android:layout_width="0dp"
+                    android:layout_height="30dp"
+                    android:layout_weight="1"
+                    android:autoSizeMaxTextSize="24sp"
+                    android:autoSizeMinTextSize="13sp"
+                    android:autoSizeStepGranularity="1sp"
+                    android:autoSizeTextType="uniform"
+                    android:ellipsize="end"
+                    android:fontFamily="serif"
+                    android:gravity="center_vertical|start"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.025"
+                    android:maxLines="1"
+                    android:text="luminous"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
 
-    <ImageView
-        android:id="@+id/widget_wb_item_divider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="12dp"
-        android:scaleType="fitXY"
-        android:src="@android:color/white" />
-</LinearLayout>
+                <TextView
+                    android:id="@+id/widget_wb_item_term_multi"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="serif"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.025"
+                    android:lineSpacingMultiplier="1.08"
+                    android:maxLines="2"
+                    android:textSize="18.5sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/widget_wb_item_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="monospace"
+                    android:fontFeatureSettings="tnum"
+                    android:maxLines="1"
+                    android:text="01"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/widget_wb_item_meta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/widget_wb_item_meaning"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:ellipsize="end"
+                android:lineSpacingMultiplier="1.24"
+                android:maxLines="2"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>
 `
   );
 
   await writeTextFile(
     path.join(resDir, "layout/widget_talk_wordbook_item.xml"),
     `<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_wb_item_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:gravity="center_vertical"
-    android:minHeight="106dp"
-    android:orientation="vertical"
-    android:paddingTop="6dp"
-    android:paddingBottom="4dp">
+    android:minHeight="132dp"
+    android:paddingBottom="6dp">
 
-    <LinearLayout
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="top"
-        android:orientation="horizontal">
+        android:layout_height="match_parent"
+        android:minHeight="126dp">
 
-        <TextView
-            android:id="@+id/widget_wb_item_term"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="serif"
-            android:includeFontPadding="false"
-            android:letterSpacing="-0.025"
-            android:lineSpacingMultiplier="1.08"
-            android:maxLines="2"
-            android:text="ephemeral"
-            android:textSize="32sp"
-            android:textStyle="bold" />
+        <ImageView
+            android:id="@+id/widget_wb_item_card_bg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitXY"
+            android:src="@drawable/bg_widget_inner_card" />
 
-        <TextView
-            android:id="@+id/widget_wb_item_num"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:fontFamily="monospace"
-            android:fontFeatureSettings="tnum"
-            android:maxLines="1"
-            android:text="01 / 24"
-            android:textSize="11sp" />
-    </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:minHeight="126dp"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="12dp">
 
-    <TextView
-        android:id="@+id/widget_wb_item_meta"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:fontFamily="monospace"
-        android:maxLines="1"
-        android:textSize="12sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="top"
+                android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/widget_wb_item_meaning"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:ellipsize="end"
-        android:lineSpacingMultiplier="1.24"
-        android:maxLines="2"
-        android:textSize="15.5sp" />
+                <TextView
+                    android:id="@+id/widget_wb_item_term"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:autoSizeMaxTextSize="32sp"
+                    android:autoSizeMinTextSize="16sp"
+                    android:autoSizeStepGranularity="1sp"
+                    android:autoSizeTextType="uniform"
+                    android:ellipsize="end"
+                    android:fontFamily="serif"
+                    android:gravity="center_vertical|start"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.025"
+                    android:maxLines="1"
+                    android:text="ephemeral"
+                    android:textSize="32sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_wb_item_term_multi"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="serif"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.025"
+                    android:lineSpacingMultiplier="1.08"
+                    android:maxLines="2"
+                    android:textSize="23sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/widget_wb_item_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:fontFamily="monospace"
+                    android:fontFeatureSettings="tnum"
+                    android:maxLines="1"
+                    android:text="01 / 24"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/widget_wb_item_meta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/widget_wb_item_meaning"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:ellipsize="end"
+                android:lineSpacingMultiplier="1.24"
+                android:maxLines="2"
+                android:textSize="15.5sp" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>
+`
+  );
+
+  await writeTextFile(
+    path.join(resDir, "layout/widget_talk_wordbook_loading.xml"),
+    `<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="128dp"
+    android:paddingBottom="6dp">
 
     <ImageView
-        android:id="@+id/widget_wb_item_divider"
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="12dp"
+        android:layout_height="match_parent"
+        android:alpha="0.06"
         android:scaleType="fitXY"
-        android:src="@android:color/white" />
-</LinearLayout>
+        android:src="@drawable/bg_widget_inner_card" />
+</FrameLayout>
 `
   );
 }
@@ -1193,7 +1305,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
-import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -1215,20 +1326,15 @@ public class TalkDailyWidgetProvider extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
         for (int id : appWidgetIds) {
-            appWidgetManager.updateAppWidget(id, buildRemoteViews(context, appWidgetManager, id));
+            appWidgetManager.updateAppWidget(id, buildRemoteViews(context));
         }
-    }
-
-    @Override
-    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
-        appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context, appWidgetManager, appWidgetId));
     }
 
     public static void updateAll(Context context) {
         AppWidgetManager mgr = AppWidgetManager.getInstance(context);
         int[] ids = mgr.getAppWidgetIds(new ComponentName(context, TalkDailyWidgetProvider.class));
         for (int id : ids) {
-            mgr.updateAppWidget(id, buildRemoteViews(context, mgr, id));
+            mgr.updateAppWidget(id, buildRemoteViews(context));
         }
     }
 
@@ -1240,22 +1346,12 @@ public class TalkDailyWidgetProvider extends AppWidgetProvider {
         return PendingIntent.getBroadcast(context, 101, i, flags);
     }
 
-    public static RemoteViews buildRemoteViews(Context context, AppWidgetManager mgr, int widgetId) {
+    public static RemoteViews buildRemoteViews(Context context) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_talk_daily);
         TalkWidgetStore.ThemeColors c = TalkWidgetStore.getThemeColors(context);
         String mode = TalkWidgetStore.getDailyMode(context);
         String lang = TalkWidgetStore.getLang(context);
         boolean isEn = "en".equals(lang) || "pure-en".equals(lang);
-
-        int minHeightDp = 120;
-        try {
-            Bundle opts = mgr.getAppWidgetOptions(widgetId);
-            if (opts != null && opts.containsKey(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)) {
-                minHeightDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120);
-            }
-        } catch (Exception ignored) { }
-        boolean isTall = minHeightDp >= 175;
-        boolean isCompact = minHeightDp > 0 && minHeightDp < 105;
 
         views.setInt(R.id.widget_bg, "setColorFilter", c.bg);
         views.setTextColor(R.id.widget_mode_label, c.accent);
@@ -1263,9 +1359,9 @@ public class TalkDailyWidgetProvider extends AppWidgetProvider {
         views.setTextColor(R.id.widget_date, c.muted);
         views.setInt(R.id.widget_quote_bar, "setColorFilter", c.accent);
         views.setTextColor(R.id.widget_title, c.ink);
+        views.setTextColor(R.id.widget_title_multi, c.ink);
         views.setTextColor(R.id.widget_sub, c.muted);
         views.setTextColor(R.id.widget_meaning, c.inkSoft);
-        views.setTextColor(R.id.widget_example, c.muted);
         views.setTextColor(R.id.widget_stats, c.muted);
         views.setTextViewText(R.id.widget_date, TalkWidgetStore.getShortDateLabel());
 
@@ -1281,10 +1377,11 @@ public class TalkDailyWidgetProvider extends AppWidgetProvider {
             views.setTextViewText(R.id.widget_mode_label, isEn ? "Daily Quote" : "每日一句");
             views.setTextViewText(R.id.widget_badge, "vault".equals(q.optString("source", "")) ? (isEn ? "Vault" : "句本") : "");
             views.setViewVisibility(R.id.widget_quote_bar, View.VISIBLE);
-            views.setTextViewText(R.id.widget_title, en);
-            views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, en.length() <= 70 ? 19f : 16.5f);
+            views.setViewVisibility(R.id.widget_title, View.GONE);
+            views.setViewVisibility(R.id.widget_title_multi, View.VISIBLE);
+            views.setTextViewText(R.id.widget_title_multi, en);
+            views.setTextViewTextSize(R.id.widget_title_multi, TypedValue.COMPLEX_UNIT_SP, en.length() <= 70 ? 19f : 16.5f);
             views.setViewVisibility(R.id.widget_sub, View.GONE);
-            views.setViewVisibility(R.id.widget_example, View.GONE);
             if (!zh.isEmpty() && !"pure-en".equals(lang)) {
                 views.setTextViewText(R.id.widget_meaning, zh);
                 views.setViewVisibility(R.id.widget_meaning, View.VISIBLE);
@@ -1300,16 +1397,28 @@ public class TalkDailyWidgetProvider extends AppWidgetProvider {
             String phonetic = w.optString("phonetic", "");
             String pos = w.optString("pos", "");
             String meaning = w.optString("meaning", "");
-            String example = w.optString("example", "");
             String rawBadge = w.optString("badge", "");
             String cleanBadge = ("今日词条".equals(rawBadge) || "Word of the day".equals(rawBadge)) ? "" : rawBadge;
 
             views.setTextViewText(R.id.widget_mode_label, isEn ? "Word of the day" : "今日一词");
             views.setTextViewText(R.id.widget_badge, cleanBadge);
             views.setViewVisibility(R.id.widget_quote_bar, View.GONE);
-            views.setTextViewText(R.id.widget_title, word);
-            float titleSp = word.length() <= 12 ? 34f : (word.length() <= 19 ? 28f : 23f);
-            views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, titleSp);
+
+            boolean isPhrase = word.contains(" ");
+            if (isPhrase) {
+                views.setViewVisibility(R.id.widget_title, View.GONE);
+                views.setViewVisibility(R.id.widget_title_multi, View.VISIBLE);
+                views.setTextViewText(R.id.widget_title_multi, word);
+                views.setTextViewTextSize(R.id.widget_title_multi, TypedValue.COMPLEX_UNIT_SP, word.length() <= 20 ? 25f : 21f);
+            } else {
+                views.setViewVisibility(R.id.widget_title_multi, View.GONE);
+                views.setViewVisibility(R.id.widget_title, View.VISIBLE);
+                views.setTextViewText(R.id.widget_title, word);
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    float titleSp = word.length() <= 12 ? 34f : (word.length() <= 19 ? 27f : 22f);
+                    views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, titleSp);
+                }
+            }
 
             String sub = !phonetic.isEmpty() && !pos.isEmpty() ? (phonetic + " · " + pos) : (!phonetic.isEmpty() ? phonetic : pos);
             if (!sub.isEmpty()) {
@@ -1325,18 +1434,11 @@ public class TalkDailyWidgetProvider extends AppWidgetProvider {
             } else {
                 views.setViewVisibility(R.id.widget_meaning, View.GONE);
             }
-
-            if (isTall && !example.isEmpty()) {
-                views.setTextViewText(R.id.widget_example, example);
-                views.setViewVisibility(R.id.widget_example, View.VISIBLE);
-            } else {
-                views.setViewVisibility(R.id.widget_example, View.GONE);
-            }
             openUrl = TalkWidgetStore.buildOpenUrl(context, "word", word, "", "");
         }
 
         String stats = TalkWidgetStore.getStatsLine(context);
-        if (!isCompact && !stats.isEmpty()) {
+        if (!stats.isEmpty()) {
             views.setTextViewText(R.id.widget_stats, stats);
             views.setViewVisibility(R.id.widget_stats, View.VISIBLE);
         } else {
@@ -1360,6 +1462,7 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
+import android.os.Build;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -1396,14 +1499,27 @@ public class TalkDailyCompactWidgetProvider extends AppWidgetProvider {
         views.setTextColor(R.id.widget_mode_label, c.accent);
         views.setTextColor(R.id.widget_date, c.muted);
         views.setTextColor(R.id.widget_title, c.ink);
+        views.setTextColor(R.id.widget_title_multi, c.ink);
         views.setTextColor(R.id.widget_sub, c.muted);
         views.setTextColor(R.id.widget_meaning, c.inkSoft);
 
         views.setTextViewText(R.id.widget_mode_label, isEn ? "Today" : "今日一词");
         views.setTextViewText(R.id.widget_date, TalkWidgetStore.getShortDateLabel());
-        views.setTextViewText(R.id.widget_title, word);
-        float titleSp = word.length() <= 11 ? 25f : (word.length() <= 16 ? 21f : 18f);
-        views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, titleSp);
+
+        if (word.contains(" ")) {
+            views.setViewVisibility(R.id.widget_title, View.GONE);
+            views.setViewVisibility(R.id.widget_title_multi, View.VISIBLE);
+            views.setTextViewText(R.id.widget_title_multi, word);
+            views.setTextViewTextSize(R.id.widget_title_multi, TypedValue.COMPLEX_UNIT_SP, word.length() <= 16 ? 20f : 17f);
+        } else {
+            views.setViewVisibility(R.id.widget_title_multi, View.GONE);
+            views.setViewVisibility(R.id.widget_title, View.VISIBLE);
+            views.setTextViewText(R.id.widget_title, word);
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                float titleSp = word.length() <= 11 ? 25f : (word.length() <= 16 ? 19f : 16f);
+                views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, titleSp);
+            }
+        }
 
         if (!phonetic.isEmpty()) {
             views.setTextViewText(R.id.widget_sub, phonetic);
@@ -1437,7 +1553,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.util.SizeF;
 import android.widget.RemoteViews;
+import java.util.ArrayList;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -1447,6 +1566,11 @@ public class TalkWordbookWidgetProvider extends AppWidgetProvider {
         for (int id : appWidgetIds) {
             updateSingleWidget(context, appWidgetManager, id, false);
         }
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
+        updateSingleWidget(context, appWidgetManager, appWidgetId, false);
     }
 
     @Override
@@ -1473,6 +1597,33 @@ public class TalkWordbookWidgetProvider extends AppWidgetProvider {
         return PendingIntent.getActivity(context, reqCode, i, flags);
     }
 
+    private static int resolveListHeightDp(AppWidgetManager mgr, int widgetId, boolean compact) {
+        float widgetHeightDp = 0f;
+        try {
+            Bundle opts = mgr.getAppWidgetOptions(widgetId);
+            if (opts != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    ArrayList<SizeF> sizes = opts.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+                    if (sizes != null) {
+                        for (SizeF s : sizes) {
+                            if (s != null && s.getHeight() > widgetHeightDp) {
+                                widgetHeightDp = s.getHeight();
+                            }
+                        }
+                    }
+                }
+                if (widgetHeightDp <= 0f) {
+                    int maxH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+                    int minH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+                    widgetHeightDp = maxH > 0 ? maxH : minH;
+                }
+            }
+        } catch (Exception ignored) { }
+        if (widgetHeightDp <= 0f) widgetHeightDp = 172f;
+        int overhead = compact ? 48 : 49;
+        return Math.max(122, Math.round(widgetHeightDp) - overhead);
+    }
+
     public static void updateSingleWidget(Context context, AppWidgetManager mgr, int widgetId, boolean compact) {
         int layoutId = compact ? R.layout.widget_talk_wordbook_compact : R.layout.widget_talk_wordbook;
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
@@ -1493,10 +1644,12 @@ public class TalkWordbookWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_wb_title, bookName + " ▾");
         views.setTextViewText(R.id.widget_wb_count, compact ? String.valueOf(total) : (total + (isEn ? " words" : " 词")));
 
+        int listHeightDp = resolveListHeightDp(mgr, widgetId, compact);
         Intent svcIntent = new Intent(context, TalkWordbookWidgetService.class);
         svcIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
         svcIntent.putExtra("talk_wb_compact", compact);
-        svcIntent.setData(Uri.parse("talkwidget://wb/" + widgetId + "/" + (compact ? "compact" : "wide")));
+        svcIntent.putExtra("talk_wb_item_height_dp", listHeightDp);
+        svcIntent.setData(Uri.parse("talkwidget://wb/" + widgetId + "/" + (compact ? "compact" : "wide") + "/" + listHeightDp));
         views.setRemoteAdapter(R.id.widget_wb_list, svcIntent);
         views.setEmptyView(R.id.widget_wb_list, R.id.widget_wb_empty);
 
@@ -1527,6 +1680,7 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
+import android.os.Bundle;
 
 public class TalkWordbookCompactWidgetProvider extends AppWidgetProvider {
     @Override
@@ -1534,6 +1688,11 @@ public class TalkWordbookCompactWidgetProvider extends AppWidgetProvider {
         for (int id : appWidgetIds) {
             TalkWordbookWidgetProvider.updateSingleWidget(context, appWidgetManager, id, true);
         }
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
+        TalkWordbookWidgetProvider.updateSingleWidget(context, appWidgetManager, appWidgetId, true);
     }
 
     @Override
@@ -1559,6 +1718,7 @@ import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -1572,21 +1732,29 @@ public class TalkWordbookWidgetService extends RemoteViewsService {
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
         int widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         boolean compact = intent.getBooleanExtra("talk_wb_compact", false);
-        return new WordbookRemoteViewsFactory(this.getApplicationContext(), widgetId, compact);
+        int listHeightDp = intent.getIntExtra("talk_wb_item_height_dp", 128);
+        return new WordbookRemoteViewsFactory(this.getApplicationContext(), widgetId, compact, listHeightDp);
     }
 
     private static final class WordbookRemoteViewsFactory implements RemoteViewsFactory {
         private final Context ctx;
         private final int widgetId;
         private final boolean compact;
+        private final int listHeightDp;
         private JSONArray items = new JSONArray();
         private TalkWidgetStore.ThemeColors colors;
 
-        WordbookRemoteViewsFactory(Context ctx, int widgetId, boolean compact) {
+        WordbookRemoteViewsFactory(Context ctx, int widgetId, boolean compact, int listHeightDp) {
             this.ctx = ctx;
             this.widgetId = widgetId;
             this.compact = compact;
+            this.listHeightDp = Math.max(122, listHeightDp);
             this.colors = TalkWidgetStore.getThemeColors(ctx);
+        }
+
+        private int repeatCount() {
+            if (items == null || items.length() <= 1) return 1;
+            return Math.max(1, Math.min(20, 300 / items.length()));
         }
 
         @Override
@@ -1609,16 +1777,18 @@ public class TalkWordbookWidgetService extends RemoteViewsService {
 
         @Override
         public int getCount() {
-            return items != null ? items.length() : 0;
+            return items != null ? items.length() * repeatCount() : 0;
         }
 
         @Override
         public RemoteViews getViewAt(int position) {
             int layoutId = compact ? R.layout.widget_talk_wordbook_item_compact : R.layout.widget_talk_wordbook_item;
             RemoteViews row = new RemoteViews(ctx.getPackageName(), layoutId);
-            if (items == null || position < 0 || position >= items.length()) return row;
+            int len = items != null ? items.length() : 0;
+            if (len <= 0 || position < 0 || position >= len * repeatCount()) return row;
 
-            JSONObject item = items.optJSONObject(position);
+            int realPos = position % len;
+            JSONObject item = items.optJSONObject(realPos);
             if (item == null) item = new JSONObject();
 
             String term = item.optString("term", "");
@@ -1627,21 +1797,40 @@ public class TalkWordbookWidgetService extends RemoteViewsService {
             String pos = item.optString("pos", "");
             String meaning = item.optString("meaning", "");
 
+            row.setInt(R.id.widget_wb_item_card_bg, "setColorFilter", colors.card);
             row.setTextColor(R.id.widget_wb_item_term, colors.ink);
+            row.setTextColor(R.id.widget_wb_item_term_multi, colors.ink);
             row.setTextColor(R.id.widget_wb_item_num, colors.muted);
             row.setTextColor(R.id.widget_wb_item_meta, colors.muted);
             row.setTextColor(R.id.widget_wb_item_meaning, colors.inkSoft);
-            row.setInt(R.id.widget_wb_item_divider, "setColorFilter", colors.border);
 
-            row.setTextViewText(R.id.widget_wb_item_term, term);
-            float termSp = compact
-                ? (term.length() <= 11 ? 24f : (term.length() <= 17 ? 20f : 17.5f))
-                : (term.length() <= 12 ? 32f : (term.length() <= 19 ? 26f : 21f));
-            row.setTextViewTextSize(R.id.widget_wb_item_term, TypedValue.COMPLEX_UNIT_SP, termSp);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                row.setViewLayoutHeight(R.id.widget_wb_item_root, (float) listHeightDp, TypedValue.COMPLEX_UNIT_DIP);
+            }
+
+            if (term.contains(" ")) {
+                row.setViewVisibility(R.id.widget_wb_item_term, View.GONE);
+                row.setViewVisibility(R.id.widget_wb_item_term_multi, View.VISIBLE);
+                row.setTextViewText(R.id.widget_wb_item_term_multi, term);
+                float multiSp = compact
+                    ? (term.length() <= 16 ? 18.5f : 15.5f)
+                    : (term.length() <= 20 ? 23f : 19f);
+                row.setTextViewTextSize(R.id.widget_wb_item_term_multi, TypedValue.COMPLEX_UNIT_SP, multiSp);
+            } else {
+                row.setViewVisibility(R.id.widget_wb_item_term_multi, View.GONE);
+                row.setViewVisibility(R.id.widget_wb_item_term, View.VISIBLE);
+                row.setTextViewText(R.id.widget_wb_item_term, term);
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    float termSp = compact
+                        ? (term.length() <= 10 ? 24f : (term.length() <= 15 ? 18f : 14.5f))
+                        : (term.length() <= 12 ? 32f : (term.length() <= 19 ? 25f : 20f));
+                    row.setTextViewTextSize(R.id.widget_wb_item_term, TypedValue.COMPLEX_UNIT_SP, termSp);
+                }
+            }
 
             String numText = compact
-                ? String.format(Locale.US, "%02d", position + 1)
-                : String.format(Locale.US, "%02d / %02d", position + 1, items.length());
+                ? String.format(Locale.US, "%02d", realPos + 1)
+                : String.format(Locale.US, "%02d / %02d", realPos + 1, len);
             row.setTextViewText(R.id.widget_wb_item_num, numText);
 
             String meta = !phonetic.isEmpty() && !pos.isEmpty()
@@ -1661,8 +1850,6 @@ public class TalkWordbookWidgetService extends RemoteViewsService {
                 row.setViewVisibility(R.id.widget_wb_item_meaning, View.GONE);
             }
 
-            row.setViewVisibility(R.id.widget_wb_item_divider, position >= items.length() - 1 ? View.GONE : View.VISIBLE);
-
             String openUrl = TalkWidgetStore.buildOpenUrl(ctx, kind, term, "", "");
             Intent fillIn = new Intent();
             fillIn.setData(Uri.parse(openUrl));
@@ -1673,7 +1860,7 @@ public class TalkWordbookWidgetService extends RemoteViewsService {
 
         @Override
         public RemoteViews getLoadingView() {
-            return null;
+            return new RemoteViews(ctx.getPackageName(), R.layout.widget_talk_wordbook_loading);
         }
 
         @Override

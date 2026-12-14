@@ -111,27 +111,25 @@ function baseCss() {
       color: #7c7d73;
       padding-top: 4px;
     }
-    .peek {
-      border-top: 1px solid #e2ddd0;
-      padding-top: 7px;
+    .inner-card {
+      flex: 1;
+      min-height: 0;
+      margin-top: 8px;
+      border-radius: 16px;
+      background: #fbf9f3;
+      padding: 12px 15px;
       display: flex;
-      align-items: baseline;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .inner-card--compact {
+      padding: 10px 13px;
+    }
+    .inner-head {
+      display: flex;
+      align-items: flex-start;
       justify-content: space-between;
       gap: 8px;
-      opacity: 0.58;
-    }
-    .peek-word {
-      font-family: "TalkSerif", Georgia, serif;
-      font-weight: 600;
-      font-size: 13px;
-      color: #171813;
-    }
-    .peek-mean {
-      font-size: 11px;
-      color: #7c7d73;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
   `;
 }
@@ -177,19 +175,18 @@ const CARDS = [
     width: 180,
     height: 180,
     body: `
-      <div class="card" style="padding: 15px 17px;">
-        <div class="top">
+      <div class="card" style="padding: 13px 14px 12px;">
+        <div class="top" style="padding: 0 3px;">
           <span class="kicker">密集书库 ▾</span>
-          <span class="meta">01</span>
+          <span class="meta">24</span>
         </div>
-        <div class="hero">
-          <div class="word word--compact">luminous</div>
+        <div class="inner-card inner-card--compact">
+          <div class="inner-head">
+            <div class="word word--compact">luminous</div>
+            <span class="meta" style="font-size:10.5px;">01</span>
+          </div>
           <div class="ipa ipa--compact">/ˈluː.mɪ.nəs/ · adj.</div>
           <div class="meaning meaning--compact">发光的；明晰动人的</div>
-        </div>
-        <div class="peek">
-          <span class="peek-word">solace</span>
-          <span class="peek-mean">慰藉 · 宽慰</span>
         </div>
       </div>`
   },
@@ -198,19 +195,18 @@ const CARDS = [
     width: 344,
     height: 168,
     body: `
-      <div class="card">
-        <div class="top">
+      <div class="card" style="padding: 14px 16px 12px;">
+        <div class="top" style="padding: 0 4px;">
           <span class="kicker">密集书库 ▾</span>
-          <span class="meta">01 / 24</span>
+          <span class="meta">24 词</span>
         </div>
-        <div class="hero">
-          <div class="word word--wide">ephemeral</div>
+        <div class="inner-card">
+          <div class="inner-head">
+            <div class="word word--wide">ephemeral</div>
+            <span class="meta">01 / 24</span>
+          </div>
           <div class="ipa">/ɪˈfem.ər.əl/ · adj.</div>
           <div class="meaning">转瞬即逝的；短暂而珍贵的</div>
-        </div>
-        <div class="peek">
-          <span class="peek-word">resilient</span>
-          <span class="peek-mean">有韧性的；能迅速复原的</span>
         </div>
       </div>`
   }
