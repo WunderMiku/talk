@@ -215,12 +215,12 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
       const wbSvc = fs.readFileSync(path.join(pkgDir, "TalkWordbookWidgetService.java"), "utf8");
       t.expect(wbSvc.includes("setViewLayoutHeight")).toBe(true);
       t.expect(wbSvc.includes("repeatCount")).toBe(true);
-      t.expect(wbSvc.includes("widget_wb_item_card_bg")).toBe(true);
+      t.expect(wbSvc.includes("widget_wb_item_card_bg")).toBe(false);
 
       const notifySrc = fs.readFileSync(path.join(pkgDir, "TalkDailyNotifyScheduler.java"), "utf8");
       t.expect(notifySrc.includes('body.append("\\n")')).toBe(true);
 
-      t.expect(fs.existsSync(path.join(tmpRoot, "app/src/main/res/drawable/bg_widget_inner_card.xml"))).toBe(true);
+      t.expect(fs.existsSync(path.join(tmpRoot, "app/src/main/res/drawable/bg_widget_inner_card.xml"))).toBe(false);
       t.expect(fs.existsSync(path.join(tmpRoot, "app/src/main/res/layout/widget_talk_wordbook_loading.xml"))).toBe(true);
 
       for (const [xmlName, previewName, needsConfig, isWide] of [

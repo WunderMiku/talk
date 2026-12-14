@@ -175,12 +175,12 @@ const CARDS = [
     width: 180,
     height: 180,
     body: `
-      <div class="card" style="padding: 13px 14px 12px;">
-        <div class="top" style="padding: 0 3px;">
+      <div class="card" style="padding: 15px 17px 12px;">
+        <div class="top">
           <span class="kicker">密集书库 ▾</span>
           <span class="meta">24</span>
         </div>
-        <div class="inner-card inner-card--compact">
+        <div class="hero">
           <div class="inner-head">
             <div class="word word--compact">luminous</div>
             <span class="meta" style="font-size:10.5px;">01</span>
@@ -195,12 +195,12 @@ const CARDS = [
     width: 344,
     height: 168,
     body: `
-      <div class="card" style="padding: 14px 16px 12px;">
-        <div class="top" style="padding: 0 4px;">
+      <div class="card" style="padding: 16px 20px 12px;">
+        <div class="top">
           <span class="kicker">密集书库 ▾</span>
           <span class="meta">24 词</span>
         </div>
-        <div class="inner-card">
+        <div class="hero">
           <div class="inner-head">
             <div class="word word--wide">ephemeral</div>
             <span class="meta">01 / 24</span>

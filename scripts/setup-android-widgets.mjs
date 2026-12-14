@@ -135,16 +135,6 @@ async function writeWidgetResources(resDir) {
   );
 
   await writeTextFile(
-    path.join(resDir, "drawable/bg_widget_inner_card.xml"),
-    `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FFFFFFFF" />
-    <corners android:radius="16dp" />
-</shape>
-`
-  );
-
-  await writeTextFile(
     path.join(resDir, "drawable/ic_stat_talk.xml"),
     `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -546,18 +536,16 @@ async function writeWordbookLayouts(resDir) {
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingStart="14dp"
-        android:paddingTop="13dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="10dp">
+        android:paddingStart="17dp"
+        android:paddingTop="15dp"
+        android:paddingEnd="17dp"
+        android:paddingBottom="12dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="3dp"
-            android:paddingEnd="3dp">
+            android:orientation="horizontal">
 
             <LinearLayout
                 android:id="@+id/widget_wb_book_btn"
@@ -637,18 +625,16 @@ async function writeWordbookLayouts(resDir) {
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingStart="16dp"
-        android:paddingTop="14dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="10dp">
+        android:paddingStart="20dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="12dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp">
+            android:orientation="horizontal">
 
             <LinearLayout
                 android:id="@+id/widget_wb_book_btn"
@@ -713,220 +699,176 @@ async function writeWordbookLayouts(resDir) {
   await writeTextFile(
     path.join(resDir, "layout/widget_talk_wordbook_item_compact.xml"),
     `<?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_wb_item_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:gravity="center_vertical"
     android:minHeight="128dp"
-    android:paddingBottom="6dp">
+    android:orientation="vertical"
+    android:paddingTop="8dp"
+    android:paddingBottom="12dp">
 
-    <FrameLayout
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:minHeight="122dp">
+        android:layout_height="wrap_content"
+        android:gravity="top"
+        android:orientation="horizontal">
 
-        <ImageView
-            android:id="@+id/widget_wb_item_card_bg"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scaleType="fitXY"
-            android:src="@drawable/bg_widget_inner_card" />
+        <TextView
+            android:id="@+id/widget_wb_item_term"
+            android:layout_width="0dp"
+            android:layout_height="30dp"
+            android:layout_weight="1"
+            android:autoSizeMaxTextSize="24sp"
+            android:autoSizeMinTextSize="13sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
+            android:ellipsize="end"
+            android:fontFamily="serif"
+            android:gravity="center_vertical|start"
+            android:includeFontPadding="false"
+            android:letterSpacing="-0.025"
+            android:maxLines="1"
+            android:text="luminous"
+            android:textSize="24sp"
+            android:textStyle="bold" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center_vertical"
-            android:minHeight="122dp"
-            android:orientation="vertical"
-            android:paddingStart="13dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="13dp"
-            android:paddingBottom="10dp">
+        <TextView
+            android:id="@+id/widget_wb_item_term_multi"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="serif"
+            android:includeFontPadding="false"
+            android:letterSpacing="-0.025"
+            android:lineSpacingMultiplier="1.08"
+            android:maxLines="2"
+            android:textSize="18.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="top"
-                android:orientation="horizontal">
+        <TextView
+            android:id="@+id/widget_wb_item_num"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:fontFamily="monospace"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:text="01"
+            android:textSize="10.5sp" />
+    </LinearLayout>
 
-                <TextView
-                    android:id="@+id/widget_wb_item_term"
-                    android:layout_width="0dp"
-                    android:layout_height="30dp"
-                    android:layout_weight="1"
-                    android:autoSizeMaxTextSize="24sp"
-                    android:autoSizeMinTextSize="13sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:fontFamily="serif"
-                    android:gravity="center_vertical|start"
-                    android:includeFontPadding="false"
-                    android:letterSpacing="-0.025"
-                    android:maxLines="1"
-                    android:text="luminous"
-                    android:textSize="24sp"
-                    android:textStyle="bold" />
+    <TextView
+        android:id="@+id/widget_wb_item_meta"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:fontFamily="monospace"
+        android:maxLines="1"
+        android:textSize="11sp" />
 
-                <TextView
-                    android:id="@+id/widget_wb_item_term_multi"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:fontFamily="serif"
-                    android:includeFontPadding="false"
-                    android:letterSpacing="-0.025"
-                    android:lineSpacingMultiplier="1.08"
-                    android:maxLines="2"
-                    android:textSize="18.5sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/widget_wb_item_num"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:fontFamily="monospace"
-                    android:fontFeatureSettings="tnum"
-                    android:maxLines="1"
-                    android:text="01"
-                    android:textSize="10.5sp" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/widget_wb_item_meta"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:maxLines="1"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/widget_wb_item_meaning"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:ellipsize="end"
-                android:lineSpacingMultiplier="1.24"
-                android:maxLines="2"
-                android:textSize="13.5sp" />
-        </LinearLayout>
-    </FrameLayout>
-</FrameLayout>
+    <TextView
+        android:id="@+id/widget_wb_item_meaning"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:lineSpacingMultiplier="1.25"
+        android:maxLines="2"
+        android:textSize="13.5sp" />
+</LinearLayout>
 `
   );
 
   await writeTextFile(
     path.join(resDir, "layout/widget_talk_wordbook_item.xml"),
     `<?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_wb_item_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:gravity="center_vertical"
     android:minHeight="132dp"
-    android:paddingBottom="6dp">
+    android:orientation="vertical"
+    android:paddingTop="8dp"
+    android:paddingBottom="12dp">
 
-    <FrameLayout
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:minHeight="126dp">
+        android:layout_height="wrap_content"
+        android:gravity="top"
+        android:orientation="horizontal">
 
-        <ImageView
-            android:id="@+id/widget_wb_item_card_bg"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scaleType="fitXY"
-            android:src="@drawable/bg_widget_inner_card" />
+        <TextView
+            android:id="@+id/widget_wb_item_term"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:autoSizeMaxTextSize="33sp"
+            android:autoSizeMinTextSize="16sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
+            android:ellipsize="end"
+            android:fontFamily="serif"
+            android:gravity="center_vertical|start"
+            android:includeFontPadding="false"
+            android:letterSpacing="-0.025"
+            android:maxLines="1"
+            android:text="ephemeral"
+            android:textSize="33sp"
+            android:textStyle="bold" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center_vertical"
-            android:minHeight="126dp"
-            android:orientation="vertical"
-            android:paddingStart="16dp"
-            android:paddingTop="12dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="12dp">
+        <TextView
+            android:id="@+id/widget_wb_item_term_multi"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="serif"
+            android:includeFontPadding="false"
+            android:letterSpacing="-0.025"
+            android:lineSpacingMultiplier="1.08"
+            android:maxLines="2"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="top"
-                android:orientation="horizontal">
+        <TextView
+            android:id="@+id/widget_wb_item_num"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:fontFamily="monospace"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:text="01 / 24"
+            android:textSize="11sp" />
+    </LinearLayout>
 
-                <TextView
-                    android:id="@+id/widget_wb_item_term"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:autoSizeMaxTextSize="32sp"
-                    android:autoSizeMinTextSize="16sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:fontFamily="serif"
-                    android:gravity="center_vertical|start"
-                    android:includeFontPadding="false"
-                    android:letterSpacing="-0.025"
-                    android:maxLines="1"
-                    android:text="ephemeral"
-                    android:textSize="32sp"
-                    android:textStyle="bold" />
+    <TextView
+        android:id="@+id/widget_wb_item_meta"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:fontFamily="monospace"
+        android:maxLines="1"
+        android:textSize="12sp" />
 
-                <TextView
-                    android:id="@+id/widget_wb_item_term_multi"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:fontFamily="serif"
-                    android:includeFontPadding="false"
-                    android:letterSpacing="-0.025"
-                    android:lineSpacingMultiplier="1.08"
-                    android:maxLines="2"
-                    android:textSize="23sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/widget_wb_item_num"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:fontFamily="monospace"
-                    android:fontFeatureSettings="tnum"
-                    android:maxLines="1"
-                    android:text="01 / 24"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/widget_wb_item_meta"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:maxLines="1"
-                android:textSize="12sp" />
-
-            <TextView
-                android:id="@+id/widget_wb_item_meaning"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:ellipsize="end"
-                android:lineSpacingMultiplier="1.24"
-                android:maxLines="2"
-                android:textSize="15.5sp" />
-        </LinearLayout>
-    </FrameLayout>
-</FrameLayout>
+    <TextView
+        android:id="@+id/widget_wb_item_meaning"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:lineSpacingMultiplier="1.25"
+        android:maxLines="2"
+        android:textSize="15.5sp" />
+</LinearLayout>
 `
   );
 
@@ -935,16 +877,7 @@ async function writeWordbookLayouts(resDir) {
     `<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="128dp"
-    android:paddingBottom="6dp">
-
-    <ImageView
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha="0.06"
-        android:scaleType="fitXY"
-        android:src="@drawable/bg_widget_inner_card" />
-</FrameLayout>
+    android:layout_height="128dp" />
 `
   );
 }
@@ -1620,7 +1553,7 @@ public class TalkWordbookWidgetProvider extends AppWidgetProvider {
             }
         } catch (Exception ignored) { }
         if (widgetHeightDp <= 0f) widgetHeightDp = 172f;
-        int overhead = compact ? 48 : 49;
+        int overhead = compact ? 46 : 48;
         return Math.max(122, Math.round(widgetHeightDp) - overhead);
     }
 
@@ -1797,7 +1730,6 @@ public class TalkWordbookWidgetService extends RemoteViewsService {
             String pos = item.optString("pos", "");
             String meaning = item.optString("meaning", "");
 
-            row.setInt(R.id.widget_wb_item_card_bg, "setColorFilter", colors.card);
             row.setTextColor(R.id.widget_wb_item_term, colors.ink);
             row.setTextColor(R.id.widget_wb_item_term_multi, colors.ink);
             row.setTextColor(R.id.widget_wb_item_num, colors.muted);
