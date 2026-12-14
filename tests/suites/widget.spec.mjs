@@ -174,6 +174,7 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
       t.expect(manifest.match(/TalkWordbookWidgetProvider/g)?.length).toBe(1);
       t.expect(manifest.match(/TalkWordbookWidgetService/g)?.length).toBe(1);
       t.expect(manifest.match(/TalkWordbookConfigActivity/g)?.length).toBe(1);
+      t.expect(manifest.match(/TalkWordbookRouterActivity/g)?.length).toBe(1);
       t.expect(manifest.match(/TalkDailyNotifyReceiver/g)?.length).toBe(1);
       t.expect(manifest.includes("android.permission.BIND_REMOTEVIEWS")).toBe(true);
       t.expect(manifest.includes("android.appwidget.action.APPWIDGET_CONFIGURE")).toBe(true);
@@ -187,6 +188,7 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
         "TalkWordbookCompactWidgetProvider.java",
         "TalkWordbookWidgetService.java",
         "TalkWordbookConfigActivity.java",
+        "TalkWordbookRouterActivity.java",
         "TalkDailyNotifyScheduler.java",
         "TalkDailyNotifyReceiver.java"
       ];
@@ -207,14 +209,19 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
       t.expect(dailyProv.includes("↻")).toBe(false);
 
       const wbProv = fs.readFileSync(path.join(pkgDir, "TalkWordbookWidgetProvider.java"), "utf8");
-      t.expect(wbProv.includes("new Intent(context, MainActivity.class)")).toBe(true);
+      t.expect(wbProv.includes("new Intent(context, TalkWordbookRouterActivity.class)")).toBe(true);
       t.expect(wbProv.includes("FLAG_MUTABLE")).toBe(true);
       t.expect(wbProv.includes("setPendingIntentTemplate")).toBe(true);
       t.expect(wbProv.includes("OPTION_APPWIDGET_SIZES")).toBe(true);
 
+      const routerSrc = fs.readFileSync(path.join(pkgDir, "TalkWordbookRouterActivity.java"), "utf8");
+      t.expect(routerSrc.includes("TalkWordbookConfigActivity.class")).toBe(true);
+      t.expect(routerSrc.includes("MainActivity.class")).toBe(true);
+
       const wbSvc = fs.readFileSync(path.join(pkgDir, "TalkWordbookWidgetService.java"), "utf8");
       t.expect(wbSvc.includes("setViewLayoutHeight")).toBe(true);
       t.expect(wbSvc.includes("repeatCount")).toBe(true);
+      t.expect(wbSvc.includes("widget_wb_item_book")).toBe(true);
       t.expect(wbSvc.includes("widget_wb_item_card_bg")).toBe(false);
 
       const notifySrc = fs.readFileSync(path.join(pkgDir, "TalkDailyNotifyScheduler.java"), "utf8");

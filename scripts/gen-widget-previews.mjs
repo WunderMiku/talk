@@ -40,7 +40,7 @@ function baseCss() {
       border-radius: 24px;
       background: #f5f2ea;
       border: 1px solid #e2ddd0;
-      padding: 16px 20px;
+      padding: 14px 20px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -62,6 +62,7 @@ function baseCss() {
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .kicker--compact { font-size: 11.5px; }
     .meta {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-variant-numeric: tabular-nums;
@@ -69,67 +70,53 @@ function baseCss() {
       color: #7c7d73;
       flex-shrink: 0;
     }
+    .meta--compact { font-size: 10.5px; }
     .hero {
       display: flex;
       flex-direction: column;
       justify-content: center;
       flex: 1;
       min-height: 0;
-      padding: 4px 0;
+      padding: 2px 0;
     }
     .word {
       font-family: "TalkSerif", Georgia, serif;
       font-weight: 700;
       letter-spacing: -0.025em;
-      line-height: 1.06;
+      line-height: 1.04;
       color: #171813;
+      white-space: nowrap;
     }
-    .word--wide { font-size: 33px; }
-    .word--compact { font-size: 24px; }
+    .word--wide { font-size: 40px; }
+    .word--daily-wide { font-size: 38px; }
+    .word--compact { font-size: 32px; }
+    .word--compact-long { font-size: 27px; }
     .ipa {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
+      font-size: 13.5px;
       color: #7c7d73;
-      margin-top: 5px;
+      margin-top: 4px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .ipa--compact { font-size: 10.5px; margin-top: 4px; }
+    .ipa--daily-wide { font-size: 13px; margin-top: 3px; }
+    .ipa--compact { font-size: 12px; margin-top: 4px; }
     .meaning {
-      font-size: 15px;
-      line-height: 1.3;
+      font-size: 17px;
+      line-height: 1.24;
       color: #42433b;
-      margin-top: 7px;
+      margin-top: 6px;
       font-weight: 450;
     }
-    .meaning--compact { font-size: 13px; margin-top: 6px; line-height: 1.28; }
+    .meaning--daily-wide { font-size: 16.5px; margin-top: 5px; }
+    .meaning--compact { font-size: 15.5px; margin-top: 6px; line-height: 1.24; }
     .foot {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-variant-numeric: tabular-nums;
       font-size: 11px;
       color: #7c7d73;
-      padding-top: 4px;
-    }
-    .inner-card {
-      flex: 1;
-      min-height: 0;
-      margin-top: 8px;
-      border-radius: 16px;
-      background: #fbf9f3;
-      padding: 12px 15px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-    }
-    .inner-card--compact {
-      padding: 10px 13px;
-    }
-    .inner-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
+      padding-top: 3px;
     }
   `;
 }
@@ -140,13 +127,13 @@ const CARDS = [
     width: 180,
     height: 180,
     body: `
-      <div class="card" style="padding: 15px 17px;">
+      <div class="card" style="padding: 14px 16px;">
         <div class="top">
-          <span class="kicker">今日一词</span>
-          <span class="meta">12.14</span>
+          <span class="kicker kicker--compact">今日一词</span>
+          <span class="meta meta--compact">12.14</span>
         </div>
         <div class="hero">
-          <div class="word word--compact">serendipity</div>
+          <div class="word word--compact-long">serendipity</div>
           <div class="ipa ipa--compact">/ˌser.ənˈdɪp.ə.ti/</div>
           <div class="meaning meaning--compact">意外发现美好事物的运气</div>
         </div>
@@ -157,15 +144,15 @@ const CARDS = [
     width: 344,
     height: 168,
     body: `
-      <div class="card">
+      <div class="card" style="padding: 14px 20px 12px;">
         <div class="top">
           <span class="kicker">今日一词</span>
           <span class="meta">12.14</span>
         </div>
         <div class="hero">
-          <div class="word word--wide">serendipity</div>
-          <div class="ipa">/ˌser.ənˈdɪp.ə.ti/ · n.</div>
-          <div class="meaning">意外发现美好事物的运气</div>
+          <div class="word word--daily-wide">serendipity</div>
+          <div class="ipa ipa--daily-wide">/ˌser.ənˈdɪp.ə.ti/ · n.</div>
+          <div class="meaning meaning--daily-wide">意外发现美好事物的运气</div>
         </div>
         <div class="foot">词册 42 · 缓存 128 · 句本 9 · 精读 3</div>
       </div>`
@@ -175,16 +162,13 @@ const CARDS = [
     width: 180,
     height: 180,
     body: `
-      <div class="card" style="padding: 15px 17px 12px;">
+      <div class="card" style="padding: 14px 16px;">
         <div class="top">
-          <span class="kicker">密集书库 ▾</span>
-          <span class="meta">24</span>
+          <span class="kicker kicker--compact">密集书库 ▾</span>
+          <span class="meta meta--compact">01/24</span>
         </div>
         <div class="hero">
-          <div class="inner-head">
-            <div class="word word--compact">luminous</div>
-            <span class="meta" style="font-size:10.5px;">01</span>
-          </div>
+          <div class="word word--compact">luminous</div>
           <div class="ipa ipa--compact">/ˈluː.mɪ.nəs/ · adj.</div>
           <div class="meaning meaning--compact">发光的；明晰动人的</div>
         </div>
@@ -195,16 +179,13 @@ const CARDS = [
     width: 344,
     height: 168,
     body: `
-      <div class="card" style="padding: 16px 20px 12px;">
+      <div class="card" style="padding: 14px 20px;">
         <div class="top">
           <span class="kicker">密集书库 ▾</span>
-          <span class="meta">24 词</span>
+          <span class="meta">01 / 24</span>
         </div>
         <div class="hero">
-          <div class="inner-head">
-            <div class="word word--wide">ephemeral</div>
-            <span class="meta">01 / 24</span>
-          </div>
+          <div class="word word--wide">ephemeral</div>
           <div class="ipa">/ɪˈfem.ər.əl/ · adj.</div>
           <div class="meaning">转瞬即逝的；短暂而珍贵的</div>
         </div>
