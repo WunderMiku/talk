@@ -2,6 +2,8 @@
    talk. — Core DOM, text, normalization & formatting utilities
    ============================================================ */
 
+import { buildTermPattern } from "./inflect.js";
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
@@ -222,16 +224,20 @@ export function highlightPlain(text, term) {
   if (!text) return "";
   if (!term) return esc(text);
   const source = String(text);
-  const target = String(term);
-  let re;
+  const target = String(term).trim();
+  if (!target) return esc(source);
+  const kind = /\s/.test(target) ? "chunk" : "word";
+  let re = null;
   try {
-    re = new RegExp(`(${escapeRegExp(target)})(?![\\w])`, "ig");
+    re = buildTermPattern(target, kind, { global: true })
+      || new RegExp(`(${escapeRegExp(target)})(?![\\w])`, "ig");
   } catch (_) {
     return esc(source);
   }
   let out = "";
   let last = 0;
   for (const match of source.matchAll(re)) {
+    if (!match[0]) continue;
     out += esc(source.slice(last, match.index));
     out += `<mark>${esc(match[0])}</mark>`;
     last = match.index + match[0].length;

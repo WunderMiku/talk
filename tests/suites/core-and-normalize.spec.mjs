@@ -7,8 +7,10 @@ import {
   detectSourceLanguage,
   posAbbr,
   chunkSlug,
-  chunkFromSlug
+  chunkFromSlug,
+  highlightPlain
 } from "../../js/core/utils.js";
+import { expandWordForms, wordsInflectionMatch, buildTermPattern } from "../../js/core/inflect.js";
 import { redact } from "../../js/core/diagnostics.js";
 import { createActionRegistry } from "../../js/core/actions.js";
 import { partialJsonString, streamPreviewFromJson } from "../../js/model/stream-preview.js";
@@ -815,5 +817,41 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(normalized.posGroups[0].senses[0].example?.en).toContain("serendipity");
     const merged = mergeBilingualData("word", normalized, { ...normalized, noteEn: "Added English note." });
     t.expect(merged.posGroups[0].senses[0].example?.en).toContain("serendipity");
+  });
+
+  s.test("shared inflection engine highlights regular/irregular/plural/phrasal inflections without substring leakage", async (_state, t) => {
+    // Plural & inflected nouns/verbs inside examples
+    t.expect(highlightPlain("They stored enough provisions to last through winter.", "provision"))
+      .toBe("They stored enough <mark>provisions</mark> to last through winter.");
+    t.expect(highlightPlain("The provision's scope was narrow.", "provision"))
+      .toBe("The <mark>provision</mark>&#39;s scope was narrow.");
+    t.expect(highlightPlain("She took the early train while he was taking notes.", "take"))
+      .toBe("She <mark>took</mark> the early train while he was <mark>taking</mark> notes.");
+    t.expect(highlightPlain("Two independent analyses lined the wooden shelves.", "analysis"))
+      .toBe("Two independent <mark>analyses</mark> lined the wooden shelves.");
+    t.expect(highlightPlain("Books lined the wooden shelves.", "shelf"))
+      .toBe("Books lined the wooden <mark>shelves</mark>.");
+    t.expect(highlightPlain("She preferred quiet mornings after panicking briefly.", "prefer"))
+      .toBe("She <mark>preferred</mark> quiet mornings after panicking briefly.");
+    t.expect(highlightPlain("He took his coat off slowly.", "take off"))
+      .toBe("He <mark>took his coat off</mark> slowly.");
+    t.expect(highlightPlain("Shortcuts quietly hollowed out public trust.", "hollow out"))
+      .toBe("Shortcuts quietly <mark>hollowed out</mark> public trust.");
+
+    // Strict word boundary protection: never highlight inside longer words or contractions
+    t.expect(highlightPlain("Under close supervision, he worked.", "vision"))
+      .toBe("Under close supervision, he worked.");
+    t.expect(highlightPlain("We don't agree.", "don"))
+      .toBe("We don&#39;t agree.");
+
+    // Bidirectional lemma matching & irregular sense-example validation
+    t.expect(wordsInflectionMatch("provisions", "provision")).toBe(true);
+    t.expect(wordsInflectionMatch("took", "take")).toBe(true);
+    t.expect(wordsInflectionMatch("children", "child")).toBe(true);
+    t.expect(expandWordForms("took")).toContain("take");
+    t.expect(buildTermPattern("paper over <cracks>", "chunk")?.exec("Summaries papered over the cracks.")?.[0])
+      .toBe("papered over");
+    t.expect(wordAppearsInSentence("take", "She took the earliest train home.")).toBe(true);
+    t.expect(wordAppearsInSentence("go", "They went across the bridge at dawn.")).toBe(true);
   });
 });

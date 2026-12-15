@@ -400,6 +400,7 @@
 }
 
 [data-theme="nocturne"] .example-en mark,
+[data-theme="nocturne"] .chunk-example-en mark,
 [data-theme="nocturne"] .sentence-text .kw {
   background: linear-gradient(transparent 60%, rgba(78, 154, 118, 0.34) 60%);
   border-bottom-color: rgba(126, 203, 165, 0.65);

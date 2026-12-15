@@ -5,6 +5,7 @@
    ============================================================ */
 
 import { esc, attr, normalizeWord, posAbbr, tapFeedback, isPureEnglish, pureEnText } from "../core/utils.js";
+import { wordsInflectionMatch } from "../core/inflect.js";
 import { icon } from "../core/icons.js";
 
 const HOLD_VISUAL_MS = 135;
@@ -151,99 +152,10 @@ export function normalizeBubblePayload(raw, fallbackWord = "", { pureEn = false 
   return { word, pos, meaning, meaningEn, collocation, note, noteEn };
 }
 
-const IRREGULAR_GROUPS = [
-  ["be", "am", "is", "are", "was", "were", "been", "being"],
-  ["have", "has", "had", "having"],
-  ["do", "does", "did", "done", "doing"],
-  ["go", "goes", "went", "gone", "going"],
-  ["take", "takes", "took", "taken", "taking"],
-  ["make", "makes", "made", "making"],
-  ["give", "gives", "gave", "given", "giving"],
-  ["get", "gets", "got", "gotten", "getting"],
-  ["come", "comes", "came", "coming"],
-  ["keep", "keeps", "kept", "keeping"],
-  ["hold", "holds", "held", "holding"],
-  ["bring", "brings", "brought", "bringing"],
-  ["run", "runs", "ran", "running"],
-  ["put", "puts", "putting"],
-  ["set", "sets", "setting"],
-  ["break", "breaks", "broke", "broken", "breaking"],
-  ["fall", "falls", "fell", "fallen", "falling"],
-  ["pay", "pays", "paid", "paying"],
-  ["draw", "draws", "drew", "drawn", "drawing"],
-  ["lose", "loses", "lost", "losing"],
-  ["find", "finds", "found", "finding"],
-  ["leave", "leaves", "left", "leaving"],
-  ["stand", "stands", "stood", "standing"],
-  ["bear", "bears", "bore", "borne", "bearing"],
-  ["catch", "catches", "caught", "catching"],
-  ["strike", "strikes", "struck", "striking"],
-  ["lend", "lends", "lent", "lending"],
-  ["spend", "spends", "spent", "spending"],
-  ["see", "sees", "saw", "seen", "seeing"],
-  ["say", "says", "said", "saying"],
-  ["tell", "tells", "told", "telling"],
-  ["think", "thinks", "thought", "thinking"],
-  ["feel", "feels", "felt", "feeling"],
-  ["grow", "grows", "grew", "grown", "growing"],
-  ["throw", "throws", "threw", "thrown", "throwing"],
-  ["wear", "wears", "wore", "worn", "wearing"],
-  ["tear", "tears", "tore", "torn", "tearing"],
-  ["rise", "rises", "rose", "risen", "rising"],
-  ["write", "writes", "wrote", "written", "writing"],
-  ["drive", "drives", "drove", "driven", "driving"],
-  ["speak", "speaks", "spoke", "spoken", "speaking"],
-  ["choose", "chooses", "chose", "chosen", "choosing"],
-  ["lead", "leads", "led", "leading"],
-  ["meet", "meets", "met", "meeting"],
-  ["send", "sends", "sent", "sending"],
-  ["build", "builds", "built", "building"],
-  ["show", "shows", "showed", "shown", "showing"],
-  ["know", "knows", "knew", "known", "knowing"],
-  ["begin", "begins", "began", "begun", "beginning"],
-  ["become", "becomes", "became", "becoming"]
-];
-const IRREGULAR_MAP = new Map();
-IRREGULAR_GROUPS.forEach((group, idx) => {
-  group.forEach((form) => IRREGULAR_MAP.set(form, idx));
-});
 const SLOT_PLACEHOLDER_RE = /^(?:sb\.?|sth\.?|sb\.?\/sth\.?|sth\.?\/sb\.?|someone|something|somebody|oneself|one's|one’s|a|b|n\.|v\.|adj\.|adv\.|doing)$/i;
 
-function stemVariants(word) {
-  const w = String(word || "").toLowerCase().replace(/^'+|'+$/g, "");
-  const set = new Set([w]);
-  if (w.length >= 3) {
-    set.add(`${w}s`);
-    set.add(`${w}es`);
-    set.add(`${w}d`);
-    set.add(`${w}ed`);
-    set.add(`${w}ing`);
-    if (w.endsWith("e")) {
-      set.add(`${w.slice(0, -1)}ing`);
-      set.add(`${w.slice(0, -1)}ed`);
-    }
-    if (w.endsWith("y") && w.length >= 4) {
-      set.add(`${w.slice(0, -1)}ies`);
-      set.add(`${w.slice(0, -1)}ied`);
-    }
-    if (/[bcdfghjklmnpqrstvwxyz]$/.test(w)) {
-      const last = w[w.length - 1];
-      set.add(`${w}${last}ed`);
-      set.add(`${w}${last}ing`);
-    }
-  }
-  return set;
-}
-
 function collocationTokenMatches(sentLower, patLower) {
-  if (!sentLower || !patLower) return false;
-  if (sentLower === patLower) return true;
-  const g1 = IRREGULAR_MAP.get(sentLower);
-  const g2 = IRREGULAR_MAP.get(patLower);
-  if (g1 !== undefined && g1 === g2) return true;
-  if (patLower.length >= 3 && stemVariants(patLower).has(sentLower)) return true;
-  if (sentLower.length >= 3 && stemVariants(sentLower).has(patLower)) return true;
-  return false;
+  return wordsInflectionMatch(sentLower, patLower);
 }
 
 /**

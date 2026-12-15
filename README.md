@@ -11,7 +11,7 @@
 ![backend](https://img.shields.io/badge/backend-none-0969da?style=flat-square)
 ![protocols](https://img.shields.io/badge/API-OpenAI%20%7C%20Claude%20%7C%20Gemini-1b4332?style=flat-square)
 ![themes](https://img.shields.io/badge/themes-8%20light%20%2B%20Nocturne%20dark-171813?style=flat-square)
-![tests](https://img.shields.io/badge/tests-20%20suites%20%C2%B7%20147%20offline-4c7a34?style=flat-square)
+![tests](https://img.shields.io/badge/tests-20%20suites%20%C2%B7%20148%20offline-4c7a34?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-555555?style=flat-square)
 
 <br>
@@ -228,7 +228,7 @@ js/views/                 首页、单词/意群/句子/寻词/翻译/语境刷�
 sw.js                     PWA App-Shell Service Worker（自动预缓存全部 ESM 子模块）
 vendor/                   随仓库提交的运行依赖（idb、Lenis、html-to-image）
 scripts/                  build-web.mjs / bump-build.mjs / setup-android-native.mjs / setup-android-widgets.mjs / gen-widget-previews.mjs / gen-native-floor.mjs / fetch-assets.sh / screenshots.mjs
-tests/                    单元测试 + Playwright 离线端到端测试套件（20 组 147 例，内置同源 Mock 模型服务）
+tests/                    单元测试 + Playwright 离线端到端测试套件（20 组 148 例，内置同源 Mock 模型服务）
 docs/ARCHITECTURE.md      分层架构、导航回退栈、7-IndexedDB 缓存与数据结构设计说明
 docs/TESTING.md           测试套件清单与编写指南
 ```

@@ -10,229 +10,10 @@
    ============================================================ */
 
 import { hasCJK, normalizeWord, normalizeChunk, posAbbr, chunkSlug } from "../core/utils.js";
+import { expandWordForms, buildTermPattern } from "../core/inflect.js";
 import { splitSentences } from "../model/normalize.js";
 
-// Compact irregular verb forms (base -> inflected surface forms) for local passage matching.
-const IRREGULAR_FORMS = {
-  arise: ["arose", "arisen"],
-  bear: ["bore", "borne", "born"],
-  beat: ["beaten"],
-  become: ["became"],
-  begin: ["began", "begun"],
-  bend: ["bent"],
-  bet: ["bet"],
-  bind: ["bound"],
-  bite: ["bit", "bitten"],
-  bleed: ["bled"],
-  blow: ["blew", "blown"],
-  break: ["broke", "broken"],
-  breed: ["bred"],
-  bring: ["brought"],
-  build: ["built"],
-  burn: ["burnt"],
-  burst: ["burst"],
-  buy: ["bought"],
-  cast: ["cast"],
-  catch: ["caught"],
-  choose: ["chose", "chosen"],
-  cling: ["clung"],
-  come: ["came"],
-  cost: ["cost"],
-  creep: ["crept"],
-  cut: ["cut"],
-  deal: ["dealt"],
-  dig: ["dug"],
-  do: ["did", "done", "does"],
-  draw: ["drew", "drawn"],
-  dream: ["dreamt"],
-  drink: ["drank", "drunk"],
-  drive: ["drove", "driven"],
-  eat: ["ate", "eaten"],
-  fall: ["fell", "fallen"],
-  feed: ["fed"],
-  feel: ["felt"],
-  fight: ["fought"],
-  find: ["found"],
-  flee: ["fled"],
-  fling: ["flung"],
-  fly: ["flew", "flown"],
-  forbid: ["forbade", "forbidden"],
-  forget: ["forgot", "forgotten"],
-  forgive: ["forgave", "forgiven"],
-  forgo: ["forwent", "forgone"],
-  freeze: ["froze", "frozen"],
-  get: ["got", "gotten"],
-  give: ["gave", "given"],
-  go: ["went", "gone", "goes"],
-  grind: ["ground"],
-  grow: ["grew", "grown"],
-  hang: ["hung"],
-  have: ["had", "has"],
-  hear: ["heard"],
-  hide: ["hid", "hidden"],
-  hit: ["hit"],
-  hold: ["held"],
-  hurt: ["hurt"],
-  keep: ["kept"],
-  kneel: ["knelt"],
-  know: ["knew", "known"],
-  lay: ["laid"],
-  lead: ["led"],
-  lean: ["leant"],
-  leap: ["leapt"],
-  leave: ["left"],
-  lend: ["lent"],
-  let: ["let"],
-  lie: ["lay", "lain", "lying"],
-  light: ["lit"],
-  lose: ["lost"],
-  make: ["made"],
-  mean: ["meant"],
-  meet: ["met"],
-  overcome: ["overcame"],
-  overtake: ["overtook", "overtaken"],
-  pay: ["paid"],
-  put: ["put"],
-  quit: ["quit"],
-  read: ["read"],
-  ride: ["rode", "ridden"],
-  ring: ["rang", "rung"],
-  rise: ["rose", "risen"],
-  run: ["ran", "running"],
-  say: ["said"],
-  see: ["saw", "seen"],
-  seek: ["sought"],
-  sell: ["sold"],
-  send: ["sent"],
-  set: ["set", "setting"],
-  shake: ["shook", "shaken"],
-  shed: ["shed"],
-  shine: ["shone"],
-  shoot: ["shot"],
-  show: ["showed", "shown"],
-  shrink: ["shrank", "shrunk"],
-  shut: ["shut"],
-  sing: ["sang", "sung"],
-  sink: ["sank", "sunk"],
-  sit: ["sat", "sitting"],
-  sleep: ["slept"],
-  slide: ["slid"],
-  sling: ["slung"],
-  speak: ["spoke", "spoken"],
-  spend: ["spent"],
-  spin: ["spun"],
-  split: ["split"],
-  spread: ["spread"],
-  spring: ["sprang", "sprung"],
-  stand: ["stood"],
-  steal: ["stole", "stolen"],
-  stick: ["stuck"],
-  sting: ["stung"],
-  stride: ["strode", "stridden"],
-  strike: ["struck", "stricken"],
-  strive: ["strove", "striven"],
-  swear: ["swore", "sworn"],
-  sweep: ["swept"],
-  swell: ["swelled", "swollen"],
-  swim: ["swam", "swum"],
-  swing: ["swung"],
-  take: ["took", "taken"],
-  teach: ["taught"],
-  tear: ["tore", "torn"],
-  tell: ["told"],
-  think: ["thought"],
-  thrive: ["throve", "thriven"],
-  throw: ["threw", "thrown"],
-  tread: ["trod", "trodden"],
-  undergo: ["underwent", "undergone"],
-  understand: ["understood"],
-  undertake: ["undertook", "undertaken"],
-  uphold: ["upheld"],
-  wake: ["woke", "woken"],
-  wear: ["wore", "worn"],
-  weave: ["wove", "woven"],
-  weep: ["wept"],
-  win: ["won"],
-  wind: ["wound"],
-  withdraw: ["withdrew", "withdrawn"],
-  withhold: ["withheld"],
-  withstand: ["withstood"],
-  wring: ["wrung"],
-  write: ["wrote", "written"]
-};
-
-function escapeRegExp(str) {
-  return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function expandWordForms(rawWord) {
-  const w = String(rawWord || "").trim().toLowerCase();
-  if (!w) return [];
-  const forms = new Set([w]);
-  if (/^[a-z]{2,}$/.test(w)) {
-    forms.add(`${w}s`);
-    forms.add(`${w}es`);
-    forms.add(`${w}ed`);
-    forms.add(`${w}ing`);
-    forms.add(`${w}er`);
-    forms.add(`${w}est`);
-    forms.add(`${w}ly`);
-    if (w.endsWith("e") && w.length >= 3) {
-      const stem = w.slice(0, -1);
-      forms.add(`${w}d`);
-      forms.add(`${w}r`);
-      forms.add(`${w}st`);
-      forms.add(`${stem}ing`);
-      forms.add(`${stem}ed`);
-      forms.add(`${stem}er`);
-      forms.add(`${stem}est`);
-      if (w.endsWith("le")) forms.add(`${stem}y`);
-    }
-    if (/[^aeiou]y$/.test(w) && w.length >= 3) {
-      const stem = w.slice(0, -1);
-      forms.add(`${stem}ies`);
-      forms.add(`${stem}ied`);
-      forms.add(`${stem}ier`);
-      forms.add(`${stem}iest`);
-      forms.add(`${stem}ily`);
-    }
-    if (/^[a-z]*[bcdfghjklmnpqrstvwxyz][aeiou][bcdfgklmnprstz]$/.test(w) && w.length <= 7) {
-      const last = w[w.length - 1];
-      forms.add(`${w}${last}ed`);
-      forms.add(`${w}${last}ing`);
-      forms.add(`${w}${last}er`);
-      forms.add(`${w}${last}est`);
-    }
-    if (IRREGULAR_FORMS[w]) {
-      for (const irr of IRREGULAR_FORMS[w]) forms.add(irr);
-    }
-  }
-  return [...forms].sort((a, b) => b.length - a.length);
-}
-
-/**
- * Builds a case-insensitive RegExp matching a word or multi-word chunk
- * (including standard English inflections and irregular verb forms).
- */
-export function buildTermPattern(rawTerm, kind = "word") {
-  const clean = String(rawTerm || "").trim().replace(/\s+/g, " ");
-  if (!clean) return null;
-  const words = clean.split(" ").filter(Boolean);
-  if (kind !== "chunk" && words.length === 1) {
-    const forms = expandWordForms(words[0]).map(escapeRegExp);
-    return new RegExp(`(?<![A-Za-z0-9'])(?:${forms.join("|")})(?![A-Za-z0-9'])`, "i");
-  }
-  // Multi-word chunk / phrasal verb: inflect first word, allow hyphen/space separators,
-  // and allow up to 3 short intervening words for 2-word separable phrasal verbs.
-  const firstForms = expandWordForms(words[0]).map(escapeRegExp);
-  const rest = words.slice(1).map((tok) => escapeRegExp(tok));
-  if (words.length === 2 && /^[a-z]+$/i.test(words[1])) {
-    const body = `(?:${firstForms.join("|")})(?:[\\s-]+(?:[A-Za-z']+\\s+){0,3}|[\\s-]+)${rest[0]}`;
-    return new RegExp(`(?<![A-Za-z0-9'])${body}(?![A-Za-z0-9'])`, "i");
-  }
-  const body = `(?:${firstForms.join("|")})[\\s-]+${rest.join("[\\s-]+")}`;
-  return new RegExp(`(?<![A-Za-z0-9'])${body}(?![A-Za-z0-9'])`, "i");
-}
+export { buildTermPattern };
 
 export function findTermMatchInText(text, term, kind = "word", precompiledRe = null) {
   const s = String(text || "");
@@ -377,19 +158,34 @@ function findMatchingReaderNote(notes, term, kind, precompiledRe = null) {
  *   3. Cross-word cached examples & theme examples
  *   4. Target word's own cached examples
  */
+function quickNeedlesForToken(rawTok) {
+  const w = String(rawTok || "").trim().toLowerCase();
+  if (!w || w.length < 2) return null;
+  const forms = expandWordForms(w);
+  if (!forms.length) return [w];
+  // Keep only minimal non-redundant needles: drop any form that already contains a shorter form.
+  const asc = [...forms].sort((a, b) => a.length - b.length);
+  const needles = [];
+  for (const f of asc) {
+    if (needles.some((n) => f.includes(n))) continue;
+    needles.push(f);
+    if (needles.length > 8) return null;
+  }
+  return needles.length ? needles : null;
+}
+
 function buildQuickPrefilter(cleanTerm, kind) {
   const words = cleanTerm.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return null;
   if (kind !== "chunk" && words.length === 1) {
-    const w = words[0];
-    if (IRREGULAR_FORMS[w]) return [w, ...IRREGULAR_FORMS[w]];
-    if (w.endsWith("fe") && w.length >= 4) return [w.slice(0, -2)];
-    if ((w.endsWith("e") || w.endsWith("y") || w.endsWith("f")) && w.length >= 4) return [w.slice(0, -1)];
-    return [w];
+    return quickNeedlesForToken(words[0]);
   }
-  // For multi-word chunks, the final particle/word is never inflected so it must appear verbatim.
-  const tail = words[words.length - 1];
-  return tail && tail.length >= 2 ? [tail] : null;
+  // Pick the last non-placeholder token and reduce its inflected forms to minimal substring needles.
+  for (let i = words.length - 1; i >= 0; i -= 1) {
+    const tok = words[i];
+    if (/^[a-z]{2,}$/.test(tok)) return quickNeedlesForToken(tok);
+  }
+  return null;
 }
 
 function quickMightMatch(text, needles) {

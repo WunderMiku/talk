@@ -18,6 +18,7 @@ import {
   pureEnText
 } from "../core/utils.js";
 import { icon } from "../core/icons.js";
+import { buildTermPattern } from "../core/inflect.js";
 import { SEGMENT_ROLE_LABELS, bilingualText } from "../model/normalize.js";
 import { reclassifyRow } from "./status.js";
 import { relationGloss } from "./word.js";
@@ -99,22 +100,52 @@ export function createSentenceView({
       .sort((a, b) => b.surface.length - a.surface.length);
 
     if (!items.length) return esc(text);
-    let re;
-    try {
-      re = new RegExp(items.map((item) => escapeRegExp(item.surface)).join("|"), "gi");
-    } catch (_) {
-      return esc(text);
+    const source = String(text);
+    const candidates = [];
+
+    for (const item of items) {
+      const target = item.surface;
+      const isAlphaStart = /^[A-Za-z0-9]/.test(target);
+      const isAlphaEnd = /[A-Za-z0-9]$/.test(target);
+      let foundForItem = false;
+      try {
+        const exactRe = new RegExp(
+          `${isAlphaStart ? "(?<![A-Za-z0-9])(?<![A-Za-z]['’])" : ""}(${escapeRegExp(target)})${isAlphaEnd ? "(?![A-Za-z0-9])(?!['’](?!s(?![A-Za-z0-9]))[A-Za-z])" : ""}`,
+          "ig"
+        );
+        for (const match of source.matchAll(exactRe)) {
+          if (!match[0]) continue;
+          candidates.push({ start: match.index, end: match.index + match[0].length, item, priority: 0 });
+          foundForItem = true;
+        }
+      } catch (_) { /* ignore */ }
+
+      if (!foundForItem) {
+        const fallbackTerm = item.surface || item.word;
+        const kind = /\s/.test(fallbackTerm) ? "chunk" : "word";
+        const inflectRe = buildTermPattern(fallbackTerm, kind, { global: true });
+        if (inflectRe) {
+          for (const match of source.matchAll(inflectRe)) {
+            if (!match[0]) continue;
+            candidates.push({ start: match.index, end: match.index + match[0].length, item, priority: 1 });
+          }
+        }
+      }
     }
+
+    if (!candidates.length) return esc(source);
+    candidates.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start) || a.priority - b.priority);
 
     let out = "";
     let last = 0;
-    for (const match of text.matchAll(re)) {
-      out += esc(text.slice(last, match.index));
-      const matched = items.find((item) => item.surface.toLowerCase() === match[0].toLowerCase()) || items[0];
-      out += `<button class="kw" type="button" data-action="open-key" data-index="${matched.index}" data-word="${attr(matched.word)}"${matched.tip ? ` data-tip="${attr(matched.tip)}"` : ""} aria-label="查看 ${attr(matched.word)}">${esc(match[0])}</button>`;
-      last = match.index + match[0].length;
+    for (const hit of candidates) {
+      if (hit.start < last) continue;
+      out += esc(source.slice(last, hit.start));
+      const matched = hit.item;
+      out += `<button class="kw" type="button" data-action="open-key" data-index="${matched.index}" data-word="${attr(matched.word)}"${matched.tip ? ` data-tip="${attr(matched.tip)}"` : ""} aria-label="查看 ${attr(matched.word)}">${esc(source.slice(hit.start, hit.end))}</button>`;
+      last = hit.end;
     }
-    out += esc(text.slice(last));
+    out += esc(source.slice(last));
     return out;
   }
 

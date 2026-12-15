@@ -2,7 +2,7 @@
    talk. — Chunk (sense group) view & granularity actions
    ============================================================ */
 
-import { esc, attr, rich, shorten, chunkSlug, blockHead, registerLabel, letterTitle, hasCJK, isPureEnglish, pureEnText } from "../core/utils.js";
+import { esc, attr, rich, shorten, chunkSlug, blockHead, registerLabel, letterTitle, highlightPlain, hasCJK, isPureEnglish, pureEnText } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { reclassifyRow } from "./status.js";
 import { bilingualText } from "../model/normalize.js";
@@ -61,7 +61,7 @@ export function createChunkView({
       <article class="chunk-example reveal" style="--d:0">
         <div class="chunk-example-head">
           <span class="chunk-example-index">${String(index + 1).padStart(2, "0")}</span>
-          <p class="chunk-example-en"><span class="chunk-example-link" role="button" tabindex="0" data-action="example-lookup" data-text="${attr(item.en)}">${esc(item.en)}</span></p>
+          <p class="chunk-example-en"><span class="chunk-example-link" role="button" tabindex="0" data-action="example-lookup" data-text="${attr(item.en)}">${highlightPlain(item.en, chunk.chunk)}</span></p>
         </div>
         ${showZh ? `<p class="chunk-example-zh" data-l2-mask>${esc(item.zh)}</p>` : ""}
         <div class="example-actions">

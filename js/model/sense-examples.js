@@ -5,6 +5,7 @@
    ============================================================ */
 
 import { hasCJK, normalizeWord } from "../core/utils.js";
+import { buildTermPattern } from "../core/inflect.js";
 
 export const SENSE_BATCH_MAX_WORDS = 4;
 export const SENSE_BATCH_MAX_ITEMS = 12;
@@ -68,14 +69,19 @@ export function wordAppearsInSentence(word, sentence) {
   if (!cleanWord || !text) return false;
   const lower = text.toLowerCase();
 
-  // Multi-word / hyphenated target: accept exact phrase or all content words present.
+  // Multi-word / hyphenated target: accept inflected phrase or all content words present.
   const parts = cleanWord.split(/[\s-]+/).filter(Boolean);
   if (parts.length > 1) {
     if (lower.includes(cleanWord)) return true;
+    const chunkRe = buildTermPattern(cleanWord, "chunk");
+    if (chunkRe && chunkRe.test(text)) return true;
     const contentParts = parts.filter((p) => p.length >= 2 && !STOP_PARTS.has(p));
     const required = contentParts.length ? contentParts : parts;
     return required.every((part) => wordAppearsInSentence(part, text));
   }
+
+  const wordRe = buildTermPattern(cleanWord, "word");
+  if (wordRe && wordRe.test(text)) return true;
 
   const forms = tokenForms(cleanWord);
   for (const form of forms) {

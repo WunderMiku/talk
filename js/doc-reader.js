@@ -579,8 +579,13 @@ A more mature generation of tools will learn when to get out of the way—and wh
     for (const note of notes) {
       const term = String(note?.term || "").trim();
       if (!term) continue;
-      const re = new RegExp(`(?<![A-Za-z0-9])${escapeRegex(term)}(?![A-Za-z0-9])`, "i");
-      const m = re.exec(text);
+      const exactRe = new RegExp(`(?<![A-Za-z0-9])${escapeRegex(term)}(?![A-Za-z0-9])`, "i");
+      let m = exactRe.exec(text);
+      if (!m && typeof window !== "undefined" && window.TALK_INFLECT?.buildTermPattern) {
+        const kind = /\s/.test(term) ? "chunk" : "word";
+        const inflectRe = window.TALK_INFLECT.buildTermPattern(term, kind);
+        if (inflectRe) m = inflectRe.exec(text);
+      }
       if (m) {
         matched.push({
           start: m.index,

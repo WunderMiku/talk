@@ -715,7 +715,7 @@ suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {
             },
             {
               id: "g0_s2",
-              en: "Old letters from home could always solace her through lonely winters.",
+              en: "Old letters from home always solaced her through lonely winters.",
               zh: "来自家乡的旧信总能在孤寂的冬日里抚慰她。"
             }
           ]
@@ -789,10 +789,11 @@ suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {
     const sentSenses = state.env.server.mock.lastRequest("sense_example").payload.senses || [];
     t.expect(sentSenses.map((it) => it.id)).toEqual(["g0_s1", "g0_s2"]);
 
-    // Clicking sense 3 now opens immediately with 0 extra requests
+    // Clicking sense 3 now opens immediately with 0 extra requests & highlights inflected form ("solaced")
     const sense3 = page.locator("details[data-sense-disclosure]").nth(2);
     await sense3.locator("summary.sense-trigger").click();
     t.expect(await sense3.locator(".sense-example-en").innerText()).toContain("Old letters");
+    t.expect(await sense3.locator(".sense-example-en mark").innerText()).toBe("solaced");
     t.expect(state.env.server.mock.requestsOf("sense_example").length).toBe(1);
 
     // Sense example renders as a borderless nested left-bar quote (no closed outer box) in both light & Nocturne dark modes
