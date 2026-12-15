@@ -1473,7 +1473,13 @@ textarea:focus-visible,
 }
 
 .sense-trigger:hover {
-  background-color: rgba(23, 24, 19, 0.028);
+  background-color: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sense-trigger:hover {
+    background-color: rgba(23, 24, 19, 0.028);
+  }
 }
 
 .sense-trigger:focus-visible {
@@ -1542,16 +1548,16 @@ textarea:focus-visible,
 }
 
 .sense-example-drawer {
-  padding: 2px 0 6px 32px;
+  padding: 2px 0 8px 6px;
 }
 
 .sense-example-card {
   position: relative;
-  padding: 11px 13px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  border-left: 2.5px solid var(--accent, var(--ink));
-  background: rgba(23, 24, 19, 0.028);
+  padding: 4px 2px 4px 14px;
+  border: 0;
+  border-radius: 0;
+  border-left: 2px solid color-mix(in srgb, var(--accent, var(--ink)) 46%, transparent);
+  background: transparent;
 }
 
 .sense-example-card.is-just-filled {
@@ -1573,7 +1579,7 @@ textarea:focus-visible,
   margin: 0;
   color: var(--ink);
   font-size: 13.5px;
-  line-height: 1.56;
+  line-height: 1.58;
 }
 
 .sense-example-en mark,
@@ -1588,29 +1594,41 @@ textarea:focus-visible,
 }
 
 .sense-example-zh {
-  margin: 5px 0 0;
+  margin: 4px 0 0;
   color: var(--muted);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.52;
 }
 
 .sense-example-tools {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: 7px;
 }
 
 .sense-example-tools .example-speak {
   width: 26px;
   height: 26px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sense-example-tools .example-speak:hover {
+    color: var(--ink);
+    background: rgba(23, 24, 19, 0.05);
+  }
 }
 
 .sense-example-card.is-loading {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
+  padding-top: 5px;
+  padding-bottom: 5px;
 }
 
 .sense-example-loading-head {

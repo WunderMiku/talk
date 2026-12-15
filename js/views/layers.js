@@ -59,6 +59,8 @@ export function createLayerController({
   cacheGetWord,
   cacheGetChunk,
   cacheGetSentence,
+  readAllRecords,
+  readAllSentenceRecords,
   exportAllRecords,
   exportAllSentenceRecords,
   persistSettings,
@@ -697,7 +699,7 @@ export function createLayerController({
     let data = entry ? ensureWord(entry) : null;
     if (!data) {
       const cached = cacheGetWord(key);
-      if (cached) data = ensureWord(cached);
+      if (cached) data = cached;
     }
     if (data) {
       if (options.context) data = { ...data, context: options.context };
@@ -1213,12 +1215,18 @@ export function createLayerController({
       const k = `${data?.chunk ? "chunk" : "word"}:${w.toLowerCase()}`;
       if (!wordMap.has(k)) wordMap.set(k, { data });
     };
-    for (const rec of (typeof exportAllRecords === "function" ? exportAllRecords() : [])) putWordRec(rec);
+    const readWordRecs = typeof readAllRecords === "function"
+      ? readAllRecords
+      : (typeof exportAllRecords === "function" ? exportAllRecords : null);
+    for (const rec of (readWordRecs ? readWordRecs() : [])) putWordRec(rec);
     for (const w of Object.values(DATA.words || {})) putWordRec({ data: ensureWord(w) });
     for (const c of Object.values(DATA.chunks || {})) putWordRec({ data: ensureChunk(c) });
 
+    const readSentRecs = typeof readAllSentenceRecords === "function"
+      ? readAllSentenceRecords
+      : (typeof exportAllSentenceRecords === "function" ? exportAllSentenceRecords : null);
     const sentenceRecords = [
-      ...(typeof exportAllSentenceRecords === "function" ? exportAllSentenceRecords() : []),
+      ...(readSentRecs ? readSentRecs() : []),
       ...(Array.isArray(DATA.sentences) ? DATA.sentences.map((s) => ({ data: s })) : [])
     ];
 
@@ -1268,6 +1276,7 @@ export function createLayerController({
     record.el.dataset.page = "deck-quiz";
     record.el.dataset.layerKind = "deck-quiz";
 
+    let html = "";
     if (record.deck.quizState?.summaryOpen) {
       const answeredMap = record.deck.session?.answered || new Map();
       let correctCount = 0;
@@ -1276,7 +1285,7 @@ export function createLayerController({
         if (item.correct) correctCount += 1;
         if (item.fromReader) readerHits += 1;
       }
-      scrollEl.innerHTML = deckQuizSummaryHtml({
+      html = deckQuizSummaryHtml({
         origin,
         total,
         answeredCount: answeredMap.size,
@@ -1285,7 +1294,7 @@ export function createLayerController({
         missedCount: record.deck.session?.missed?.size || 0
       });
     } else {
-      scrollEl.innerHTML = deckQuizPageHtml({
+      html = deckQuizPageHtml({
         origin,
         relation,
         quiz: record.deck.quiz,
@@ -1297,10 +1306,11 @@ export function createLayerController({
         isLast: idx >= total - 1
       });
     }
+    scrollEl.innerHTML = html;
 
     if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(scrollEl);
     scrollEl.scrollTop = preserveScroll ? prevScroll : 0;
-    record.content = scrollEl.innerHTML;
+    record.content = html;
     updateDeckBar(record);
   }
 
@@ -1397,12 +1407,13 @@ export function createLayerController({
         record.word = data.chunk;
         record.loading = false;
         addHistory("chunk", data.chunk);
+        const html = chunkPage(data, { origin, relation, depth });
         mountResultSurface($(".layer-scroll", record.el), {
           kind: "chunk",
-          content: chunkPage(data, { origin, relation, depth }),
+          content: html,
           animate
         });
-        record.content = $(".layer-scroll", record.el)?.innerHTML || "";
+        record.content = html;
         return;
       }
       await hydrateChunkLayer(record, entry.text);
@@ -1422,12 +1433,13 @@ export function createLayerController({
         record.data = data;
         record.loading = false;
         addHistory("sentence", data.text || entry.text);
+        const html = sentencePage(data, { origin, relation, depth });
         mountResultSurface($(".layer-scroll", record.el), {
           kind: "sentence",
-          content: sentencePage(data, { origin, relation, depth }),
+          content: html,
           animate
         });
-        record.content = $(".layer-scroll", record.el)?.innerHTML || "";
+        record.content = html;
         return;
       }
       await hydrateSentenceLayer(record, entry.text);
@@ -1439,20 +1451,20 @@ export function createLayerController({
     let data = DATA.words[key] ? ensureWord(DATA.words[key]) : null;
     if (!data) {
       const cached = cacheGetWord(key);
-      if (cached) data = ensureWord(cached);
+      if (cached) data = cached;
     }
     if (data) {
       record.data = data;
       record.word = data.word;
       record.loading = false;
       addHistory("word", data.word);
+      const html = wordPage(data, { origin, relation, depth, query: entry.text });
       mountResultSurface($(".layer-scroll", record.el), {
         kind: "word",
-        content: wordPage(data, { origin, relation, depth, query: entry.text }),
+        content: html,
         animate
       });
-      record.content = $(".layer-scroll", record.el)?.innerHTML || "";
-      schedulePrefetch(data);
+      record.content = html;
       return;
     }
 
@@ -1462,21 +1474,23 @@ export function createLayerController({
         record.data = mini;
         record.word = mini.word;
         record.loading = false;
+        const html = wordPage(mini, { origin, relation, depth });
         mountResultSurface($(".layer-scroll", record.el), {
           kind: "word",
-          content: wordPage(mini, { origin, relation, depth }),
+          content: html,
           animate
         });
-        record.content = $(".layer-scroll", record.el)?.innerHTML || "";
+        record.content = html;
         return;
       }
       record.loading = false;
+      const html = layerConnectPage(entry.text, origin, relation, depth);
       mountResultSurface($(".layer-scroll", record.el), {
         kind: "word",
-        content: layerConnectPage(entry.text, origin, relation, depth),
+        content: html,
         animate
       });
-      record.content = $(".layer-scroll", record.el)?.innerHTML || "";
+      record.content = html;
       return;
     }
 

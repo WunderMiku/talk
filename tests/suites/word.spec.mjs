@@ -795,6 +795,59 @@ suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {
     t.expect(await sense3.locator(".sense-example-en").innerText()).toContain("Old letters");
     t.expect(state.env.server.mock.requestsOf("sense_example").length).toBe(1);
 
+    // Sense example renders as a borderless nested left-bar quote (no closed outer box) in both light & Nocturne dark modes
+    const quoteStyleLight = await page.evaluate(() => {
+      const card = document.querySelector("details[data-sense-disclosure][open] .sense-example-card");
+      if (!card) return null;
+      const cs = getComputedStyle(card);
+      return {
+        borderTop: cs.borderTopWidth,
+        borderRight: cs.borderRightWidth,
+        borderBottom: cs.borderBottomWidth,
+        borderLeft: cs.borderLeftWidth,
+        bg: cs.backgroundColor
+      };
+    });
+    t.expect(quoteStyleLight).toEqual({
+      borderTop: "0px",
+      borderRight: "0px",
+      borderBottom: "0px",
+      borderLeft: "2px",
+      bg: "rgba(0, 0, 0, 0)"
+    });
+    const prevTheme = await page.evaluate(() => {
+      const prev = document.documentElement.dataset.theme || "paper";
+      window.TALK_THEME?.apply?.("nocturne");
+      return prev;
+    });
+    await page.waitForFunction(() => {
+      if (document.documentElement.dataset.theme !== "nocturne") return false;
+      const link = document.getElementById("talk-theme-css");
+      return !link || Boolean(link.sheet);
+    });
+    await page.locator("details[data-sense-disclosure]").nth(2).locator("summary.sense-trigger").click();
+    const quoteStyleDark = await page.evaluate(() => {
+      const card = document.querySelector("details[data-sense-disclosure][open] .sense-example-card");
+      const cs = card ? getComputedStyle(card) : null;
+      return cs ? {
+        borderTop: cs.borderTopWidth,
+        borderRight: cs.borderRightWidth,
+        borderBottom: cs.borderBottomWidth,
+        borderLeft: cs.borderLeftWidth,
+        bg: cs.backgroundColor
+      } : null;
+    });
+    t.expect(quoteStyleDark).toEqual({
+      borderTop: "0px",
+      borderRight: "0px",
+      borderBottom: "0px",
+      borderLeft: "2px",
+      bg: "rgba(0, 0, 0, 0)"
+    });
+    await page.evaluate((theme) => {
+      window.TALK_THEME?.apply?.(theme);
+    }, prevTheme);
+
     // Re-opening same word uses cached sense 2 & 3 examples with 0 additional sense_example requests
     await page.click('[data-action="back"]');
     await page.waitForPage("home");

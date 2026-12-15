@@ -164,6 +164,67 @@ suite("deck quiz · 0-token context recall engine (unit)", { timeout: 10_000 }, 
     t.expect(q.options.some((o) => o.sourceWord === "fortify")).toBe(true);
     t.expect(q.options.every((o) => o.zh && o.en)).toBe(true);
   });
+
+  s.test("scans large cached corpora rapidly with precompiled regexes and mines posGroups sense examples", async (_state, t) => {
+    const wordRecords = [];
+    for (let i = 0; i < 400; i += 1) {
+      wordRecords.push({
+        data: {
+          word: `term${i}`,
+          pos: "n.",
+          translation: `释义${i}`,
+          short: `definition ${i}`,
+          examples: [
+            { en: `Every morning term${i} echoes through the quiet harbor.`, zh: `例句 A ${i}` },
+            { en: `Analysts measured term${i} across three consecutive winters.`, zh: `例句 B ${i}` }
+          ],
+          posGroups: [{
+            pos: "n.",
+            senses: [{
+              zh: `释义${i}`,
+              en: `definition ${i}`,
+              example: { en: `Only patience turns term${i} into reliable craft.`, zh: `义项例句 ${i}` }
+            }]
+          }]
+        }
+      });
+    }
+    wordRecords.push({
+      data: {
+        word: "persist",
+        pos: "v.",
+        translation: "持续存在",
+        short: "continue firmly",
+        posGroups: [{
+          pos: "v.",
+          senses: [{
+            zh: "持续存在",
+            en: "continue to exist",
+            example: { en: "Even after the storm cleared, coastal fog persisted until noon.", zh: "即使风暴散去，海岸浓雾仍持续到中午。" }
+          }]
+        }]
+      }
+    });
+    wordRecords.push({
+      data: {
+        word: "launch",
+        pos: "v.",
+        translation: "启动",
+        short: "start or set in motion",
+        examples: [{ en: "Her career really took off once the second monograph appeared.", zh: "第二本专著问世后，她的事业真正起飞了。" }]
+      }
+    });
+
+    const corpus = { readerDocs: [], readerBlocks: [], sentenceRecords: [], wordRecords };
+    const t0 = performance.now();
+    const verbHits = collectContextPassages("persist", "word", corpus);
+    const chunkHits = collectContextPassages("take off", "chunk", corpus);
+    const elapsedMs = performance.now() - t0;
+
+    t.expect(verbHits.some((h) => h.excerpt.includes("persisted until noon"))).toBe(true);
+    t.expect(chunkHits.some((h) => h.excerpt.includes("took off once"))).toBe(true);
+    t.expect(elapsedMs < 250).toBe(true);
+  });
 });
 
 suite("deck quiz · full-screen context recall flow (E2E)", { timeout: 60_000 }, (s) => {

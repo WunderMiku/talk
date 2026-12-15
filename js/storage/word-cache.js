@@ -82,6 +82,7 @@ export function createWordCacheStore({
   uiLang,
   langSuffix,
   renderCacheContent,
+  onCacheMutated = null,
   toast
 }) {
   let wordDb = null;
@@ -91,6 +92,10 @@ export function createWordCacheStore({
   let summaryDirty = true;
   let summaryCount = 0;
   let summaryBytes = 0;
+
+  function notifyCacheMutated() {
+    try { onCacheMutated?.(); } catch (_) { /* best-effort */ }
+  }
 
   function setWordCacheEntry(key, record) {
     if (!summaryDirty) {
@@ -152,6 +157,7 @@ export function createWordCacheStore({
 
   async function removeWordRecord(key) {
     deleteWordCacheEntry(key);
+    notifyCacheMutated();
     if (wordDb) {
       try { await wordDb.delete(WORD_DB_STORE, key); } catch (_) { /* no-op */ }
     } else if (wordStoreFallback) {
@@ -261,16 +267,24 @@ export function createWordCacheStore({
     }
   }
 
-  function cacheGetWord(word, detail = state.settings?.detailLevel || "standard") {
+  function findWordRecord(word) {
     if (String(word || "").trim().toLowerCase().startsWith(CHUNK_CACHE_PREFIX)) return null;
     const key = normalizeWord(word);
-    const hit = wordCache.get(key);
-    if (!hit || !hit.data || hit.data.kind === "chunk") return null;
+    if (!key) return null;
+    const direct = wordCache.get(key);
+    if (direct && direct.data && direct.data.kind !== "chunk") return { key, hit: direct };
+    return null;
+  }
+
+  function cacheGetWord(word, detail = state.settings?.detailLevel || "standard") {
+    const found = findWordRecord(word);
+    if (!found) return null;
+    const { key, hit } = found;
     if (Number(hit.schema || 0) < WORD_CACHE_MIN_SCHEMA) {
       void removeWordRecord(key);
       return null;
     }
-    if (hit.data?.word && isHallucinatedWord(hit.data.word, word)) {
+    if (hit.data?.word && isHallucinatedWord(hit.data.word, key)) {
       void removeWordRecord(key);
       return null;
     }
@@ -289,6 +303,7 @@ export function createWordCacheStore({
     const record = { key, at: Date.now(), detail, schema: WORD_CACHE_SCHEMA, gen: gen || prev?.gen || data.gen || null, data: mergedData };
     record.bytes = cacheRecordBytes(record);
     setWordCacheEntry(key, record);
+    notifyCacheMutated();
     if (wordDb) {
       wordDb.put(WORD_DB_STORE, record).catch((error) => {
         console.warn("Could not write word cache to IndexedDB.", error);
@@ -316,6 +331,7 @@ export function createWordCacheStore({
     const record = { key, at: Date.now(), detail, schema: WORD_CACHE_SCHEMA, data: mergedData };
     record.bytes = cacheRecordBytes(record);
     setWordCacheEntry(key, record);
+    notifyCacheMutated();
     if (wordDb) {
       wordDb.put(WORD_DB_STORE, record).catch((error) => {
         console.warn("Could not write chunk cache to IndexedDB.", error);
@@ -338,6 +354,7 @@ export function createWordCacheStore({
   function removeSentenceRecord(key) {
     if (!key) return;
     sentenceCache.delete(key);
+    notifyCacheMutated();
     if (wordDb) wordDb.delete(SENTENCE_DB_STORE, key).catch(() => {});
   }
 
@@ -385,6 +402,7 @@ export function createWordCacheStore({
     const mergedData = prev?.data ? mergeBilingualData(prev.data, data) : data;
     const record = { key, schema: SENTENCE_CACHE_SCHEMA, savedAt: Date.now(), level, detail, data: mergedData };
     sentenceCache.set(key, record);
+    notifyCacheMutated();
     if (wordDb) {
       wordDb.put(SENTENCE_DB_STORE, record).catch(() => {});
     }
@@ -392,12 +410,16 @@ export function createWordCacheStore({
 
   function clearSentenceCache() {
     sentenceCache.clear();
+    notifyCacheMutated();
     if (wordDb) wordDb.clear(SENTENCE_DB_STORE).catch(() => {});
   }
 
   function isWordCached(word) {
     const key = normalizeWord(word);
-    return Boolean(key) && (Boolean(DATA.words[key]) || Boolean(cacheGetWord(key)));
+    if (!key) return false;
+    if (DATA.words[key]) return true;
+    const found = findWordRecord(key);
+    return Boolean(found && Number(found.hit.schema || 0) >= WORD_CACHE_MIN_SCHEMA);
   }
 
   function applyCacheDisplay() {
@@ -460,6 +482,7 @@ export function createWordCacheStore({
     summaryCount = 0;
     summaryBytes = 0;
     summaryDirty = false;
+    notifyCacheMutated();
     if (wordDb) {
       try { await wordDb.clear(WORD_DB_STORE); } catch (_) { /* no-op */ }
     }
@@ -527,6 +550,7 @@ export function createWordCacheStore({
     if (!count) throw new Error("文件里没有可导入的词条");
     await pruneWordCache();
     if (wordStoreFallback) persistFallbackWordCache();
+    notifyCacheMutated();
     refreshCacheBorders();
     return count;
   }
@@ -585,6 +609,15 @@ export function createWordCacheStore({
     return out;
   }
 
+  function readAllRecords() {
+    const out = [];
+    for (const entry of wordCache.values()) {
+      if (!entry?.key || !entry?.data) continue;
+      out.push({ key: String(entry.key), data: entry.data });
+    }
+    return out;
+  }
+
   function exportAllRecords() {
     return [...wordCache.values()]
       .filter((entry) => entry?.key && entry?.data)
@@ -624,8 +657,18 @@ export function createWordCacheStore({
       written += 1;
     }
     if (wordStoreFallback) persistFallbackWordCache();
+    if (written > 0) notifyCacheMutated();
     refreshCacheBorders();
     return written;
+  }
+
+  function readAllSentenceRecords() {
+    const out = [];
+    for (const entry of sentenceCache.values()) {
+      if (!entry?.key || !entry?.data) continue;
+      out.push({ key: String(entry.key), data: entry.data });
+    }
+    return out;
   }
 
   function exportAllSentenceRecords() {
@@ -667,6 +710,7 @@ export function createWordCacheStore({
       }
       written += 1;
     }
+    if (written > 0) notifyCacheMutated();
     return written;
   }
 
@@ -690,8 +734,10 @@ export function createWordCacheStore({
     cachePutChunk,
     exportWordCache,
     importWordCache,
+    readAllRecords,
     exportAllRecords,
     applySyncedRecords,
+    readAllSentenceRecords,
     exportAllSentenceRecords,
     applySyncedSentenceRecords,
     wordCacheSummary,

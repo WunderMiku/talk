@@ -100,7 +100,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "398"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "399"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -291,6 +291,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     uiLang,
     langSuffix,
     renderCacheContent: () => sheets.renderCacheContent(),
+    onCacheMutated: () => syncNativeWidgetSnapshot(),
     toast
   });
   const {
@@ -313,8 +314,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     cachePutChunk,
     exportWordCache,
     importWordCache,
+    readAllRecords,
     exportAllRecords,
     applySyncedRecords,
+    readAllSentenceRecords,
     exportAllSentenceRecords,
     applySyncedSentenceRecords,
     wordCacheSummary,
@@ -372,7 +375,6 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   function refreshCacheBorders(...args) {
     rawRefreshCacheBorders(...args);
-    syncNativeWidgetSnapshot();
   }
 
   const lookup = createLookupService({
@@ -702,6 +704,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     cacheGetWord,
     cacheGetChunk,
     cacheGetSentence,
+    readAllRecords,
+    readAllSentenceRecords,
     exportAllRecords,
     exportAllSentenceRecords,
     persistSettings,

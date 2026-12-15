@@ -234,10 +234,10 @@ export function buildTermPattern(rawTerm, kind = "word") {
   return new RegExp(`(?<![A-Za-z0-9'])${body}(?![A-Za-z0-9'])`, "i");
 }
 
-export function findTermMatchInText(text, term, kind = "word") {
+export function findTermMatchInText(text, term, kind = "word", precompiledRe = null) {
   const s = String(text || "");
   if (!s.trim()) return null;
-  const re = buildTermPattern(term, kind);
+  const re = precompiledRe || buildTermPattern(term, kind);
   if (!re) return null;
   const m = re.exec(s);
   if (!m) return null;
@@ -356,10 +356,10 @@ function readerBlockMap(readerBlocks = []) {
   return map;
 }
 
-function findMatchingReaderNote(notes, term, kind) {
+function findMatchingReaderNote(notes, term, kind, precompiledRe = null) {
   if (!Array.isArray(notes) || !notes.length) return null;
   const targetKey = normKeyFor(term, kind);
-  const re = buildTermPattern(term, kind);
+  const re = precompiledRe || buildTermPattern(term, kind);
   for (const n of notes) {
     const nt = String(n?.term || "").trim();
     if (!nt) continue;
@@ -377,11 +377,36 @@ function findMatchingReaderNote(notes, term, kind) {
  *   3. Cross-word cached examples & theme examples
  *   4. Target word's own cached examples
  */
+function buildQuickPrefilter(cleanTerm, kind) {
+  const words = cleanTerm.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  if (kind !== "chunk" && words.length === 1) {
+    const w = words[0];
+    if (IRREGULAR_FORMS[w]) return [w, ...IRREGULAR_FORMS[w]];
+    if (w.endsWith("fe") && w.length >= 4) return [w.slice(0, -2)];
+    if ((w.endsWith("e") || w.endsWith("y") || w.endsWith("f")) && w.length >= 4) return [w.slice(0, -1)];
+    return [w];
+  }
+  // For multi-word chunks, the final particle/word is never inflected so it must appear verbatim.
+  const tail = words[words.length - 1];
+  return tail && tail.length >= 2 ? [tail] : null;
+}
+
+function quickMightMatch(text, needles) {
+  if (!needles || !needles.length) return true;
+  const lower = text.toLowerCase();
+  for (let i = 0; i < needles.length; i += 1) {
+    if (lower.includes(needles[i])) return true;
+  }
+  return false;
+}
+
 export function collectContextPassages(term, kind = "word", corpus = {}) {
   const cleanTerm = String(term || "").trim();
   if (!cleanTerm) return [];
   const re = buildTermPattern(cleanTerm, kind);
   if (!re) return [];
+  const quickNeedles = buildQuickPrefilter(cleanTerm, kind);
 
   const targetKey = normKeyFor(cleanTerm, kind);
   const targetSlug = kind === "chunk" ? chunkSlug(cleanTerm) : "";
@@ -414,12 +439,13 @@ export function collectContextPassages(term, kind = "word", corpus = {}) {
       if (!blk || blk.type !== "passage" || !blk.text) continue;
       passageOrder += 1;
       const fullText = String(blk.text || "").replace(/\s+/g, " ").trim();
-      const match = findTermMatchInText(fullText, cleanTerm, kind);
+      if (!quickMightMatch(fullText, quickNeedles)) continue;
+      const match = findTermMatchInText(fullText, cleanTerm, kind, re);
       if (!match) continue;
 
       const blkRec = blockLookup.get(`${doc.docHash}:${blk.index}`);
       const notes = blkRec?.data?.notes;
-      const noteHit = findMatchingReaderNote(notes, cleanTerm, kind);
+      const noteHit = findMatchingReaderNote(notes, cleanTerm, kind, re);
       const markHit = annotations.find((m) => Number(m?.b) === Number(blk.index) && re.test(String(m?.q || "")));
       const ex = extractContextExcerpt(fullText, match);
       if (!ex) continue;
@@ -468,8 +494,8 @@ export function collectContextPassages(term, kind = "word", corpus = {}) {
   for (const sRec of sentences) {
     const data = sRec?.data || sRec;
     const text = String(data?.text || "").replace(/\s+/g, " ").trim();
-    if (!text) continue;
-    const match = findTermMatchInText(text, cleanTerm, kind);
+    if (!text || !quickMightMatch(text, quickNeedles)) continue;
+    const match = findTermMatchInText(text, cleanTerm, kind, re);
     if (!match) continue;
     const ex = extractContextExcerpt(text, match);
     if (!ex) continue;
@@ -511,6 +537,13 @@ export function collectContextPassages(term, kind = "word", corpus = {}) {
         if (item?.en) examplePool.push({ en: item.en, zh: item.zh || "", theme: "" });
       }
     }
+    if (Array.isArray(data.posGroups)) {
+      for (const grp of data.posGroups) {
+        for (const s of grp?.senses || []) {
+          if (s?.example?.en) examplePool.push({ en: s.example.en, zh: s.example.zh || "", theme: "" });
+        }
+      }
+    }
     if (data.examplesByTheme && typeof data.examplesByTheme === "object") {
       for (const [themeId, list] of Object.entries(data.examplesByTheme)) {
         if (!Array.isArray(list)) continue;
@@ -522,8 +555,8 @@ export function collectContextPassages(term, kind = "word", corpus = {}) {
 
     for (const exItem of examplePool) {
       const cleanEn = String(exItem.en || "").replace(/\s+/g, " ").trim();
-      if (!cleanEn) continue;
-      const match = findTermMatchInText(cleanEn, cleanTerm, kind);
+      if (!cleanEn || !quickMightMatch(cleanEn, quickNeedles)) continue;
+      const match = findTermMatchInText(cleanEn, cleanTerm, kind, re);
       if (!match) continue;
       const ex = extractContextExcerpt(cleanEn, match);
       if (!ex) continue;

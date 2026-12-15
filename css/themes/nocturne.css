@@ -671,15 +671,26 @@
 [data-theme="nocturne"] .wb-import-ta,
 [data-theme="nocturne"] .practice-input,
 [data-theme="nocturne"] .daily-notify-time-input,
-[data-theme="nocturne"] .widget-book-select,
-[data-theme="nocturne"] .sense-example-card {
+[data-theme="nocturne"] .widget-book-select {
   background: var(--card);
   border-color: var(--line-strong);
   color: var(--ink);
 }
 
-[data-theme="nocturne"] .sense-trigger:hover {
-  background-color: rgba(229, 225, 213, 0.045);
+[data-theme="nocturne"] .sense-example-card {
+  background: transparent;
+  border-left-color: color-mix(in srgb, var(--accent, #5ea87e) 52%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="nocturne"] .sense-trigger:hover {
+    background-color: rgba(229, 225, 213, 0.045);
+  }
+
+  [data-theme="nocturne"] .sense-example-tools .example-speak:hover {
+    background: rgba(229, 225, 213, 0.08);
+    color: var(--ink);
+  }
 }
 
 [data-theme="nocturne"] .sense-skeleton-line {

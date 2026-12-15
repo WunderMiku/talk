@@ -106,6 +106,9 @@ html.is-native-app .block-index {
 html.is-native-app .block-head .block-note {
   font-size: 12px;
 }
+html.is-native-app .sense-example-loading-head {
+  font-size: 12px;
+}
 html.is-native-app .sense-num {
   font-size: 12px;
 }
