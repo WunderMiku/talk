@@ -187,6 +187,11 @@ export function createWordView({
     if (!details || !details.isConnected || !details.open) return;
     const drawer = $("[data-sense-drawer]", details);
     if (!drawer) return;
+    // Already rendered in DOM (preloaded or hydrated by a sibling sense fill on this same word).
+    if (drawer.querySelector(".sense-example-card:not(.is-loading):not(.is-error):not(.is-empty)")) {
+      details.classList.add("has-example");
+      return;
+    }
     const posIndex = Number(details.dataset.posIndex) || 0;
     const senseIndex = Number(details.dataset.senseIndex) || 0;
     const wordData = activeWordData();
@@ -219,12 +224,25 @@ export function createWordView({
     try {
       const generated = await fillSenseExample(wordObj, posIndex, senseIndex);
       if (!details.isConnected) return;
-      if (generated?.en) {
-        drawer.innerHTML = senseExampleInnerHtml({ ...sense, example: generated }, wordObj.word, pureEn);
-        details.classList.add("has-example");
-        drawer.querySelector(".sense-example-card")?.classList.add("is-just-filled");
-        window.TALK_I18N?.apply?.(drawer);
-      } else {
+      // Hydrate ALL sibling sense disclosures on this word page since one request fills all missing senses.
+      const pageRoot = details.closest(".meaning-pager") || details.parentElement;
+      const updatedGroups = wordPosGroups(wordObj);
+      if (pageRoot) {
+        $$("details[data-sense-disclosure]", pageRoot).forEach((el) => {
+          const pi = Number(el.dataset.posIndex) || 0;
+          const si = Number(el.dataset.senseIndex) || 0;
+          const s = updatedGroups[pi]?.senses?.[si];
+          const dr = $("[data-sense-drawer]", el);
+          if (!s?.example?.en || !dr) return;
+          if (!dr.querySelector(".sense-example-card:not(.is-loading):not(.is-error):not(.is-empty)")) {
+            dr.innerHTML = senseExampleInnerHtml(s, wordObj.word, pureEn);
+            el.classList.add("has-example");
+            if (el === details) dr.querySelector(".sense-example-card")?.classList.add("is-just-filled");
+            window.TALK_I18N?.apply?.(dr);
+          }
+        });
+      }
+      if (!generated?.en && !updatedGroups[posIndex]?.senses?.[senseIndex]?.example?.en) {
         throw new Error("empty");
       }
     } catch (_) {

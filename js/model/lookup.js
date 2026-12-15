@@ -846,63 +846,127 @@ export function createLookupService({
   async function fillSenseExample(word, groupIndex, senseIndex) {
     if (!word || !word.word) return null;
     const groups = wordPosGroupsOf(word);
-    const group = groups[groupIndex];
-    const sense = group?.senses?.[senseIndex];
-    if (!sense) return null;
-    if (sense.example?.en) return sense.example;
+    const targetSense = groups[groupIndex]?.senses?.[senseIndex];
+    if (!targetSense) return null;
+    if (targetSense.example?.en) return targetSense.example;
     if (!hasModelConfig()) return null;
 
     const wordKey = normalizeWord(word.word);
-    const flightKey = `${wordKey}:${groupIndex}:${senseIndex}`;
-    if (senseExampleRequests.has(flightKey)) return senseExampleRequests.get(flightKey);
+    if (senseExampleRequests.has(wordKey)) {
+      await senseExampleRequests.get(wordKey);
+      return wordPosGroupsOf(word)[groupIndex]?.senses?.[senseIndex]?.example || null;
+    }
 
     const pureEn = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isPureEnglish);
     const existing = [];
-    for (const g of groups) {
-      for (const s of g.senses || []) {
-        if (s?.example?.en) existing.push(s.example.en);
-      }
-    }
+    const missingItems = [];
+    groups.forEach((g, gi) => {
+      (g.senses || []).forEach((s, si) => {
+        if (s?.example?.en) {
+          existing.push(s.example.en);
+          return;
+        }
+        const senseEn = String(s?.en || "").trim();
+        const senseZh = String(s?.zh || "").trim();
+        if (!senseEn && !senseZh) return;
+        missingItems.push({
+          id: `g${gi}_s${si}`,
+          word: String(word.word).trim(),
+          wordKey,
+          groupIndex: gi,
+          senseIndex: si,
+          pos: String(g.pos || word.pos || "").trim(),
+          senseEn,
+          senseZh: pureEn ? "" : senseZh
+        });
+      });
+    });
     for (const ex of word.examples || []) {
       if (ex?.en) existing.push(ex.en);
     }
+    if (!missingItems.length) return null;
 
     const req = (async () => {
       const payload = {
         task: "sense_example",
         word: word.word,
-        pos: group.pos || word.pos || "",
-        senseEn: sense.en || "",
-        senseZh: pureEn ? "" : (sense.zh || ""),
         pureEn,
+        senses: missingItems.map((it) => ({
+          id: it.id,
+          pos: it.pos,
+          senseEn: it.senseEn,
+          senseZh: it.senseZh
+        })),
         existing: existing.slice(0, 6)
       };
       const raw = await LLM.requestJson({
         settings: state.settings,
         system: window.TALK_PROMPTS.senseExample,
         user: payload,
-        maxTokens: 320,
-        timeoutMs: 35_000,
-        label: "义项例句生成",
+        maxTokens: Math.min(1400, Math.max(360, missingItems.length * 160)),
+        timeoutMs: 40_000,
+        label: "词条义项例句补全",
         disableThinking: true,
         temperature: 0.3,
         retries: 0
       });
-      const example = normalizeSenseExample(raw?.example || raw, { pureEn });
-      if (!example?.en) throw new Error("模型未返回有效例句");
-      applySenseExampleToWord(word, groupIndex, senseIndex, example);
-      const cached = cacheGetWord(word.word);
-      if (cached) {
-        applySenseExampleToWord(cached, groupIndex, senseIndex, example);
-        cachePutWord(wordKey, cached, state.settings.detailLevel || "standard", cached.gen || null);
+
+      const filledMap = new Map();
+      const rows = Array.isArray(raw?.results)
+        ? raw.results
+        : Array.isArray(raw?.items)
+          ? raw.items
+          : null;
+
+      if (rows) {
+        const { accepted } = validateBatchSenseExamples(missingItems, { results: rows }, { pureEn });
+        for (const [id, ex] of accepted.entries()) filledMap.set(id, ex);
+        // If a single-word reply missed strict target-word inflection (e.g. irregular verb), still honor valid English rows matched by exact id.
+        const itemById = new Map(missingItems.map((it) => [it.id, it]));
+        for (const row of rows) {
+          const id = String(row?.id || "").trim();
+          if (!id || filledMap.has(id) || !itemById.has(id)) continue;
+          const ex = normalizeSenseExample(row?.example || row, { pureEn });
+          if (ex?.en && !hasCJK(ex.en) && ex.en.length >= 8) filledMap.set(id, ex);
+        }
+      } else {
+        // Graceful fallback if a model returns legacy single { en, zh } for the clicked sense.
+        const single = normalizeSenseExample(raw?.example || raw, { pureEn });
+        if (single?.en) filledMap.set(`g${groupIndex}_s${senseIndex}`, single);
       }
-      return example;
+
+      if (!filledMap.size) throw new Error("模型未返回有效例句");
+
+      const cached = cacheGetWord(word.word);
+      const routeResult = state.route?.name === "word" && state.route?.result && normalizeWord(state.route.result.word) === wordKey
+        ? state.route.result
+        : null;
+      const topLayer = state.wordLayers?.[state.wordLayers.length - 1];
+      const layerData = topLayer?.data && normalizeWord(topLayer.data.word) === wordKey
+        ? topLayer.data
+        : null;
+      let appliedAny = false;
+      for (const it of missingItems) {
+        const ex = filledMap.get(it.id);
+        if (!ex) continue;
+        if (applySenseExampleToWord(word, it.groupIndex, it.senseIndex, ex)) appliedAny = true;
+        if (cached && cached !== word) applySenseExampleToWord(cached, it.groupIndex, it.senseIndex, ex);
+        if (routeResult && routeResult !== word && routeResult !== cached) applySenseExampleToWord(routeResult, it.groupIndex, it.senseIndex, ex);
+        if (layerData && layerData !== word && layerData !== cached && layerData !== routeResult) applySenseExampleToWord(layerData, it.groupIndex, it.senseIndex, ex);
+      }
+      if (cached && appliedAny) {
+        cachePutWord(wordKey, cached, state.settings.detailLevel || "standard", cached.gen || null);
+      } else if (appliedAny) {
+        cachePutWord(wordKey, word, state.settings.detailLevel || "standard", word.gen || null);
+      }
+      return filledMap;
     })().finally(() => {
-      senseExampleRequests.delete(flightKey);
+      senseExampleRequests.delete(wordKey);
     });
 
-    senseExampleRequests.set(flightKey, req);
-    return req;
+    senseExampleRequests.set(wordKey, req);
+    await req;
+    return wordPosGroupsOf(word)[groupIndex]?.senses?.[senseIndex]?.example || null;
   }
 
   async function fillWordbookSenseExamplesBatch(wordEntries, { onBatchProgress = null, shouldCancel = null } = {}) {

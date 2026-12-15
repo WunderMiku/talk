@@ -687,6 +687,12 @@ suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {
                   zh: "带来宽慰的事物",
                   tag: "引申义",
                   tagEn: "figurative"
+                },
+                {
+                  en: "To give comfort or consolation to.",
+                  zh: "抚慰；宽解",
+                  tag: "书面",
+                  tagEn: "formal"
                 }
               ]
             }
@@ -701,8 +707,18 @@ suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {
       {
         delayMs: 120,
         content: {
-          en: "The garden bench became a steady solace after long hospital shifts.",
-          zh: "漫长的值班之后，花园长椅成了他稳定的宽慰所在。"
+          results: [
+            {
+              id: "g0_s1",
+              en: "The garden bench became a steady solace after long hospital shifts.",
+              zh: "漫长的值班之后，花园长椅成了他稳定的宽慰所在。"
+            },
+            {
+              id: "g0_s2",
+              en: "Old letters from home could always solace her through lonely winters.",
+              zh: "来自家乡的旧信总能在孤寂的冬日里抚慰她。"
+            }
+          ]
         }
       }
     );
@@ -761,7 +777,7 @@ suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {
     await sense1.locator("summary.sense-trigger").click();
     t.expect(await sense1.evaluate((el) => el.open)).toBe(false);
 
-    // 3. Clicking sense 2 (missing example) shows loading state, fetches on demand, persists into cache
+    // 3. Clicking sense 2 (missing example) shows loading state, fetches ALL missing senses of this word in 1 request, and hydrates sense 3 instantly
     const sense2 = page.locator("details[data-sense-disclosure]").nth(1);
     await sense2.locator("summary.sense-trigger").click();
     await page.waitForSelector(".sense-example-card.is-loading");
@@ -770,8 +786,16 @@ suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {
       const el = document.querySelectorAll("details[data-sense-disclosure]")[1];
       return Boolean(el && el.querySelector(".sense-example-en")?.textContent?.includes("garden bench"));
     });
+    const sentSenses = state.env.server.mock.lastRequest("sense_example").payload.senses || [];
+    t.expect(sentSenses.map((it) => it.id)).toEqual(["g0_s1", "g0_s2"]);
 
-    // Re-opening same word uses cached sense 2 example with 0 additional sense_example requests
+    // Clicking sense 3 now opens immediately with 0 extra requests
+    const sense3 = page.locator("details[data-sense-disclosure]").nth(2);
+    await sense3.locator("summary.sense-trigger").click();
+    t.expect(await sense3.locator(".sense-example-en").innerText()).toContain("Old letters");
+    t.expect(state.env.server.mock.requestsOf("sense_example").length).toBe(1);
+
+    // Re-opening same word uses cached sense 2 & 3 examples with 0 additional sense_example requests
     await page.click('[data-action="back"]');
     await page.waitForPage("home");
     await page.fill("#search-input", "solace");

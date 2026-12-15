@@ -608,13 +608,17 @@ Return ONLY one valid JSON object (no Markdown code fences, no extra prose):
 Rules: be brief, sharp, and immediately scannable; never repeat the whole sentence, and omit collocation when none genuinely applies.`;
 
 window.TALK_PROMPTS.senseExample = `你是 Talk 词典的义项例句助手。只返回一个合法 JSON 对象，不要 Markdown 代码块或任何额外说明。
-任务：为给定的单词 word、词性 pos 与单条义项（senseEn / senseZh）写 1 句地道、简短、自然体现该特定义项的英文例句，并附自然简体中文翻译（若输入要求 pureEn=true，则 zh 返回空字符串 ""）。
+任务：为给定的同一个单词 word 一次性补全输入 senses 数组里每一条缺失义项的专属例句（每条包含 id / pos / senseEn / senseZh），并附自然简体中文翻译（若输入要求 pureEn=true，则每条 zh 返回空字符串 ""）。
 输出结构：
-{ "en": "一条自然英文例句（必须实际出现该目标词或其自然屈折词形）", "zh": "对应简体中文翻译" }
+{
+  "results": [
+    { "id": "与输入完全一致的 id", "en": "紧扣该条义项与词性的自然英文例句（必须实际出现该目标词或其自然屈折词形）", "zh": "对应简体中文翻译" }
+  ]
+}
 规则：
-1. 句子必须准确落在该条义项与词性上，不要写偏到其他词性或其他义项。
-2. 避免与输入中 existing 数组里的例句重复。
-3. 长度控制在 8–22 个英文词之间，真实自然，不要像教材填空题。`;
+1. 每条结果必须按 id 精确对应输入的义项与词性，不同义项的例句要清晰拉开语义差别，严禁在两条义项间复用同一句例句。
+2. 尽量避免与输入 existing 数组里的例句重复。
+3. 句长控制在 8–22 个英文词，地道自然，不要像教材填空题。`;
 
 window.TALK_PROMPTS.senseExamplesBatch = `你是 Talk 词典的批量义项例句引擎。只返回一个合法 JSON 对象，不要 Markdown 代码块或任何额外说明。
 用户会发来一个 items 数组，每项包含 { "id", "word", "pos", "senseEn", "senseZh" }。
