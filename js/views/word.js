@@ -204,7 +204,7 @@ export function createWordView({
               <div class="example-foot${displaySource ? "" : " is-solo"}">
                 ${displaySource ? `<span class="example-source">${esc(displaySource)}</span>` : ""}
                 <div class="example-actions">
-                  <button class="example-speak" type="button" data-action="speak" data-text="${attr(example.en)}" aria-label="朗读例句" title="朗读例句">${icon("volume")}</button>
+                  <button class="example-speak" type="button" data-action="speak" data-text="${attr(example.en)}" aria-label="朗读例句" title="朗读例句（长按可换模型/音色重生成）">${icon("volume")}</button>
                   <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy-text="${attr(`${example.en}${showZh ? `\n${example.zh}` : ""}`)}" aria-label="复制例句" title="复制例句">${icon("copy")}</button>
                   <button class="example-speak example-regen" type="button" data-action="regen-examples" data-word="${attr(word.word)}" aria-label="换一批例句" title="换一批例句">${icon("refresh")}</button>
                 </div>
@@ -334,7 +334,7 @@ export function createWordView({
             ${wordPosSwitchHtml(wordPosGroups(word))}
             <span class="subrow-tools">
               <button class="speak-btn" type="button" data-action="speak" data-text="${attr(word.word)}" aria-label="发音" title="发音">${icon("volume")}<span class="speak-label">发音</span></button>
-              <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(word.word)}" aria-label="重生成语音" title="跳过语音缓存，重新生成一次朗读">${icon("regenAudio")}</button>
+              <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(word.word)}" aria-label="重生成语音" title="换模型或音色重新生成一次朗读">${icon("regenAudio")}</button>
               <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy-text="${attr(word.word)}" aria-label="复制单词" title="复制单词">${icon("copy")}</button>
             </span>
           </div>

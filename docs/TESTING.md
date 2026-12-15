@@ -49,7 +49,7 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 
 加一个场景 = 加一个 fixture，或在套件里用 `{ content: "..." }` 直接给字符串。
 
-## 套件（共 20 组 143 例）
+## 套件（共 20 组 144 例）
 
 | 套件 | 类型 | 覆盖 |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 | `reader.spec.mjs` | E2E | 内置离线示例精读、AI 导读与分段管线、纯读模式（隐藏导读/侧边词注与查词浮坞、仅划线、文末「完成阅读」退出并衔接精解）、精读子页面叠层与词卡嵌套回退、切换语言自动重生成缺失精读内容、底部速查 Dock（拖拽划词不自动翻译）、PDF 装订边距与经典外刊 A4 打印版式、阅读进度条与全模式（含 Pure English）Aa 排版偏好持久化、零重叠多词划线批注、文末按句归并高亮词与一键语境精解持久化 |
 | `cache.spec.mjs` | E2E | 词条缓存 JSON 导出、清空、导入与重新命中校验 |
 | `salon.spec.mjs` | E2E | 首页主题沙龙词册优先选词与跨版去重、每日自动印一版防重复、手动「再印一版」保留，以及仅用户主动切换（返回主页不自动随机换展） |
-| `tts.spec.mjs` | 单元+E2E | `qwen-audio-3.1-tts-flash` 默认 `Cindy_v3.1` 音色、美/英/双语 11 套多场景预设与一键换口音、个人自定义配套方案保存/持久化/删除、单词/意群词典级发音守卫，以及 `SpeechSynthesizer` 请求与 `talk.audio.v1` 缓存隔离 |
+| `tts.spec.mjs` | 单元+E2E | `qwen-audio-3.1-tts-flash` 默认 `Cindy_v3.1` 音色、美/英/双语 11 套多场景预设与一键换口音、个人自定义配套方案保存/持久化/删除、单词/意群词典级发音守卫、重生成语音自动轮换备选模型/音色并覆写主缓存、Android 原生 `TalkNativeTtsBridge` 系统语音桥接，以及 `SpeechSynthesizer` 请求与 `talk.audio.v1` 缓存隔离 |
 | `share.spec.mjs` | E2E | 1080px 宽分享图合成 |
 | `offline.spec.mjs` | E2E | 无 key 时的离线未收录页与改判行（不发请求） |
 | `theme.spec.mjs` | E2E | Retro Stub 主题 token 生效与直角卡片；Nocturne 深夜模式浅/深主题分轨切换、日间主题无损还原，以及设置/首页/词条/翻译五语域/语境寻词/精读/历史书库全工作区零亮白/荧光色泄漏审计 |

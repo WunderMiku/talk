@@ -288,6 +288,85 @@ export function qwenAudioCacheKey({
     : `qwen|${m}|${v}|${text}|${AUDIO_CACHE_VERSION}`;
 }
 
+const REGEN_V31_POOLS = {
+  us: ["Cindy_v3.1", "David_v3.1", "Brian_v3.1", "Abby_v3.1", "Donna_v3.1"],
+  uk: ["Emily_v3.1", "Eric_v3.1", "Luna_v3.1", "Luca_v3.1"],
+  bilingual: ["longanhuan_v3.1", "Cindy_v3.1", "longanlingxin_v3.1", "David_v3.1"],
+  custom: ["Cindy_v3.1", "David_v3.1", "Emily_v3.1", "Brian_v3.1"]
+};
+const REGEN_QWEN3_VOICES = ["Cherry", "Ethan", "Serena", "Jennifer", "Ryan"];
+
+/**
+ * Builds an ordered list of alternate (model, voice) candidates for audio
+ * regeneration so retrying a mispronounced word or sentence switches away from
+ * the exact model/voice combination that sounded off.
+ */
+export function buildRegenerateTtsCandidates({
+  model = DEFAULT_QWEN_TTS_MODEL,
+  voice = DEFAULT_QWEN_TTS_VOICE,
+  instruction = ""
+} = {}) {
+  const primaryModel = String(model || DEFAULT_QWEN_TTS_MODEL).trim() || DEFAULT_QWEN_TTS_MODEL;
+  const primaryVoice = normalizeQwenVoice(voice, primaryModel);
+  const accent = inferQwenVoiceAccent(primaryVoice);
+  const v31Pool = REGEN_V31_POOLS[accent] || REGEN_V31_POOLS.us;
+  const altV31 = v31Pool.filter((v) => v.toLowerCase() !== primaryVoice.toLowerCase());
+  const v31First = altV31[0] || "David_v3.1";
+  const v31Second = altV31[1] || v31First;
+  const altQ3 = REGEN_QWEN3_VOICES.filter((v) => v.toLowerCase() !== primaryVoice.toLowerCase());
+  const q3First = altQ3[0] || "Cherry";
+  const q3Second = altQ3[1] || "Ethan";
+  const baseInstr = String(instruction || "").trim();
+
+  const rawList = [];
+  if (/^qwen-audio-3\.1-tts-flash$/i.test(primaryModel)) {
+    rawList.push(
+      { model: "qwen-audio-3.1-tts-plus", voice: v31First, instruction: baseInstr },
+      { model: "qwen3-tts-instruct-flash", voice: q3First, instruction: baseInstr },
+      { model: primaryModel, voice: v31Second, instruction: baseInstr },
+      { model: "qwen3-tts-flash", voice: q3Second, instruction: "" },
+      { model: "qwen-audio-3.1-tts-plus", voice: primaryVoice, instruction: baseInstr }
+    );
+  } else if (/^qwen-audio-3\.1-tts-plus$/i.test(primaryModel)) {
+    rawList.push(
+      { model: "qwen3-tts-instruct-flash", voice: q3First, instruction: baseInstr },
+      { model: "qwen-audio-3.1-tts-flash", voice: v31First, instruction: baseInstr },
+      { model: primaryModel, voice: v31First, instruction: baseInstr },
+      { model: "qwen3-tts-flash", voice: q3Second, instruction: "" }
+    );
+  } else if (/^qwen3-tts/i.test(primaryModel)) {
+    const v31Lead = accent === "uk" ? "Emily_v3.1" : "Cindy_v3.1";
+    const v31Alt = accent === "uk" ? "Eric_v3.1" : "David_v3.1";
+    const siblingQ3 = /instruct/i.test(primaryModel) ? "qwen3-tts-flash" : "qwen3-tts-instruct-flash";
+    rawList.push(
+      { model: "qwen-audio-3.1-tts-plus", voice: v31Lead, instruction: baseInstr },
+      { model: "qwen-audio-3.1-tts-flash", voice: v31Alt, instruction: baseInstr },
+      { model: primaryModel, voice: q3First, instruction: baseInstr },
+      { model: siblingQ3, voice: q3Second, instruction: /instruct/i.test(siblingQ3) ? baseInstr : "" }
+    );
+  } else {
+    rawList.push(
+      { model: "qwen-audio-3.1-tts-plus", voice: v31First, instruction: baseInstr },
+      { model: "qwen-audio-3.1-tts-flash", voice: v31First, instruction: baseInstr },
+      { model: "qwen3-tts-instruct-flash", voice: q3First, instruction: baseInstr },
+      { model: primaryModel, voice: v31Second, instruction: baseInstr }
+    );
+  }
+
+  const primarySig = `${primaryModel.toLowerCase()}|${primaryVoice.toLowerCase()}`;
+  const seen = new Set([primarySig]);
+  const out = [];
+  for (const item of rawList) {
+    const m = String(item.model || "").trim();
+    const v = normalizeQwenVoice(item.voice, m);
+    const sig = `${m.toLowerCase()}|${v.toLowerCase()}`;
+    if (!m || !v || seen.has(sig)) continue;
+    seen.add(sig);
+    out.push({ model: m, voice: v, instruction: String(item.instruction || "").trim() });
+  }
+  return out;
+}
+
 function hashText(value) {
   let h = 2166136261;
   for (let i = 0; i < value.length; i += 1) {
@@ -357,7 +436,10 @@ export function createTtsController({ state, usableApiKey, toast }) {
       try { audio.pause(); } catch (_) { /* no-op */ }
       if (audio.dataset.url) URL.revokeObjectURL(audio.dataset.url);
     }
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if ("speechSynthesis" in window) {
+      try { window.speechSynthesis.cancel(); } catch (_) { /* ignore */ }
+    }
+    try { window.TALK_NATIVE_TTS?.stop?.(); } catch (_) { /* ignore */ }
     $$(".is-speaking, .speak-btn.is-loading, .example-speak.is-loading, [data-action='speak'].is-loading, [data-action='test-tts'].is-loading").forEach((item) => {
       item.classList.remove("is-speaking", "is-loading");
       item.removeAttribute("aria-busy");
@@ -371,33 +453,75 @@ export function createTtsController({ state, usableApiKey, toast }) {
     else button.removeAttribute("aria-busy");
   }
 
-  function pickSystemVoice() {
+  function preferredSystemLang(text, cfg = state.settings) {
+    if (detectSourceLanguage(text) === "zh") return "zh-CN";
+    const accent = inferQwenVoiceAccent(cfg?.qwenTtsVoice || "");
+    if (accent === "uk") return "en-GB";
+    return "en-US";
+  }
+
+  function pickSystemVoice(lang = "en-US") {
     if (!("speechSynthesis" in window)) return null;
-    const voices = window.speechSynthesis.getVoices()
-      .filter((voice) => /^en([-_]|$)/i.test(voice.lang) || /English/i.test(voice.name));
-    const patterns = [
-      /Microsoft.*(Aria|Jenny|Guy|Sonia|Ryan).*(Natural|Online)/i,
-      /Microsoft.*(Aria|Jenny|Guy|Sonia|Ryan)/i,
-      /Google US English/i,
-      /Samantha/i,
-      /Ava/i,
-      /Microsoft.*English/i,
-      /en-US/i
-    ];
+    const all = window.speechSynthesis.getVoices() || [];
+    if (lang.startsWith("zh")) {
+      const zhVoices = all.filter((voice) => /^zh([-_]|$)/i.test(voice.lang) || /Chinese|Mandarin|中文|普通话/i.test(voice.name));
+      return zhVoices.find((v) => /zh[-_]CN/i.test(v.lang)) || zhVoices[0] || null;
+    }
+    const voices = all.filter((voice) => /^en([-_]|$)/i.test(voice.lang) || /English/i.test(voice.name));
+    const patterns = lang === "en-GB"
+      ? [
+          /Microsoft.*(Sonia|Libby|Ryan).*(Natural|Online)/i,
+          /Google UK English/i,
+          /Daniel|Serena|Martha/i,
+          /en[-_]GB/i,
+          /en[-_]US/i
+        ]
+      : [
+          /Microsoft.*(Aria|Jenny|Guy|Sonia|Ryan).*(Natural|Online)/i,
+          /Microsoft.*(Aria|Jenny|Guy|Sonia|Ryan)/i,
+          /Google US English/i,
+          /Samantha/i,
+          /Ava/i,
+          /Microsoft.*English/i,
+          /en[-_]US/i
+        ];
     for (const pattern of patterns) {
       const found = voices.find((voice) => pattern.test(voice.name) || pattern.test(voice.lang));
       if (found) return found;
     }
-    return null;
+    return voices[0] || null;
   }
 
-  function speakSystem(text, button) {
-    if (!("speechSynthesis" in window)) return "system";
+  function speakSystem(text, button, cfg = state.settings, { silent = false } = {}) {
+    const lang = preferredSystemLang(text, cfg);
+    const nativeTts = typeof window !== "undefined" ? window.TALK_NATIVE_TTS : null;
+    if (nativeTts?.isAvailable?.()) {
+      if (button) button.classList.add("is-speaking");
+      const res = nativeTts.speak(text, {
+        lang,
+        rate: 0.94,
+        onStart: () => { if (button) button.classList.add("is-speaking"); },
+        onEnd: () => { if (button) button.classList.remove("is-speaking"); },
+        onError: () => {
+          if (button) button.classList.remove("is-speaking");
+          if (!silent) toast("设备未就绪系统语音引擎，可在系统设置检查文字转语音或切换 Qwen 语音。");
+        }
+      });
+      if (res === "ok" || res === "queued") return "system-native";
+      if (button) button.classList.remove("is-speaking");
+    }
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance !== "function") {
+      if (!silent) toast("当前环境不支持系统语音，请切换 Qwen 语音。");
+      return "system-unavailable";
+    }
+    try {
+      if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+    } catch (_) { /* ignore */ }
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "en-US";
+    utterance.lang = lang;
     utterance.rate = 0.92;
     utterance.pitch = 1;
-    const voice = pickSystemVoice();
+    const voice = pickSystemVoice(lang);
     if (voice) utterance.voice = voice;
     if (button) {
       button.classList.add("is-speaking");
@@ -566,38 +690,18 @@ export function createTtsController({ state, usableApiKey, toast }) {
     }
   }
 
-  async function speakQwen(text, button, cfg, { bypassCache = false, token = speakSeq } = {}) {
-    const profile = qwenTtsProfile(cfg);
-    if (!profile) throw new Error("还没有可用的 Qwen API 密钥，请先在模型设置里填写。");
-    const model = String(cfg.qwenTtsModel || DEFAULT_QWEN_TTS_MODEL).trim();
+  const regenAttemptByKey = new Map();
+
+  async function requestQwenAudio({ profile, model, voice, rawInstruct, text, token }) {
     const endpoint = qwenTtsEndpoint(profile, model);
     if (!endpoint) throw new Error("Qwen API 地址为空，无法定位语音接口。");
     const isQwen3 = /^qwen3-tts/i.test(model);
-    const voice = normalizeQwenVoice(cfg.qwenTtsVoice, model);
-    const presetInstr = qwenTtsPresetById(cfg.qwenTtsPreset, cfg.qwenTtsCustomPresets)?.instruction || "";
-    const rawInstruct = cfg.qwenTtsInstruct !== undefined
-      ? String(cfg.qwenTtsInstruct || "")
-      : (presetInstr || (model === DEFAULT_QWEN_TTS_MODEL && voice === DEFAULT_QWEN_TTS_VOICE ? DEFAULT_QWEN_TTS_INSTRUCT : ""));
     const effectiveInstruction = buildQwenTtsInstruction({
       instruction: rawInstruct,
       text,
       voice,
       model
     });
-    const cacheKey = qwenAudioCacheKey({
-      model,
-      voice,
-      instruction: effectiveInstruction,
-      text
-    });
-    if (!bypassCache) {
-      const cached = await getCachedAudio(cacheKey);
-      if (token !== speakSeq) return "aborted";
-      if (cached) {
-        await playAudioBlob(cached, button);
-        return "qwen-cache";
-      }
-    }
     const ttsTimeoutMs = 30_000;
     const controller = new AbortController();
     activeFetchController = controller;
@@ -635,7 +739,7 @@ export function createTtsController({ state, usableApiKey, toast }) {
       raw = await response.text();
     } catch (error) {
       if (error?.name === "AbortError") {
-        if (!timedOut || token !== speakSeq) return "aborted";
+        if (!timedOut || token !== speakSeq) return { aborted: true };
         throw new Error(`Qwen 语音请求超过 ${ttsTimeoutMs / 1000} 秒，已中断。`);
       }
       throw error;
@@ -643,7 +747,7 @@ export function createTtsController({ state, usableApiKey, toast }) {
       window.clearTimeout(timer);
       if (activeFetchController === controller) activeFetchController = null;
     }
-    if (token !== speakSeq) return "aborted";
+    if (token !== speakSeq) return { aborted: true };
     let payload = null;
     try { payload = raw ? JSON.parse(raw) : null; } catch (_) { /* handled below */ }
     if (!response.ok || !payload) {
@@ -652,33 +756,109 @@ export function createTtsController({ state, usableApiKey, toast }) {
     }
     const audio = payload.output?.audio || payload.audio || payload.output || {};
     if (audio.data) {
-      const blob = base64ToBlob(audio.data, "audio/mpeg");
-      await putCachedAudio(cacheKey, blob);
-      if (token !== speakSeq) return "aborted";
-      await playAudioBlob(blob, button);
-      return "qwen";
+      return { blob: base64ToBlob(audio.data, "audio/mpeg") };
     }
     if (audio.url) {
       const audioUrl = secureRemoteUrl(audio.url);
       try {
         const file = await fetch(audioUrl);
-        if (token !== speakSeq) return "aborted";
+        if (token !== speakSeq) return { aborted: true };
         if (file.ok) {
           const blob = await file.blob();
-          if (token !== speakSeq) return "aborted";
-          if (blob.size) {
-            await putCachedAudio(cacheKey, blob);
-            await playAudioBlob(blob, button);
-            return "qwen";
-          }
+          if (token !== speakSeq) return { aborted: true };
+          if (blob.size) return { blob };
         }
       } catch (_) {
         // The signed OSS URL can still be played directly even when fetch is blocked.
       }
-      if (token !== speakSeq) return "aborted";
-      return playAudioUrl(audioUrl, button);
+      if (token !== speakSeq) return { aborted: true };
+      return { url: audioUrl };
     }
     throw new Error("Qwen 语音返回里没有 audio.url 或 audio.data。");
+  }
+
+  async function speakQwen(text, button, cfg, { bypassCache = false, rotateAlternate = false, silent = false, token = speakSeq } = {}) {
+    const profile = qwenTtsProfile(cfg);
+    if (!profile) throw new Error("还没有可用的 Qwen API 密钥，请先在模型设置里填写。");
+    const model = String(cfg.qwenTtsModel || DEFAULT_QWEN_TTS_MODEL).trim();
+    const voice = normalizeQwenVoice(cfg.qwenTtsVoice, model);
+    const presetInstr = qwenTtsPresetById(cfg.qwenTtsPreset, cfg.qwenTtsCustomPresets)?.instruction || "";
+    const rawInstruct = cfg.qwenTtsInstruct !== undefined
+      ? String(cfg.qwenTtsInstruct || "")
+      : (presetInstr || (model === DEFAULT_QWEN_TTS_MODEL && voice === DEFAULT_QWEN_TTS_VOICE ? DEFAULT_QWEN_TTS_INSTRUCT : ""));
+    const effectiveInstruction = buildQwenTtsInstruction({
+      instruction: rawInstruct,
+      text,
+      voice,
+      model
+    });
+    const cacheKey = qwenAudioCacheKey({
+      model,
+      voice,
+      instruction: effectiveInstruction,
+      text
+    });
+    if (!bypassCache && !rotateAlternate) {
+      const cached = await getCachedAudio(cacheKey);
+      if (token !== speakSeq) return "aborted";
+      if (cached) {
+        await playAudioBlob(cached, button);
+        return "qwen-cache";
+      }
+    }
+
+    const attempts = [];
+    if (rotateAlternate) {
+      const alts = buildRegenerateTtsCandidates({ model, voice, instruction: rawInstruct });
+      if (alts.length) {
+        const start = regenAttemptByKey.get(cacheKey) || 0;
+        for (let offset = 0; offset < alts.length; offset += 1) {
+          const idx = (start + offset) % alts.length;
+          attempts.push({ ...alts[idx], altIndex: idx, totalAlts: alts.length, isAlternate: true });
+        }
+      }
+    }
+    attempts.push({ model, voice, instruction: rawInstruct, isAlternate: false });
+
+    let lastError = null;
+    for (const attempt of attempts) {
+      try {
+        const res = await requestQwenAudio({
+          profile,
+          model: attempt.model,
+          voice: attempt.voice,
+          rawInstruct: attempt.instruction,
+          text,
+          token
+        });
+        if (res?.aborted || token !== speakSeq) return "aborted";
+        if (attempt.isAlternate && attempt.totalAlts > 0) {
+          regenAttemptByKey.set(cacheKey, (attempt.altIndex + 1) % attempt.totalAlts);
+        }
+        if (res.blob) {
+          // Overwrite primary cacheKey so subsequent normal taps keep the improved pronunciation.
+          await putCachedAudio(cacheKey, res.blob);
+          if (token !== speakSeq) return "aborted";
+          await playAudioBlob(res.blob, button);
+          if (attempt.isAlternate && !silent) {
+            toast(`已换用 ${attempt.model} · ${attempt.voice} 重新生成`);
+          }
+          return attempt.isAlternate ? "qwen-alt" : "qwen";
+        }
+        if (res.url) {
+          const played = await playAudioUrl(res.url, button);
+          if (attempt.isAlternate && !silent) {
+            toast(`已换用 ${attempt.model} · ${attempt.voice} 重新生成`);
+          }
+          return played;
+        }
+      } catch (error) {
+        if (token !== speakSeq) return "aborted";
+        lastError = error;
+        if (!attempt.isAlternate) throw error;
+      }
+    }
+    throw lastError || new Error("Qwen 语音生成失败。");
   }
 
   function refreshTtsError() {
@@ -694,7 +874,7 @@ export function createTtsController({ state, usableApiKey, toast }) {
     const engine = cfg.ttsEngine === "qwen" ? "qwen" : "native";
     if (engine === "native") {
       stopSpeech();
-      return speakSystem(clean, button);
+      return speakSystem(clean, button, cfg, { silent: Boolean(options.silent) });
     }
     primeAudio();
     stopSpeech();
@@ -712,7 +892,7 @@ export function createTtsController({ state, usableApiKey, toast }) {
       refreshTtsError();
       if (!options.silent) toast(lastTtsError);
       console.warn("Qwen TTS failed; falling back to system speech.", error);
-      return speakSystem(clean, button);
+      return speakSystem(clean, button, cfg, { silent: true });
     } finally {
       if (button && (!button.dataset.ttsToken || button.dataset.ttsToken === String(token))) {
         delete button.dataset.ttsToken;
@@ -733,6 +913,9 @@ export function createTtsController({ state, usableApiKey, toast }) {
     const sample = "Talk is ready. Let's explore each word clearly in real context.";
     const result = await speakText(sample, button, selected, { bypassCache: true });
     if (engine === "native") {
+      if (status && result === "system-unavailable") {
+        status.textContent = i18nT("当前环境不支持系统语音，请切换 Qwen 语音。");
+      }
       refreshTtsError();
       return;
     }
@@ -748,14 +931,63 @@ export function createTtsController({ state, usableApiKey, toast }) {
     refreshTtsError();
   }
 
+  // Long-press any speak button (including example sentences) to regenerate with an alternate model/voice.
+  let longPressTimer = 0;
+  let longPressTarget = null;
+  let longPressStartX = 0;
+  let longPressStartY = 0;
+  let suppressClickTarget = null;
+  let suppressClickUntil = 0;
+
+  function clearLongPress() {
+    if (longPressTimer) {
+      window.clearTimeout(longPressTimer);
+      longPressTimer = 0;
+    }
+    longPressTarget = null;
+  }
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("pointerdown", (event) => {
+      if (event.button && event.button !== 0) return;
+      if (state.settings?.ttsEngine !== "qwen") return;
+      const btn = event.target?.closest?.('[data-action="speak"]');
+      if (!btn || !btn.dataset.text) return;
+      clearLongPress();
+      longPressTarget = btn;
+      longPressStartX = event.clientX || 0;
+      longPressStartY = event.clientY || 0;
+      longPressTimer = window.setTimeout(() => {
+        const activeBtn = longPressTarget;
+        clearLongPress();
+        if (!activeBtn || !activeBtn.isConnected) return;
+        suppressClickTarget = activeBtn;
+        suppressClickUntil = Date.now() + 600;
+        speakText(activeBtn.dataset.text || "", activeBtn, state.settings, { bypassCache: true, rotateAlternate: true });
+      }, 480);
+    }, { passive: true });
+    document.addEventListener("pointermove", (event) => {
+      if (!longPressTimer) return;
+      const dx = (event.clientX || 0) - longPressStartX;
+      const dy = (event.clientY || 0) - longPressStartY;
+      if (dx * dx + dy * dy > 100) clearLongPress();
+    }, { passive: true });
+    document.addEventListener("pointerup", clearLongPress, { passive: true });
+    document.addEventListener("pointercancel", clearLongPress, { passive: true });
+  }
+
   const actions = {
     speak: ({ event, target }) => {
       event.preventDefault();
+      if (target === suppressClickTarget && Date.now() < suppressClickUntil) {
+        suppressClickTarget = null;
+        return;
+      }
       speakText(target.dataset.text || "", target);
     },
     "regenerate-audio": ({ event, target }) => {
       event.preventDefault();
-      speakText(target.dataset.text || "", target, state.settings, { bypassCache: true });
+      speakText(target.dataset.text || "", target, state.settings, { bypassCache: true, rotateAlternate: true });
     },
     "test-tts": ({ event, target }) => {
       event.preventDefault();

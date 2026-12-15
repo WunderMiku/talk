@@ -65,7 +65,7 @@ export function createChunkView({
         </div>
         ${showZh ? `<p class="chunk-example-zh" data-l2-mask>${esc(item.zh)}</p>` : ""}
         <div class="example-actions">
-          <button class="example-speak" type="button" data-action="speak" data-text="${attr(item.en)}" aria-label="朗读例句">${icon("volume")}</button>
+          <button class="example-speak" type="button" data-action="speak" data-text="${attr(item.en)}" aria-label="朗读例句" title="朗读例句（长按可换模型/音色重生成）">${icon("volume")}</button>
           <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy-text="${attr(`${item.en}${showZh ? `\n${item.zh}` : ""}`)}" aria-label="复制例句">${icon("copy")}</button>
         </div>
       </article>`;
@@ -106,7 +106,7 @@ export function createChunkView({
             <span class="dot-sep"></span>
             <span class="subrow-tools">
               <button class="speak-btn" type="button" data-action="speak" data-text="${attr(chunk.chunk)}" aria-label="发音" title="发音">${icon("volume")}<span class="speak-label">发音</span></button>
-              <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(chunk.chunk)}" aria-label="重生成语音" title="跳过语音缓存，重新生成一次朗读">${icon("regenAudio")}</button>
+              <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(chunk.chunk)}" aria-label="重生成语音" title="换模型或音色重新生成一次朗读">${icon("regenAudio")}</button>
               <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy-text="${attr(chunk.chunk)}" aria-label="复制意群" title="复制意群">${icon("copy")}</button>
             </span>
           </div>

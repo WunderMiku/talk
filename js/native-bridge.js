@@ -118,6 +118,51 @@
     }
   };
 
+  // Native Android TextToSpeech bridge (Android WebView leaves window.speechSynthesis unimplemented).
+  const nativeTtsListeners = new Map();
+  let nativeTtsSeq = 0;
+
+  window.__talkNativeTtsEvent = function (type, utteranceId) {
+    const id = String(utteranceId || "");
+    const entry = nativeTtsListeners.get(id);
+    if (!entry) return;
+    if (type === "start") {
+      entry.onStart?.();
+      return;
+    }
+    nativeTtsListeners.delete(id);
+    if (type === "done") entry.onEnd?.();
+    else entry.onError?.();
+  };
+
+  window.TALK_NATIVE_TTS = {
+    isAvailable: () => Boolean(window.TalkNativeTtsBridge && typeof window.TalkNativeTtsBridge.speak === "function"),
+    speak(text, { lang = "en-US", rate = 0.94, onStart, onEnd, onError } = {}) {
+      if (!window.TalkNativeTtsBridge?.speak) return "unavailable";
+      const id = `ntts-${++nativeTtsSeq}`;
+      nativeTtsListeners.clear();
+      nativeTtsListeners.set(id, { onStart, onEnd, onError });
+      try {
+        const res = String(window.TalkNativeTtsBridge.speak(String(text || ""), String(lang || "en-US"), Number(rate) || 0.94, id) || "ok");
+        if (res === "error" || res === "empty") {
+          nativeTtsListeners.delete(id);
+          onError?.();
+        }
+        return res;
+      } catch (_) {
+        nativeTtsListeners.delete(id);
+        onError?.();
+        return "error";
+      }
+    },
+    stop() {
+      nativeTtsListeners.clear();
+      try {
+        window.TalkNativeTtsBridge?.stop?.();
+      } catch (_) { /* ignore */ }
+    }
+  };
+
   // Sync Android StatusBar + transparent bottom gesture bar with active talk. theme.
   function syncStatusBar() {
     const theme = window.TALK_THEME?.current?.();

@@ -178,6 +178,7 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
       t.expect(manifest.match(/TalkDailyNotifyReceiver/g)?.length).toBe(1);
       t.expect(manifest.includes("android.permission.BIND_REMOTEVIEWS")).toBe(true);
       t.expect(manifest.includes("android.appwidget.action.APPWIDGET_CONFIGURE")).toBe(true);
+      t.expect(manifest.includes("android.intent.action.TTS_SERVICE")).toBe(true);
       // Android PackageParser rejects leading dots in android:taskAffinity; must be "" or full package name.
       t.expect(/android:taskAffinity="\./.test(manifest)).toBe(false);
 
@@ -205,16 +206,27 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
       const mainSrc = fs.readFileSync(path.join(pkgDir, "MainActivity.java"), "utf8");
       t.expect(mainSrc.includes("TalkWidgetBridge")).toBe(true);
       t.expect(mainSrc.includes("setBoundBook")).toBe(true);
+      t.expect(mainSrc.includes("TalkNativeTtsBridge")).toBe(true);
+      t.expect(mainSrc.includes("android.speech.tts.TextToSpeech")).toBe(true);
+
+      const storeSrc = fs.readFileSync(path.join(pkgDir, "TalkWidgetStore.java"), "utf8");
+      t.expect(storeSrc.includes("OPTION_APPWIDGET_SIZES")).toBe(true);
+      t.expect(storeSrc.includes("resolveSquareSideDp")).toBe(true);
 
       const dailyProv = fs.readFileSync(path.join(pkgDir, "TalkDailyWidgetProvider.java"), "utf8");
       t.expect(dailyProv.includes("ACTION_NEXT_ITEM")).toBe(false);
       t.expect(dailyProv.includes("↻")).toBe(false);
 
+      const dailyCompactProv = fs.readFileSync(path.join(pkgDir, "TalkDailyCompactWidgetProvider.java"), "utf8");
+      t.expect(dailyCompactProv.includes("resolveSquareSideDp")).toBe(true);
+      t.expect(dailyCompactProv.includes("setViewLayoutWidth")).toBe(true);
+
       const wbProv = fs.readFileSync(path.join(pkgDir, "TalkWordbookWidgetProvider.java"), "utf8");
       t.expect(wbProv.includes("new Intent(context, TalkWordbookRouterActivity.class)")).toBe(true);
       t.expect(wbProv.includes("FLAG_MUTABLE")).toBe(true);
       t.expect(wbProv.includes("setPendingIntentTemplate")).toBe(true);
-      t.expect(wbProv.includes("OPTION_APPWIDGET_SIZES")).toBe(true);
+      t.expect(wbProv.includes("resolveSquareSideDp")).toBe(true);
+      t.expect(wbProv.includes("setViewLayoutWidth")).toBe(true);
 
       const routerSrc = fs.readFileSync(path.join(pkgDir, "TalkWordbookRouterActivity.java"), "utf8");
       t.expect(routerSrc.includes("TalkWordbookConfigActivity.class")).toBe(true);

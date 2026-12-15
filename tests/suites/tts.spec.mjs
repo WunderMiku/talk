@@ -11,6 +11,7 @@ import {
   qwenAudioCacheKey,
   classifySpeechScope,
   buildQwenTtsInstruction,
+  buildRegenerateTtsCandidates,
   qwenTtsEndpoint
 } from "../../js/features/tts.js";
 
@@ -126,6 +127,33 @@ suite("tts · qwen-audio-3.1-tts-flash presets, accents & pronunciation guard", 
         t.expect(wordInstr).toContain("American English");
       }
     }
+
+    // Regenerate candidate ladder always switches away from the active (model, voice)
+    // and preserves US/UK accent preference on v3.1 alternates.
+    const flashUsCands = buildRegenerateTtsCandidates({
+      model: "qwen-audio-3.1-tts-flash",
+      voice: "Cindy_v3.1",
+      instruction: "Warm US"
+    });
+    t.expect(flashUsCands.length).toBeGreaterThanOrEqual(4);
+    t.expect(flashUsCands[0].model).toBe("qwen-audio-3.1-tts-plus");
+    t.expect(flashUsCands[0].voice).toBe("David_v3.1");
+    t.expect(flashUsCands[1].model).toBe("qwen3-tts-instruct-flash");
+    t.expect(flashUsCands.some((c) => c.model === "qwen-audio-3.1-tts-flash" && c.voice === "Cindy_v3.1")).toBe(false);
+
+    const flashUkCands = buildRegenerateTtsCandidates({
+      model: "qwen-audio-3.1-tts-flash",
+      voice: "Emily_v3.1"
+    });
+    t.expect(flashUkCands[0].model).toBe("qwen-audio-3.1-tts-plus");
+    t.expect(flashUkCands[0].voice).toBe("Eric_v3.1");
+
+    const q3Cands = buildRegenerateTtsCandidates({
+      model: "qwen3-tts-instruct-flash",
+      voice: "Cherry"
+    });
+    t.expect(q3Cands[0].model).toBe("qwen-audio-3.1-tts-plus");
+    t.expect(q3Cands[0].voice).toBe("Cindy_v3.1");
   });
 
   s.test("settings exposes multi-scene US/UK presets, persists selection, sends instruction on SpeechSynthesizer, and caches per preset", async (state, t) => {
@@ -250,6 +278,89 @@ suite("tts · qwen-audio-3.1-tts-flash presets, accents & pronunciation guard", 
     t.expect(await page.locator('[data-action="qwen-tts-delete-preset"]').count()).toBe(0);
     t.expect(await page.locator("#qwen-tts-active-label").innerText()).toContain("Brian_v3.1");
 
+    t.expect(page.errors).toEqual([]);
+  });
+
+  s.test("regenerate-audio rotates to alternate TTS model/voice, overwrites cache & Android native system TTS bridge works when speechSynthesis is absent", async (state, t) => {
+    const page = await state.env.newPage({
+      config: {
+        ttsEngine: "qwen",
+        qwenTtsModel: "qwen-audio-3.1-tts-flash",
+        qwenTtsVoice: "Cindy_v3.1",
+        qwenTtsPreset: "cindy-companion",
+        activeProfileId: "qwen",
+        profiles: [
+          {
+            id: "qwen",
+            name: "Qwen",
+            provider: "custom",
+            protocol: "openai",
+            baseUrl: `${state.env.server.origin}/__mock/v1`,
+            model: "qwen3.7-flash",
+            apiKey: "sk-qwen-tts-regen"
+          }
+        ]
+      }
+    });
+
+    await page.open("/#/word/serendipity");
+    await page.waitForPage("word");
+
+    // 1. First normal tap uses primary model + voice
+    const startCount = state.env.server.mock.requestsOf("tts").length;
+    await page.click('.speak-btn[data-action="speak"]');
+    await state.env.server.mock.waitForRequests(startCount + 1, { task: "tts" });
+    const req1 = state.env.server.mock.lastRequest("tts");
+    t.expect(req1.body.model).toBe("qwen-audio-3.1-tts-flash");
+    t.expect(req1.body.input.voice).toBe("Cindy_v3.1");
+
+    // 2. First regenerate switches to flagship qwen-audio-3.1-tts-plus + alternate US voice
+    await page.click('.speak-regen[data-action="regenerate-audio"]');
+    await state.env.server.mock.waitForRequests(startCount + 2, { task: "tts" });
+    const req2 = state.env.server.mock.lastRequest("tts");
+    t.expect(req2.body.model).toBe("qwen-audio-3.1-tts-plus");
+    t.expect(req2.body.input.voice).toBe("David_v3.1");
+
+    // Subsequent normal tap hits overwritten primary cache (no extra TTS request)
+    await page.click('.speak-btn[data-action="speak"]');
+    await page.waitForTimeout(120);
+    t.expect(state.env.server.mock.requestsOf("tts").length).toBe(startCount + 2);
+
+    // 3. Second regenerate rotates onward to qwen3-tts-instruct-flash
+    await page.click('.speak-regen[data-action="regenerate-audio"]');
+    await state.env.server.mock.waitForRequests(startCount + 3, { task: "tts" });
+    const req3 = state.env.server.mock.lastRequest("tts");
+    t.expect(req3.body.model).toBe("qwen3-tts-instruct-flash");
+    t.expect(req3.body.input.voice).toBe("Cherry");
+
+    // 4. Native Android APK system TTS bridge handles system speech even when WebView lacks speechSynthesis
+    const nativePage = await state.env.newPage({
+      config: { ttsEngine: "native" }
+    });
+    await nativePage.addInitScript(() => {
+      window.__nativeTtsCalls = [];
+      window.Capacitor = {
+        isNativePlatform: () => true,
+        Plugins: { App: { addListener: () => {} } }
+      };
+      window.TalkNativeTtsBridge = {
+        isAvailable: () => true,
+        speak(text, lang, rate, utteranceId) {
+          window.__nativeTtsCalls.push({ text, lang, rate, utteranceId });
+          setTimeout(() => window.__talkNativeTtsEvent?.("done", utteranceId), 20);
+          return "ok";
+        },
+        stop() {}
+      };
+    });
+    await nativePage.open("/#/word/serendipity");
+    await nativePage.waitForPage("word");
+    await nativePage.click('.speak-btn[data-action="speak"]');
+    await nativePage.waitForFunction(() => window.__nativeTtsCalls.length > 0);
+    const nativeCall = await nativePage.evaluate(() => window.__nativeTtsCalls[0]);
+    t.expect(nativeCall.text).toBe("serendipity");
+    t.expect(nativeCall.lang).toBe("en-US");
+    t.expect(nativePage.errors).toEqual([]);
     t.expect(page.errors).toEqual([]);
   });
 });

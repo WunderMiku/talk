@@ -72,6 +72,15 @@ if (!manifest.includes("custom_url_scheme")) {
   console.log("Patched AndroidManifest.xml (custom_url_scheme OAuth callback intent-filter)");
 }
 
+if (!manifest.includes("android.intent.action.TTS_SERVICE")) {
+  manifest = manifest.replace(
+    /<manifest[^>]*>/,
+    (tag) => `${tag}\n    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>`
+  );
+  await writeFile(manifestPath, manifest, "utf8");
+  console.log("Patched AndroidManifest.xml (TTS_SERVICE queries for Android 11+ system TTS)");
+}
+
 // 1b. Android home screen widgets (Daily Word/Quote + per-widget bindable Wordbook card) & morning push
 await setupAndroidWidgets({ androidDir: ANDROID });
 console.log("Injected Android home screen widgets & morning daily word notifications");
@@ -94,6 +103,8 @@ import android.os.Vibrator;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
@@ -105,6 +116,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import java.util.Locale;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
@@ -115,6 +127,13 @@ public class MainActivity extends BridgeActivity {
     private boolean lastImeOpen = false;
     private volatile String pendingDeepLinkUrl = "";
     private volatile boolean pendingTestNotifyAfterPerm = false;
+    private TextToSpeech systemTts;
+    private volatile boolean systemTtsReady = false;
+    private volatile boolean systemTtsFailed = false;
+    private String pendingSystemTtsText = null;
+    private String pendingSystemTtsLang = "en-US";
+    private float pendingSystemTtsRate = 0.94f;
+    private String pendingSystemTtsId = null;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -175,7 +194,123 @@ public class MainActivity extends BridgeActivity {
             wv.addJavascriptInterface(new TalkHaptics(), "TalkHaptics");
             wv.addJavascriptInterface(new TalkNativeMeta(), "TalkNativeMeta");
             wv.addJavascriptInterface(new TalkWidgetBridge(), "TalkWidgetBridge");
+            wv.addJavascriptInterface(new TalkNativeTtsBridge(), "TalkNativeTtsBridge");
         }
+        initSystemTts();
+    }
+
+    private void emitNativeTtsEvent(final String type, final String utteranceId) {
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) return;
+        final String js = "window.__talkNativeTtsEvent&&window.__talkNativeTtsEvent("
+            + JSONObject.quote(type) + "," + JSONObject.quote(utteranceId != null ? utteranceId : "") + ");";
+        webView.post(() -> webView.evaluateJavascript(js, null));
+    }
+
+    private synchronized void initSystemTts() {
+        if (systemTts != null) return;
+        systemTtsReady = false;
+        systemTtsFailed = false;
+        try {
+            systemTts = new TextToSpeech(getApplicationContext(), status -> {
+                if (status == TextToSpeech.SUCCESS) {
+                    systemTtsReady = true;
+                    systemTtsFailed = false;
+                    try {
+                        if (systemTts != null) {
+                            systemTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                                @Override
+                                public void onStart(String utteranceId) {
+                                    emitNativeTtsEvent("start", utteranceId);
+                                }
+
+                                @Override
+                                public void onDone(String utteranceId) {
+                                    emitNativeTtsEvent("done", utteranceId);
+                                }
+
+                                @Override
+                                public void onError(String utteranceId) {
+                                    emitNativeTtsEvent("error", utteranceId);
+                                }
+
+                                @Override
+                                public void onError(String utteranceId, int errorCode) {
+                                    emitNativeTtsEvent("error", utteranceId);
+                                }
+                            });
+                        }
+                    } catch (Exception ignored) { }
+                    String queuedText;
+                    String queuedLang;
+                    float queuedRate;
+                    String queuedId;
+                    synchronized (MainActivity.this) {
+                        queuedText = pendingSystemTtsText;
+                        queuedLang = pendingSystemTtsLang;
+                        queuedRate = pendingSystemTtsRate;
+                        queuedId = pendingSystemTtsId;
+                        pendingSystemTtsText = null;
+                        pendingSystemTtsId = null;
+                    }
+                    if (queuedText != null && !queuedText.isEmpty()) {
+                        speakNativeNow(queuedText, queuedLang, queuedRate, queuedId);
+                    }
+                } else {
+                    systemTtsReady = false;
+                    systemTtsFailed = true;
+                    String failedId;
+                    synchronized (MainActivity.this) {
+                        failedId = pendingSystemTtsId;
+                        pendingSystemTtsText = null;
+                        pendingSystemTtsId = null;
+                    }
+                    if (failedId != null) emitNativeTtsEvent("error", failedId);
+                }
+            });
+        } catch (Exception ignored) {
+            systemTtsReady = false;
+            systemTtsFailed = true;
+        }
+    }
+
+    private boolean speakNativeNow(String text, String lang, float rate, String utteranceId) {
+        TextToSpeech tts = systemTts;
+        if (tts == null || !systemTtsReady) return false;
+        try {
+            Locale target = Locale.US;
+            if (lang != null) {
+                String lower = lang.toLowerCase(Locale.US);
+                if (lower.startsWith("zh")) target = Locale.SIMPLIFIED_CHINESE;
+                else if (lower.contains("gb") || lower.contains("uk")) target = Locale.UK;
+            }
+            int avail = tts.setLanguage(target);
+            if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
+                if (Locale.UK.equals(target)) {
+                    avail = tts.setLanguage(Locale.US);
+                }
+                if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    tts.setLanguage(Locale.ENGLISH);
+                }
+            }
+            tts.setSpeechRate(Math.max(0.6f, Math.min(1.6f, rate > 0f ? rate : 0.94f)));
+            int res = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId != null ? utteranceId : "talk-tts");
+            return res == TextToSpeech.SUCCESS;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        try {
+            if (systemTts != null) {
+                systemTts.stop();
+                systemTts.shutdown();
+                systemTts = null;
+            }
+        } catch (Exception ignored) { }
+        super.onDestroy();
     }
 
     @Override
@@ -418,6 +553,54 @@ public class MainActivity extends BridgeActivity {
             String url = pendingDeepLinkUrl;
             pendingDeepLinkUrl = "";
             return url != null ? url : "";
+        }
+    }
+
+    private class TalkNativeTtsBridge {
+        @JavascriptInterface
+        public boolean isAvailable() {
+            return !systemTtsFailed;
+        }
+
+        @JavascriptInterface
+        public String speak(final String text, final String lang, final float rate, final String utteranceId) {
+            if (text == null || text.trim().isEmpty()) return "empty";
+            final String clean = text.trim();
+            final String safeLang = (lang != null && !lang.isEmpty()) ? lang : "en-US";
+            final float safeRate = rate > 0f ? rate : 0.94f;
+            final String safeId = (utteranceId != null && !utteranceId.isEmpty()) ? utteranceId : ("talk-" + System.currentTimeMillis());
+            if (systemTtsReady && systemTts != null) {
+                return speakNativeNow(clean, safeLang, safeRate, safeId) ? "ok" : "error";
+            }
+            synchronized (MainActivity.this) {
+                pendingSystemTtsText = clean;
+                pendingSystemTtsLang = safeLang;
+                pendingSystemTtsRate = safeRate;
+                pendingSystemTtsId = safeId;
+            }
+            if (systemTts == null || systemTtsFailed) {
+                runOnUiThread(() -> {
+                    synchronized (MainActivity.this) {
+                        if (systemTtsFailed && systemTts != null) {
+                            try { systemTts.shutdown(); } catch (Exception ignored) { }
+                            systemTts = null;
+                        }
+                    }
+                    initSystemTts();
+                });
+            }
+            return "queued";
+        }
+
+        @JavascriptInterface
+        public void stop() {
+            synchronized (MainActivity.this) {
+                pendingSystemTtsText = null;
+                pendingSystemTtsId = null;
+            }
+            try {
+                if (systemTts != null) systemTts.stop();
+            } catch (Exception ignored) { }
         }
     }
 }

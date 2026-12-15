@@ -1263,7 +1263,11 @@
     "已开启每日一词通知权限": "Daily word notifications enabled",
     "小组件绑定词册": "Widget default wordbook",
     "快捷时间": "Quick delivery times",
-    "早安推送时间": "Morning delivery time"
+    "早安推送时间": "Morning delivery time",
+    "换模型或音色重新生成一次朗读": "Regenerate audio with an alternate model or voice",
+    "朗读例句（长按可换模型/音色重生成）": "Read example aloud (long-press to regenerate with another model/voice)",
+    "当前环境不支持系统语音，请切换 Qwen 语音。": "System speech is unavailable in this environment — switch to Qwen TTS.",
+    "设备未就绪系统语音引擎，可在系统设置检查文字转语音或切换 Qwen 语音。": "System TTS engine is unavailable — check Text-to-Speech in Android settings or switch to Qwen TTS."
   };
 
   // Reverse lookup is only a fallback for nodes that were never translated by
@@ -1513,6 +1517,7 @@
     [/^检索：(.+)$/, "Search: $1"],
     [/^正在联网检索「(.+)」…$/, "Searching “$1”…"],
     [/^已收入词册：(.+)$/, "Saved to wordbook: $1"],
+    [/^已换用 (.+) · (.+) 重新生成$/, "Regenerated with $1 · $2"],
     [/^已移出词册：(.+)$/, "Removed from wordbook: $1"],
     [/^正在用 (\d+) 个词生成英文文章并进入精读…$/, "Generating English article with $1 words…"],
     [/^最近错误：(.+)$/, "Last error: $1"],

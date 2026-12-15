@@ -514,7 +514,7 @@ export function createSentenceView({
             <span class="wave"></span>
             <span class="subrow-tools">
               <button class="speak-btn" type="button" data-action="speak" data-text="${attr(sentence.text)}" aria-label="朗读" title="朗读">${icon("volume")}<span class="speak-label">朗读</span></button>
-              <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(sentence.text)}" aria-label="重生成语音" title="跳过语音缓存，重新生成一次朗读">${icon("regenAudio")}</button>
+              <button class="speak-btn speak-regen" type="button" data-action="regenerate-audio" data-text="${attr(sentence.text)}" aria-label="重生成语音" title="换模型或音色重新生成一次朗读">${icon("regenAudio")}</button>
               <button class="speak-btn word-copy" type="button" data-action="copy-text" data-copy-text="${attr(sentence.text)}" aria-label="复制句子" title="复制句子">${icon("copy")}</button>
             </span>
           </div>
