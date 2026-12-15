@@ -671,10 +671,20 @@
 [data-theme="nocturne"] .wb-import-ta,
 [data-theme="nocturne"] .practice-input,
 [data-theme="nocturne"] .daily-notify-time-input,
-[data-theme="nocturne"] .widget-book-select {
+[data-theme="nocturne"] .widget-book-select,
+[data-theme="nocturne"] .sense-example-card {
   background: var(--card);
   border-color: var(--line-strong);
   color: var(--ink);
+}
+
+[data-theme="nocturne"] .sense-trigger:hover {
+  background-color: rgba(229, 225, 213, 0.045);
+}
+
+[data-theme="nocturne"] .sense-skeleton-line {
+  background: linear-gradient(90deg, rgba(229, 225, 213, 0.06) 25%, rgba(229, 225, 213, 0.14) 50%, rgba(229, 225, 213, 0.06) 75%);
+  background-size: 220% 100%;
 }
 
 [data-theme="nocturne"] .history-tab,

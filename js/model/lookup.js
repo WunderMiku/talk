@@ -19,6 +19,13 @@ import {
 import { DETAIL_LEVELS } from "../storage/settings.js";
 import { PREFETCH_LIMIT } from "../storage/word-cache.js";
 import { uniqueWords } from "../views/layers.js";
+import {
+  normalizeSenseExample,
+  wordPosGroupsOf,
+  buildMissingSenseBatches,
+  validateBatchSenseExamples,
+  applySenseExampleToWord
+} from "./sense-examples.js";
 
 // Sentences now carry a summary, a parse tree and level-tagged key words,
 // which no longer fits in the old per-detail ceiling.
@@ -834,6 +841,147 @@ export function createLookupService({
     });
   }
 
+  const senseExampleRequests = new Map();
+
+  async function fillSenseExample(word, groupIndex, senseIndex) {
+    if (!word || !word.word) return null;
+    const groups = wordPosGroupsOf(word);
+    const group = groups[groupIndex];
+    const sense = group?.senses?.[senseIndex];
+    if (!sense) return null;
+    if (sense.example?.en) return sense.example;
+    if (!hasModelConfig()) return null;
+
+    const wordKey = normalizeWord(word.word);
+    const flightKey = `${wordKey}:${groupIndex}:${senseIndex}`;
+    if (senseExampleRequests.has(flightKey)) return senseExampleRequests.get(flightKey);
+
+    const pureEn = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isPureEnglish);
+    const existing = [];
+    for (const g of groups) {
+      for (const s of g.senses || []) {
+        if (s?.example?.en) existing.push(s.example.en);
+      }
+    }
+    for (const ex of word.examples || []) {
+      if (ex?.en) existing.push(ex.en);
+    }
+
+    const req = (async () => {
+      const payload = {
+        task: "sense_example",
+        word: word.word,
+        pos: group.pos || word.pos || "",
+        senseEn: sense.en || "",
+        senseZh: pureEn ? "" : (sense.zh || ""),
+        pureEn,
+        existing: existing.slice(0, 6)
+      };
+      const raw = await LLM.requestJson({
+        settings: state.settings,
+        system: window.TALK_PROMPTS.senseExample,
+        user: payload,
+        maxTokens: 320,
+        timeoutMs: 35_000,
+        label: "义项例句生成",
+        disableThinking: true,
+        temperature: 0.3,
+        retries: 0
+      });
+      const example = normalizeSenseExample(raw?.example || raw, { pureEn });
+      if (!example?.en) throw new Error("模型未返回有效例句");
+      applySenseExampleToWord(word, groupIndex, senseIndex, example);
+      const cached = cacheGetWord(word.word);
+      if (cached) {
+        applySenseExampleToWord(cached, groupIndex, senseIndex, example);
+        cachePutWord(wordKey, cached, state.settings.detailLevel || "standard", cached.gen || null);
+      }
+      return example;
+    })().finally(() => {
+      senseExampleRequests.delete(flightKey);
+    });
+
+    senseExampleRequests.set(flightKey, req);
+    return req;
+  }
+
+  async function fillWordbookSenseExamplesBatch(wordEntries, { onBatchProgress = null, shouldCancel = null } = {}) {
+    if (!hasModelConfig()) return { updatedWords: 0, filledSenses: 0, rejectedSenses: 0 };
+    const pureEn = typeof window !== "undefined" && Boolean(window.TALK_I18N?.isPureEnglish);
+    const batches = buildMissingSenseBatches(wordEntries);
+    if (!batches.length) return { updatedWords: 0, filledSenses: 0, rejectedSenses: 0 };
+
+    const wordMap = new Map();
+    for (const w of wordEntries) {
+      if (w?.word) wordMap.set(normalizeWord(w.word), w);
+    }
+
+    const touchedWords = new Set();
+    let filledSenses = 0;
+    let rejectedSenses = 0;
+
+    for (let bIndex = 0; bIndex < batches.length; bIndex += 1) {
+      if (shouldCancel?.()) break;
+      const batch = batches[bIndex];
+      const batchWords = Array.from(new Set(batch.map((t) => t.word)));
+      onBatchProgress?.({ batchIndex: bIndex, batchTotal: batches.length, activeWords: batchWords });
+      const payload = {
+        task: "sense_examples_batch",
+        pureEn,
+        items: batch.map((t) => ({
+          id: t.id,
+          word: t.word,
+          pos: t.pos,
+          senseEn: t.senseEn,
+          senseZh: pureEn ? "" : t.senseZh
+        }))
+      };
+      const raw = await LLM.requestJson({
+        settings: state.settings,
+        system: window.TALK_PROMPTS.senseExamplesBatch,
+        user: payload,
+        maxTokens: Math.min(2200, Math.max(700, batch.length * 160)),
+        timeoutMs: 60_000,
+        label: "词册义项例句批处理",
+        disableThinking: true,
+        temperature: 0.25,
+        retries: 0
+      });
+      if (shouldCancel?.()) break;
+
+      const { accepted, rejected } = validateBatchSenseExamples(batch, raw, { pureEn });
+      rejectedSenses += rejected.length;
+
+      const batchTouched = new Set();
+      for (const task of batch) {
+        const ex = accepted.get(task.id);
+        if (!ex) continue;
+        const entry = wordMap.get(task.wordKey) || cacheGetWord(task.word);
+        if (entry && applySenseExampleToWord(entry, task.groupIndex, task.senseIndex, ex)) {
+          filledSenses += 1;
+          batchTouched.add(task.wordKey);
+          touchedWords.add(task.wordKey);
+        }
+      }
+
+      const detail = state.settings.detailLevel || "standard";
+      for (const wordKey of batchTouched) {
+        const entry = wordMap.get(wordKey) || cacheGetWord(wordKey);
+        if (entry) {
+          cachePutWord(wordKey, entry, detail, entry.gen || null);
+        }
+      }
+      onBatchProgress?.({
+        batchIndex: bIndex + 1,
+        batchTotal: batches.length,
+        activeWords: batchWords,
+        updatedInBatch: batchTouched.size
+      });
+    }
+
+    return { updatedWords: touchedWords.size, filledSenses, rejectedSenses };
+  }
+
   return {
     reverseBudget,
     reverseZoneName,
@@ -844,6 +992,8 @@ export function createLookupService({
     cancelPrefetch,
     scheduleThemeExamples,
     fillThemeExamples,
+    fillSenseExample,
+    fillWordbookSenseExamplesBatch,
     supplementEntryLang,
     updateStreamPreview,
     callWordbookAi

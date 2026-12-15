@@ -129,16 +129,23 @@ export function normalizeOrigin(value) {
 
 export function normalizeSenses(value) {
   return asArray(value).map((item) => {
-    if (typeof item === "string") return { en: item, zh: "", tag: "", tagEn: "" };
+    if (typeof item === "string") return { en: item, zh: "", tag: "", tagEn: "", example: null };
     const en = String(item.en || item.definition || item.meaning || "").trim();
     const rawZh = String(item.zh || item.translation || item.meaningZh || "").trim();
     const rawTag = String(item.tag || item.label || "").trim();
     const rawTagEn = String(item.tagEn || item.tag_en || "").trim();
+    const rawEx = item.example && typeof item.example === "object"
+      ? item.example
+      : (typeof item.example === "string" ? { en: item.example, zh: "" } : null);
+    const exEn = String(rawEx?.en || rawEx?.sentence || rawEx?.text || "").trim();
+    const exZh = String(rawEx?.zh || rawEx?.translation || "").trim();
+    const example = exEn ? { en: exEn, zh: exZh } : null;
     return {
       en: en || (!hasCJK(rawZh) ? rawZh : ""),
       zh: rawZh,
       tag: rawTag,
-      tagEn: rawTagEn || (!hasCJK(rawTag) ? rawTag : "")
+      tagEn: rawTagEn || (!hasCJK(rawTag) ? rawTag : ""),
+      ...(example ? { example } : {})
     };
   }).filter((item) => item.en || item.zh);
 }
@@ -1042,12 +1049,23 @@ export function mergeBilingualData(existingRaw, incomingRaw) {
   // Word entry merge
   const a = ensureWord(existingRaw) || existingRaw;
   const b = ensureWord(incomingRaw) || incomingRaw;
-  const mergeSense = (x, y) => ({
-    en: x.en || y.en || "",
-    zh: hasCJK(x.zh) ? x.zh : (hasCJK(y.zh) ? y.zh : (x.zh || y.zh || "")),
-    tag: x.tag || y.tag || "",
-    tagEn: x.tagEn || y.tagEn || ""
-  });
+  const mergeSense = (x, y) => {
+    const exA = x?.example?.en ? x.example : null;
+    const exB = y?.example?.en ? y.example : null;
+    const example = (exA || exB)
+      ? {
+          en: exA?.en || exB?.en || "",
+          zh: hasCJK(exA?.zh) ? exA.zh : (hasCJK(exB?.zh) ? exB.zh : (exA?.zh || exB?.zh || ""))
+        }
+      : null;
+    return {
+      en: x.en || y.en || "",
+      zh: hasCJK(x.zh) ? x.zh : (hasCJK(y.zh) ? y.zh : (x.zh || y.zh || "")),
+      tag: x.tag || y.tag || "",
+      tagEn: x.tagEn || y.tagEn || "",
+      ...(example?.en ? { example } : {})
+    };
+  };
   const posGroups = mergeArrayByKey(
     a.posGroups,
     b.posGroups,

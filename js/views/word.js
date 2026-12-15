@@ -90,6 +90,7 @@ export function createWordView({
   exampleForTheme,
   themesMissingExamples,
   fillThemeExamples,
+  fillSenseExample = null,
   activeWordData,
   getActiveSurface,
   removeWordRecord,
@@ -112,9 +113,39 @@ export function createWordView({
     </div>`;
   }
 
-  function wordSensesPagerHtml(groups) {
+  function senseExampleInnerHtml(sense, wordText, pureEn) {
+    const ex = sense?.example;
+    if (!ex?.en) return "";
+    const showZh = !pureEn && ex.zh;
+    const copyText = `${ex.en}${showZh ? `\n${ex.zh}` : ""}`;
+    return `
+      <div class="sense-example-card">
+        <p class="sense-example-en">${highlightPlain(ex.en, wordText)}</p>
+        ${showZh ? `<p class="sense-example-zh" data-l2-mask>${esc(ex.zh)}</p>` : ""}
+        <div class="sense-example-tools">
+          <button class="example-speak" type="button" data-action="speak" data-text="${attr(ex.en)}" aria-label="朗读义项例句" title="朗读例句（长按可换模型/音色重生成）">${icon("volume")}</button>
+          <button class="example-speak example-copy" type="button" data-action="copy-text" data-copy-text="${attr(copyText)}" aria-label="复制义项例句" title="复制例句">${icon("copy")}</button>
+        </div>
+      </div>`;
+  }
+
+  function senseLoadingHtml() {
+    const t = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+    return `
+      <div class="sense-example-card is-loading" role="status" aria-live="polite">
+        <div class="sense-example-loading-head">
+          <span class="sense-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>${esc(t("正在为该词义生成例句…"))}</span>
+        </div>
+        <span class="sense-skeleton-line" aria-hidden="true"></span>
+        <span class="sense-skeleton-line is-short" aria-hidden="true"></span>
+      </div>`;
+  }
+
+  function wordSensesPagerHtml(groups, wordObj = null) {
     const mode = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
     const pureEn = mode === "pure-en";
+    const wordText = String(wordObj?.word || "").trim();
     return `<div class="meaning-card meaning-pager" data-word-pos-index="0" data-pos-count="${groups.length}">
       <div class="meaning-track">
         ${groups.map((group, index) => `<section class="meaning-slide" data-pos="${attr(group.pos)}" data-pos-label="${attr(posLabel(group.pos))}" data-sense-count="${group.senses.length}" aria-hidden="${index === 0 ? "false" : "true"}">
@@ -123,16 +154,23 @@ export function createWordView({
             const rawTagText = bilingualText(sense.tag, sense.tagEn, mode)
               || (pureEn && sense.tag ? pureEnText(tagLabel(sense.tag)) : "");
             const tagText = rawTagText ? tagLabel(rawTagText) : "";
+            const hasExample = Boolean(sense?.example?.en);
             return `
-            <div class="sense">
-              <span class="sense-num">${String(senseIndex + 1).padStart(2, "0")}</span>
-              <div class="sense-body">
-                ${pureEn
-                  ? `<p class="sense-en is-primary">${esc(pureSense)}</p>`
-                  : `<p class="sense-zh"${sense.zh && sense.en ? " data-l2-mask" : ""}>${esc(sense.zh || sense.en)}</p>${sense.zh && sense.en ? `<p class="sense-en">${esc(sense.en)}</p>` : ""}`}
-                ${tagText ? `<span class="micro-tag">${esc(tagText)}</span>` : ""}
+            <details class="sense-item${hasExample ? " has-example" : ""}" data-sense-disclosure data-word="${attr(wordText)}" data-pos-index="${index}" data-sense-index="${senseIndex}">
+              <summary class="sense sense-trigger">
+                <span class="sense-num">${String(senseIndex + 1).padStart(2, "0")}</span>
+                <div class="sense-body">
+                  ${pureEn
+                    ? `<p class="sense-en is-primary">${esc(pureSense)}</p>`
+                    : `<p class="sense-zh"${sense.zh && sense.en ? " data-l2-mask" : ""}>${esc(sense.zh || sense.en)}</p>${sense.zh && sense.en ? `<p class="sense-en">${esc(sense.en)}</p>` : ""}`}
+                  ${tagText ? `<span class="micro-tag">${esc(tagText)}</span>` : ""}
+                </div>
+                <span class="sense-chevron" aria-hidden="true">${icon("chevronDown")}</span>
+              </summary>
+              <div class="sense-example-drawer" data-sense-drawer>
+                ${hasExample ? senseExampleInnerHtml(sense, wordText, pureEn) : ""}
               </div>
-            </div>`;
+            </details>`;
           }).join("")}
         </section>`).join("")}
       </div>
@@ -143,6 +181,75 @@ export function createWordView({
         <button class="meaning-pager-arrow" type="button" data-action="word-pos-next" aria-label="下一组词义">›</button>
       </div>` : ""}
     </div>`;
+  }
+
+  async function ensureSenseExampleLoaded(details) {
+    if (!details || !details.isConnected || !details.open) return;
+    const drawer = $("[data-sense-drawer]", details);
+    if (!drawer) return;
+    const posIndex = Number(details.dataset.posIndex) || 0;
+    const senseIndex = Number(details.dataset.senseIndex) || 0;
+    const wordData = activeWordData();
+    const targetWord = String(details.dataset.word || wordData?.word || "").trim();
+    const wordObj = wordData && (!targetWord || normalizeWord(wordData.word) === normalizeWord(targetWord))
+      ? wordData
+      : null;
+    const groups = wordObj ? wordPosGroups(wordObj) : [];
+    const sense = groups[posIndex]?.senses?.[senseIndex];
+    const pureEn = isPureEnglish();
+
+    if (sense?.example?.en) {
+      if (!drawer.querySelector(".sense-example-card:not(.is-loading):not(.is-error):not(.is-empty)")) {
+        drawer.innerHTML = senseExampleInnerHtml(sense, wordObj.word, pureEn);
+        details.classList.add("has-example");
+        window.TALK_I18N?.apply?.(drawer);
+      }
+      return;
+    }
+
+    if (!hasModelConfig() || typeof fillSenseExample !== "function" || !wordObj || !sense) {
+      const t = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+      drawer.innerHTML = `<div class="sense-example-card is-empty"><p class="sense-example-hint">${esc(t("连接模型后可点击生成该词义的专属例句。"))}</p></div>`;
+      return;
+    }
+
+    if (details.dataset.senseLoading === "1") return;
+    details.dataset.senseLoading = "1";
+    drawer.innerHTML = senseLoadingHtml();
+    try {
+      const generated = await fillSenseExample(wordObj, posIndex, senseIndex);
+      if (!details.isConnected) return;
+      if (generated?.en) {
+        drawer.innerHTML = senseExampleInnerHtml({ ...sense, example: generated }, wordObj.word, pureEn);
+        details.classList.add("has-example");
+        drawer.querySelector(".sense-example-card")?.classList.add("is-just-filled");
+        window.TALK_I18N?.apply?.(drawer);
+      } else {
+        throw new Error("empty");
+      }
+    } catch (_) {
+      if (!details.isConnected) return;
+      const t = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+      drawer.innerHTML = `<div class="sense-example-card is-error"><span>${esc(t("例句生成失败，请稍后重试。"))}</span><button class="link-btn" type="button" data-action="retry-sense-example">${esc(t("重试"))}</button></div>`;
+    } finally {
+      delete details.dataset.senseLoading;
+    }
+  }
+
+  if (typeof document !== "undefined") {
+    // Capture-phase toggle listener because HTML <details> toggle events do not bubble.
+    document.addEventListener("toggle", (event) => {
+      const details = event.target;
+      if (!details?.matches?.("details[data-sense-disclosure]")) return;
+      if (details.open) void ensureSenseExampleLoaded(details);
+    }, { capture: true });
+
+    // In L2-first mode, tapping a still-masked Chinese gloss reveals it without prematurely toggling the example.
+    document.addEventListener("click", (event) => {
+      if (event.target?.closest?.(".app.is-l2-first .sense-trigger [data-l2-mask]:not(.is-revealed)")) {
+        event.preventDefault();
+      }
+    });
   }
 
   function setWordPos(pager, index) {
@@ -363,7 +470,7 @@ export function createWordView({
           ${(() => {
             const groups = wordPosGroups(word);
             const totalSenses = groups.reduce((sum, group) => sum + group.senses.length, 0);
-            return `${blockHead(nextNo(), "词义", `${totalSenses} 个义项`)}${wordSensesPagerHtml(groups)}`;
+            return `${blockHead(nextNo(), "词义", `${totalSenses} 个义项`)}${wordSensesPagerHtml(groups, word)}`;
           })()}
         </section>
 
@@ -489,6 +596,14 @@ export function createWordView({
     "word-pos-next"({ event, target }) {
       event.preventDefault();
       moveWordPos(wordPagerForTarget(target), 1);
+    },
+    "retry-sense-example"({ event, target }) {
+      event.preventDefault();
+      const details = target?.closest?.("details[data-sense-disclosure]");
+      if (details) {
+        details.open = true;
+        void ensureSenseExampleLoaded(details);
+      }
     },
     async "regen-examples"({ event, target }) {
       event.preventDefault();

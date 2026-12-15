@@ -86,7 +86,7 @@ window.TALK_PROMPTS = {
   "posGroups": [
     {
       "pos": "n. / v. / adj. / adv. / prep. / pron. / conj. / num. / int. / phr. 之一",
-      "senses": [{"en": "英文定义", "zh": "中文解释", "tag": "中文标签", "tagEn": "English tag"}]
+      "senses": [{"en": "英文定义", "zh": "中文解释", "tag": "中文标签", "tagEn": "English tag", "example": {"en": "仅对应这一条义项的自然英文短句", "zh": "中文翻译"}}]
     }
   ],
   "family": [{"word": "派生词", "pos": "adj.", "gloss": "简短中文释义", "glossEn": "Short English gloss"}],
@@ -121,16 +121,16 @@ window.TALK_PROMPTS = {
    - standard：最多 3 个词性；主词性 2 个义项，其他词性各 1–2 个义项；同根词 3 个；近义词 3 个；反义词 2 个；例句 2 个；搭配最多 4 个；词源阶段 3 个。
    - deep：最多 4 个词性；主词性 3 个义项，其他词性各 1–2 个义项；同根词 4 个；近义词 4 个；反义词 3 个；例句 3 个；搭配最多 5 个；词源阶段 4 个。
    - 不要为了凑词性把生僻或过时词性也列出来；只列常见的、会改变释义的。
-   - 每一条 senses[] 都必须提供简短、非空的义项标签：tag（2–4 字中文，如「核心义」「引申义」「抽象义」「正式」「口语」「专业」）与对应的 tagEn（1–2 个英文词，如 "core" / "figurative" / "formal" / "technical"），不可留空。
+   - 每一条 senses[] 都必须提供简短、非空的义项标签：tag（2–4 字中文，如「核心义」「引申义」「抽象义」「正式」「口语」「专业」）与对应的 tagEn（1–2 个英文词，如 "core" / "figurative" / "formal" / "technical"），不可留空；并附带一条紧扣该义项的简短自然例句 example（{"en": "...", "zh": "..."}，必须实际使用目标词或自然屈折形式，与下方通用 examples 尽量不重复）。
 3. 双语字段严格各司其职，不要中英混串：
-   - 简体中文槽位：translation、note、memory、senses[].zh、senses[].tag、family/synonyms/antonyms[].gloss、origin 的 root/original/story/stages[].when/label/text、examples[].zh。
-   - 英文槽位（绝对不要含中文）：short、senses[].en、senses[].tagEn、noteEn、memoryEn、family/synonyms/antonyms[].glossEn、origin 的 rootEn/originalEn/storyEn/stages[].whenEn/labelEn/textEn、examples[].en、collocations。
+   - 简体中文槽位：translation、note、memory、senses[].zh、senses[].tag、senses[].example.zh、family/synonyms/antonyms[].gloss、origin 的 root/original/story/stages[].when/label/text、examples[].zh。
+   - 英文槽位（绝对不要含中文）：short、senses[].en、senses[].tagEn、senses[].example.en、noteEn、memoryEn、family/synonyms/antonyms[].glossEn、origin 的 rootEn/originalEn/storyEn/stages[].whenEn/labelEn/textEn、examples[].en、collocations。
    - 词性一律写英文缩写，只能取 n. / v. / adj. / adv. / prep. / pron. / conj. / num. / int. / phr. 之一，禁止“名词”“noun”等写法。
 4. spelling 只在 changed=true 时返回完整对象；没有纠正时省略整个 spelling 字段，不要输出 confidence=0 的空对象。
 
 Few-shot（只示意字段与双语对齐，不要照抄内容）：
 用户：{"task":"word","query":"serendipity"}
-助手：{"kind":"word","word":"serendipity","phonetic":"/ˌser.ənˈdɪp.ə.ti/","level":"C2","register":"literary","short":"A happy accident.","translation":"意外发现美好事物的运气","note":"1754 年 Walpole 在书信中造词，出自童话《塞伦迪普三王子》，多形容计划之外的好结果。","noteEn":"Coined by Horace Walpole in 1754 from the fairy tale The Three Princes of Serendip; describes fortunate unplanned discoveries.","posGroups":[{"pos":"n.","senses":[{"en":"A happy accident.","zh":"机缘巧合","tag":"核心义","tagEn":"core"}]}],"family":[],"synonyms":[],"antonyms":[],"examples":[{"en":"It was pure serendipity.","zh":"那完全是机缘巧合。"}],"collocations":["pure serendipity"],"memory":"意外撞见的美好。","memoryEn":"Finding a treasure you never set out to seek.","origin":{"root":"Serendip + -ity","rootEn":"Serendip + -ity","original":"在偶然中发现珍宝","originalEn":"The faculty of making lucky discoveries by chance","story":"Walpole 在 1754 年书信中创造。","storyEn":"Coined by Horace Walpole in 1754 from an old name for Sri Lanka.","stages":[]}}`,
+助手：{"kind":"word","word":"serendipity","phonetic":"/ˌser.ənˈdɪp.ə.ti/","level":"C2","register":"literary","short":"A happy accident.","translation":"意外发现美好事物的运气","note":"1754 年 Walpole 在书信中造词，出自童话《塞伦迪普三王子》，多形容计划之外的好结果。","noteEn":"Coined by Horace Walpole in 1754 from the fairy tale The Three Princes of Serendip; describes fortunate unplanned discoveries.","posGroups":[{"pos":"n.","senses":[{"en":"A happy accident.","zh":"机缘巧合","tag":"核心义","tagEn":"core","example":{"en":"Finding that quiet bookshop down a side street was pure serendipity.","zh":"在小巷里偶遇那家安静的书店纯属机缘巧合。"}}]}],"family":[],"synonyms":[],"antonyms":[],"examples":[{"en":"It was pure serendipity.","zh":"那完全是机缘巧合。"}],"collocations":["pure serendipity"],"memory":"意外撞见的美好。","memoryEn":"Finding a treasure you never set out to seek.","origin":{"root":"Serendip + -ity","rootEn":"Serendip + -ity","original":"在偶然中发现珍宝","originalEn":"The faculty of making lucky discoveries by chance","story":"Walpole 在 1754 年书信中创造。","storyEn":"Coined by Horace Walpole in 1754 from an old name for Sri Lanka.","stages":[]}}`,
   sentence: `你是 Talk，一位双语英语精读教练。只返回一个合法 JSON 对象，不要 Markdown 代码块或额外说明。字符串内不要出现未转义的双引号或真实换行（需要引号时写成 \"）。每个分析字段请同时提供中文版与 *En 英文版，供界面按语言按需展示。
 
 任务：把一句话拆成 2–5 个「意群」，用信息结构（起点 / 推进 / 焦点 / 背景）解释它怎么推进，并给中文意译与英文要点。
@@ -606,3 +606,28 @@ Return ONLY one valid JSON object (no Markdown code fences, no extra prose):
   "note": "OPTIONAL: one ultra-brief English note on register, nuance, or role here (<=14 words, or empty string \"\")"
 }
 Rules: be brief, sharp, and immediately scannable; never repeat the whole sentence, and omit collocation when none genuinely applies.`;
+
+window.TALK_PROMPTS.senseExample = `你是 Talk 词典的义项例句助手。只返回一个合法 JSON 对象，不要 Markdown 代码块或任何额外说明。
+任务：为给定的单词 word、词性 pos 与单条义项（senseEn / senseZh）写 1 句地道、简短、自然体现该特定义项的英文例句，并附自然简体中文翻译（若输入要求 pureEn=true，则 zh 返回空字符串 ""）。
+输出结构：
+{ "en": "一条自然英文例句（必须实际出现该目标词或其自然屈折词形）", "zh": "对应简体中文翻译" }
+规则：
+1. 句子必须准确落在该条义项与词性上，不要写偏到其他词性或其他义项。
+2. 避免与输入中 existing 数组里的例句重复。
+3. 长度控制在 8–22 个英文词之间，真实自然，不要像教材填空题。`;
+
+window.TALK_PROMPTS.senseExamplesBatch = `你是 Talk 词典的批量义项例句引擎。只返回一个合法 JSON 对象，不要 Markdown 代码块或任何额外说明。
+用户会发来一个 items 数组，每项包含 { "id", "word", "pos", "senseEn", "senseZh" }。
+
+严格反污染铁律（必须逐条遵守）：
+1. 每一条 item 都是完全隔离的独立任务！只看该条自己的 word / pos / senseEn / senseZh 独立造句，绝对禁止受上一条或下一条其他单词的语境、主题、场景或人物影响。
+2. 严禁把同批里其他 item 的单词塞进当前句中，也严禁在两个不同单词间复用相似句式或同一句例句。
+3. 每条输出的 id 和 word 必须与输入精确一一对应、不可错位；en 中必须真实出现该条自己的 word（或其自然屈折词形），并精准体现该条的 pos 与义项。
+4. 句长控制在 8–22 个英文词，地道自然；若输入 pureEn=true，每条 zh 均返回 ""。
+
+输出结构：
+{
+  "results": [
+    { "id": "与输入完全一致的 id", "word": "与输入完全一致的目标词", "en": "独立英文例句", "zh": "对应简体中文翻译" }
+  ]
+}`;

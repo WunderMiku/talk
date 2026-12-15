@@ -272,6 +272,8 @@
     "词条、意群与句子页优先呈现英文，全部中文释义与解析默认遮盖，轻点即可掀开": "Lead with English across words, chunks & sentences; veil all L1 glosses until tapped",
     "刷词自动发音": "Auto-speak in deck",
     "在词汇书速刷中滑动或切入新词时自动朗读当前词条": "Automatically pronounce each word when swiping or stepping in wordbook deck",
+    "进入单词页自动发音": "Auto-pronounce words on open",
+    "开启后，无论查词、点词条还是词册刷词，进入单词页都会自动朗读当前单词": "Automatically speaks the headword whenever you enter a word page—from search, links, or wordbook deck",
     "语境刷词答对自动切下一词": "Auto-advance on correct answer",
     "默认关闭，选对后停留在当前页看解析；开启后答对约 0.9 秒自动切入下一词": "Off by default so you can inspect the context note; when on, steps to the next word ~0.9s after a right choice",
     "语境刷词 · AI 精准出题": "AI-crafted context quiz",
@@ -1267,7 +1269,17 @@
     "换模型或音色重新生成一次朗读": "Regenerate audio with an alternate model or voice",
     "朗读例句（长按可换模型/音色重生成）": "Read example aloud (long-press to regenerate with another model/voice)",
     "当前环境不支持系统语音，请切换 Qwen 语音。": "System speech is unavailable in this environment — switch to Qwen TTS.",
-    "设备未就绪系统语音引擎，可在系统设置检查文字转语音或切换 Qwen 语音。": "System TTS engine is unavailable — check Text-to-Speech in Android settings or switch to Qwen TTS."
+    "设备未就绪系统语音引擎，可在系统设置检查文字转语音或切换 Qwen 语音。": "System TTS engine is unavailable — check Text-to-Speech in Android settings or switch to Qwen TTS.",
+    "正在为该词义生成例句…": "Generating example for this sense…",
+    "连接模型后可点击生成该词义的专属例句。": "Connect a model to generate an example for this sense on demand.",
+    "例句生成失败，请稍后重试。": "Could not generate an example — please try again.",
+    "朗读义项例句": "Read sense example aloud",
+    "复制义项例句": "Copy sense example",
+    "补义项例句": "Fill sense examples",
+    "正在补全：": "Filling: ",
+    "义项例句补全失败": "Sense example batch failed",
+    "本册义项例句已全部齐备": "All sense examples in this deck are ready",
+    "义项例句批处理": "Sense examples batch"
   };
 
   // Reverse lookup is only a fallback for nodes that were never translated by
@@ -1518,6 +1530,11 @@
     [/^正在联网检索「(.+)」…$/, "Searching “$1”…"],
     [/^已收入词册：(.+)$/, "Saved to wordbook: $1"],
     [/^已换用 (.+) · (.+) 重新生成$/, "Regenerated with $1 · $2"],
+    [/^批量补全义项例句 · (\d+)\/(\d+) 批$/, "Batch-filling sense examples · $1/$2"],
+    [/^义项例句已补全 · (\d+) 条$/, "Sense examples filled · $1"],
+    [/^加载完成 · 已缓存 (\d+)\/(\d+)，补全 (\d+) 条义项例句$/, "Loaded · $1/$2 cached, $3 sense examples filled"],
+    [/^开始批量补全 (\d+) 个词的义项例句$/, "Batch-filling sense examples for $1 words"],
+    [/^分小批补全本册 (\d+) 个词的义项例句$/, "Batch-fill sense examples for $1 cached words in isolated micro-batches"],
     [/^已移出词册：(.+)$/, "Removed from wordbook: $1"],
     [/^正在用 (\d+) 个词生成英文文章并进入精读…$/, "Generating English article with $1 words…"],
     [/^最近错误：(.+)$/, "Last error: $1"],

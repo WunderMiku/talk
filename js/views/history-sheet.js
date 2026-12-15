@@ -100,22 +100,36 @@ export function createHistorySheet({
     const paused = job.status === "paused";
     const uncachedRemaining = batchLoader ? batchLoader.uncachedTermsForBook(book).length : 0;
 
+    const isSensePhase = job.phase === "senses";
+    const senseTotal = Math.max(0, Number(job.senseBatchesTotal) || 0);
+    const senseDone = Math.max(0, Number(job.senseBatchesDone) || 0);
+    const senseFilled = Math.max(0, Number(job.senseFilledCount) || 0);
     let statusText = "";
-    if (running) {
+    if (running && isSensePhase) {
+      statusText = `批量补全义项例句 · ${senseDone}/${senseTotal} 批`;
+    } else if (running) {
       statusText = `后台加载中 · ${done}/${total}`;
     } else if (paused) {
       statusText = `已暂停 · 已完成 ${done}/${total}`;
+    } else if (job.sensesOnly) {
+      statusText = fail > 0 && ok === 0
+        ? "义项例句补全失败"
+        : `义项例句已补全 · ${senseFilled} 条`;
     } else if (total === 0) {
       statusText = "本册词条已全部缓存";
     } else if (fail > 0 && ok === 0) {
       statusText = `加载失败 · 0/${total}`;
     } else if (fail > 0) {
       statusText = `加载完成 · 成功 ${ok}，失败 ${fail}`;
+    } else if (senseFilled > 0) {
+      statusText = `加载完成 · 已缓存 ${ok}/${total}，补全 ${senseFilled} 条义项例句`;
     } else {
       statusText = `加载完成 · 已缓存 ${ok}/${total}`;
     }
 
-    const loadingPrefix = window.TALK_I18N?.t ? window.TALK_I18N.t("正在加载：") : "正在加载：";
+    const loadingPrefix = window.TALK_I18N?.t
+      ? window.TALK_I18N.t(isSensePhase ? "正在补全：" : "正在加载：")
+      : (isSensePhase ? "正在补全：" : "正在加载：");
     const activeLine = running && job.activeTerms?.length
       ? `<p class="wb-batch-sub">${esc(loadingPrefix)}<span class="notranslate" translate="no" lang="en">${esc(job.activeTerms.slice(0, 2).join(" · "))}</span></p>`
       : "";
@@ -368,12 +382,16 @@ export function createHistorySheet({
     const job = batchLoader?.getJob?.(book.id) || null;
     const isBatchRunning = Boolean(job && job.status === "running");
     const uncachedCount = batchLoader ? batchLoader.uncachedTermsForBook(book).length : 0;
+    const missingSenseCount = batchLoader?.missingSenseWordsForBook ? batchLoader.missingSenseWordsForBook(book).length : 0;
     const canBatchLoad = hasModelConfig() && Boolean(batchLoader) && (isBatchRunning || uncachedCount > 0);
+    const canBatchSenses = !canBatchLoad && hasModelConfig() && Boolean(batchLoader) && missingSenseCount >= 2;
     const batchBtnHtml = canBatchLoad
       ? (isBatchRunning
           ? `<button class="wb-text-btn is-accent" type="button" data-action="wb-batch-stop" data-book-id="${attr(book.id)}">暂停加载</button>`
           : `<button class="wb-text-btn" type="button" data-action="wb-batch-start" data-book-id="${attr(book.id)}" title="分批后台加载本册未缓存的 ${uncachedCount} 个词条">后台加载</button>`)
-      : "";
+      : (canBatchSenses
+          ? `<button class="wb-text-btn" type="button" data-action="wb-batch-senses" data-book-id="${attr(book.id)}" title="分小批补全本册 ${missingSenseCount} 个词的义项例句">补义项例句</button>`
+          : "");
 
     return `
       ${auditBanner}
@@ -1010,6 +1028,22 @@ export function createHistorySheet({
       batchLoader.startBook(book);
       renderHistoryContent();
       toast(`开始后台加载 ${uncached.length} 个未缓存词条`);
+    },
+    "wb-batch-senses"({ event, target }) {
+      event.preventDefault();
+      if (!batchLoader || !hasModelConfig()) return;
+      const bid = target.dataset.bookId || activeWordbookId;
+      const book = window.TALK_WORDBOOKS?.getBook(bid);
+      if (!book) return;
+      const missing = batchLoader.missingSenseWordsForBook?.(book) || [];
+      if (!missing.length) {
+        toast("本册义项例句已全部齐备");
+        renderHistoryContent();
+        return;
+      }
+      batchLoader.startBook(book, { sensesOnly: true });
+      renderHistoryContent();
+      toast(`开始批量补全 ${missing.length} 个词的义项例句`);
     },
     "wb-batch-stop"({ event, target }) {
       event.preventDefault();

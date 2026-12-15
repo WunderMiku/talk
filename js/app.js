@@ -100,7 +100,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "396"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "397"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -409,6 +409,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     cancelPrefetch,
     scheduleThemeExamples,
     fillThemeExamples,
+    fillSenseExample,
+    fillWordbookSenseExamplesBatch,
     supplementEntryLang,
     updateStreamPreview,
     callWordbookAi
@@ -420,6 +422,35 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     toast
   });
   const { stopSpeech, getAudioStats, clearAudioCache, refreshTtsError, speakText } = tts;
+
+  let wordAutoSpeakTimer = 0;
+  let lastAutoSpokenKey = "";
+  let lastAutoSpokenAt = 0;
+
+  function cancelWordAutoSpeak({ resetDedupe = false, stop = false } = {}) {
+    if (wordAutoSpeakTimer) {
+      window.clearTimeout(wordAutoSpeakTimer);
+      wordAutoSpeakTimer = 0;
+    }
+    if (resetDedupe) lastAutoSpokenKey = "";
+    if (stop) stopSpeech();
+  }
+
+  function scheduleWordAutoSpeak(wordText, { guard = null, force = false } = {}) {
+    cancelWordAutoSpeak();
+    const clean = String(wordText || "").trim();
+    if (!clean || !state.settings?.deckAutoSpeak || typeof speakText !== "function") return;
+    const norm = normalizeWord(clean) || clean.toLowerCase();
+    if (!force && norm === lastAutoSpokenKey && Date.now() - lastAutoSpokenAt < 1200) return;
+    wordAutoSpeakTimer = window.setTimeout(() => {
+      wordAutoSpeakTimer = 0;
+      if (!state.settings?.deckAutoSpeak) return;
+      if (typeof guard === "function" && !guard()) return;
+      lastAutoSpokenKey = norm;
+      lastAutoSpokenAt = Date.now();
+      void speakText(clean, null, state.settings, { silent: true });
+    }, 180);
+  }
 
   const sheets = createSheetController({
     state,
@@ -551,6 +582,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     exampleForTheme,
     themesMissingExamples,
     fillThemeExamples,
+    fillSenseExample,
     activeWordData,
     getActiveSurface,
     removeWordRecord,
@@ -802,11 +834,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     state,
     parseSavedEntry,
     isTermLocallyCached: (term) => historySheet?.isTermLocallyCached?.(term) || false,
+    getCachedWordEntry: (word) => cacheGetWord(word),
     hasModelConfig,
     activeProfile,
     applyProfileToSettings,
     lookupWordDeduped,
     modelLookup,
+    fillWordbookSenseExamplesBatch,
     refreshCacheBorders,
     onUpdate: (bookId) => historySheet?.refreshBatchProgress?.(bookId)
   });
@@ -1932,9 +1966,14 @@ import { applyInputMode, createHomeView } from "./views/home.js";
           if (word) {
             schedulePrefetch(word);
             scheduleThemeExamples(word);
+            const activePush = nativePushRecord;
+            scheduleWordAutoSpeak(word.word, {
+              guard: () => state.route?.name === "word" && Boolean(activePush?.el?.isConnected) && state.wordLayers[state.wordLayers.length - 1] === activePush
+            });
           }
         } else {
           cancelPrefetch();
+          cancelWordAutoSpeak({ resetDedupe: true });
         }
         document.title = pageTitle(route);
         window.TALK_I18N?.apply(nativePushRecord.el);
@@ -2029,9 +2068,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         if (word) {
           schedulePrefetch(word);
           scheduleThemeExamples(word);
+          scheduleWordAutoSpeak(word.word, {
+            guard: () => state.route?.name === "word" && !state.wordLayers.length
+          });
         }
       } else {
         cancelPrefetch();
+        cancelWordAutoSpeak({ resetDedupe: true });
       }
       resizeSmoothScroll();
       screen.classList.remove("is-leaving", "is-back-leaving", "is-entering", "is-module-glide");

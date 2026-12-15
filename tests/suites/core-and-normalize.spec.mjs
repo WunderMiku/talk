@@ -25,6 +25,13 @@ import {
   cleanCollocationForChunk
 } from "../../js/features/context-bubble.js";
 import {
+  wordAppearsInSentence,
+  countMissingSenseExamples,
+  buildMissingSenseBatches,
+  validateBatchSenseExamples,
+  applySenseExampleToWord
+} from "../../js/model/sense-examples.js";
+import {
   isHallucinatedWord,
   normalizeSpelling,
   localizeTimelineWhen,
@@ -735,5 +742,78 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
 
     t.expect(cleanCollocationForChunk("be addicted to sth.")).toBe("be addicted to");
     t.expect(cleanCollocationForChunk("take … for granted")).toBe("take ... for granted");
+  });
+
+  s.test("sense-examples micro-batch planner and anti-contamination validator isolate neighboring words cleanly", async (_state, t) => {
+    t.expect(wordAppearsInSentence("depreciate", "The currency depreciated sharply last autumn.")).toBe(true);
+    t.expect(wordAppearsInSentence("carry", "She carried two heavy bags up the stairs.")).toBe(true);
+    t.expect(wordAppearsInSentence("serendipity", "Their fleeting joy vanished by dusk.")).toBe(false);
+
+    const words = [
+      {
+        word: "serendipity",
+        pos: "n.",
+        posGroups: [{
+          pos: "n.",
+          senses: [
+            { en: "A happy accident.", zh: "机缘巧合", tag: "核心义", tagEn: "core" },
+            { en: "Already filled.", zh: "已有例句", example: { en: "Existing serendipity example.", zh: "已有。" } }
+          ]
+        }]
+      },
+      {
+        word: "ephemeral",
+        pos: "adj.",
+        posGroups: [{
+          pos: "adj.",
+          senses: [{ en: "Lasting a very short time.", zh: "短暂的", tag: "核心义", tagEn: "core" }]
+        }]
+      },
+      {
+        word: "luminous",
+        pos: "adj.",
+        posGroups: [{
+          pos: "adj.",
+          senses: [{ en: "Bright or shining.", zh: "发光的", tag: "核心义", tagEn: "core" }]
+        }]
+      }
+    ];
+
+    t.expect(countMissingSenseExamples(words[0])).toBe(1);
+    const batches = buildMissingSenseBatches(words, { maxWords: 2, maxItems: 6 });
+    t.expect(batches.length).toBe(2);
+    t.expect(batches[0].map((it) => `${it.id}:${it.word}`)).toEqual(["w0_g0_s0:serendipity", "w1_g0_s0:ephemeral"]);
+    t.expect(batches[1].map((it) => `${it.id}:${it.word}`)).toEqual(["w0_g0_s0:luminous"]);
+
+    // Anti-contamination validation:
+    // - w0_g0_s0: clean sentence for serendipity -> accepted
+    // - w1_g0_s0: contaminated sentence mixing previous word 'serendipity' into ephemeral -> rejected (cross-word-bleed)
+    const bleedCheck = validateBatchSenseExamples(batches[0], {
+      results: [
+        { id: "w0_g0_s0", word: "serendipity", en: "Finding that bookshop in the rain was pure serendipity.", zh: "雨中偶遇那家书店纯属机缘巧合。" },
+        { id: "w1_g0_s0", word: "ephemeral", en: "Their ephemeral serendipity faded before sunrise.", zh: "他们短暂的机缘巧合在黎明前消散了。" }
+      ]
+    });
+    t.expect(bleedCheck.accepted.has("w0_g0_s0")).toBe(true);
+    t.expect(bleedCheck.accepted.has("w1_g0_s0")).toBe(false);
+    t.expect(bleedCheck.rejected.some((r) => r.id === "w1_g0_s0" && r.reason === "cross-word-bleed")).toBe(true);
+
+    // Word mismatch, missing target word, and duplicate sentence across words must all be rejected.
+    const dupAndShift = validateBatchSenseExamples(batches[0], {
+      results: [
+        { id: "w0_g0_s0", word: "ephemeral", en: "Finding that bookshop was pure serendipity.", zh: "错位。" },
+        { id: "w1_g0_s0", word: "ephemeral", en: "The morning mist drifted quietly over the river.", zh: "漏掉目标词。" }
+      ]
+    });
+    t.expect(dupAndShift.accepted.size).toBe(0);
+    t.expect(dupAndShift.rejected.map((r) => r.reason)).toEqual(["word-mismatch", "missing-target-word"]);
+
+    // Apply accepted example and verify normalizeModelWord + mergeBilingualData preserve sense.example losslessly.
+    t.expect(applySenseExampleToWord(words[0], 0, 0, bleedCheck.accepted.get("w0_g0_s0"))).toBe(true);
+    t.expect(countMissingSenseExamples(words[0])).toBe(0);
+    const normalized = normalizeModelWord(words[0], "serendipity");
+    t.expect(normalized.posGroups[0].senses[0].example?.en).toContain("serendipity");
+    const merged = mergeBilingualData("word", normalized, { ...normalized, noteEn: "Added English note." });
+    t.expect(merged.posGroups[0].senses[0].example?.en).toContain("serendipity");
   });
 });

@@ -661,6 +661,7 @@ export function createLayerController({
       replaceLayerContent(record, wordPage(data, layerMeta));
       if (state.wordLayers[state.wordLayers.length - 1] === record) {
         schedulePrefetch(data);
+        scheduleDeckAutoSpeak(record, data.word);
       }
     } catch (error) {
       if (!record.el.isConnected || record.el.classList.contains("is-closing") || !state.wordLayers.includes(record) || record.deck?.token !== expectedToken) return;
@@ -712,6 +713,7 @@ export function createLayerController({
         content: wordPage(data, { origin, relation, depth, query: key })
       });
       maybeSupplementLayer(rec, "word", data.word, data);
+      scheduleDeckAutoSpeak(rec, data.word);
       return;
     }
 
@@ -720,7 +722,7 @@ export function createLayerController({
       if (hasLocalMini) {
         const mini = makeMiniWord(word, { ...options, siblings }, origin, relation);
         if (mini) {
-          mountWordLayer({
+          const rec = mountWordLayer({
             word: mini.word,
             data: mini,
             origin,
@@ -729,6 +731,7 @@ export function createLayerController({
             options: layerOptions,
             content: wordPage(mini, { origin, relation, depth })
           });
+          scheduleDeckAutoSpeak(rec, mini.word);
           return;
         }
       }

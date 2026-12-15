@@ -651,4 +651,200 @@ suite("dictionary · generation receipt", { timeout: 45_000 }, (s) => {
     t.expect(offline.errors).toEqual([]);
     await offline.close();
   });
+
+  s.test("clickable senses expand/collapse preloaded & lazy-generated examples, wordbook batches sense examples safely, and auto-speak runs on entering any word page", async (state, t) => {
+    const TINY_WAV_B64 = "UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    state.env.server.mock.setFallback("tts", {
+      rawJson: { output: { audio: { data: TINY_WAV_B64 } } }
+    });
+    state.env.server.mock.on(
+      { task: "word", query: "solace" },
+      {
+        content: {
+          word: "solace",
+          phonetic: "/ˈsɒl.əs/",
+          pos: "n.",
+          level: "C1",
+          register: "literary",
+          short: "comfort in times of distress",
+          translation: "慰藉；宽慰",
+          posGroups: [
+            {
+              pos: "n.",
+              senses: [
+                {
+                  en: "Comfort or consolation in a time of distress.",
+                  zh: "困顿时的慰藉",
+                  tag: "核心义",
+                  tagEn: "core",
+                  example: {
+                    en: "She found quiet solace in late-night reading.",
+                    zh: "她在深夜阅读中找到了宁静的慰藉。"
+                  }
+                },
+                {
+                  en: "A thing that provides comfort.",
+                  zh: "带来宽慰的事物",
+                  tag: "引申义",
+                  tagEn: "figurative"
+                }
+              ]
+            }
+          ],
+          family: [{ word: "console", pos: "v.", gloss: "安慰", glossEn: "to comfort" }],
+          examples: [{ en: "Music was his only solace.", zh: "音乐是他唯一的慰藉。" }]
+        }
+      }
+    );
+    state.env.server.mock.on(
+      { task: "sense_example" },
+      {
+        delayMs: 120,
+        content: {
+          en: "The garden bench became a steady solace after long hospital shifts.",
+          zh: "漫长的值班之后，花园长椅成了他稳定的宽慰所在。"
+        }
+      }
+    );
+    state.env.server.mock.on(
+      { task: "word", query: "console" },
+      {
+        content: {
+          word: "console",
+          phonetic: "/kənˈsəʊl/",
+          pos: "v.",
+          short: "comfort someone at a time of grief",
+          translation: "安慰；抚慰",
+          posGroups: [{ pos: "v.", senses: [{ en: "Comfort someone.", zh: "安慰某人", tag: "核心义", tagEn: "core" }] }]
+        }
+      }
+    );
+
+    const page = await state.env.newPage({
+      config: {
+        deckAutoSpeak: true,
+        ttsEngine: "qwen",
+        qwenTtsModel: "qwen-audio-3.1-tts-flash",
+        qwenTtsVoice: "Cindy_v3.1",
+        activeProfileId: "qwen",
+        profiles: [
+          {
+            id: "qwen",
+            name: "Qwen",
+            provider: "custom",
+            protocol: "openai",
+            baseUrl: `${state.env.server.origin}/__mock/v1`,
+            model: "qwen3.7-flash",
+            apiKey: "sk-qwen-sense-test"
+          }
+        ]
+      }
+    });
+
+    await page.open("/");
+    await page.waitForPage("home");
+
+    // 1. Entering word page from Search triggers global auto-speak automatically
+    const ttsBefore = state.env.server.mock.requestsOf("tts").length;
+    await page.fill("#search-input", "solace");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("word");
+    await state.env.server.mock.waitForRequests(ttsBefore + 1, { task: "tts" });
+    t.expect(state.env.server.mock.lastRequest("tts").body.input.text).toBe("solace");
+
+    // 2. Clicking sense 1 (preloaded example) expands dynamically without extra request, clicking again collapses
+    const sense1 = page.locator("details[data-sense-disclosure]").nth(0);
+    await sense1.locator("summary.sense-trigger").click();
+    t.expect(await sense1.evaluate((el) => el.open)).toBe(true);
+    t.expect(await sense1.locator(".sense-example-en").innerText()).toContain("late-night reading");
+    t.expect(state.env.server.mock.requestsOf("sense_example").length).toBe(0);
+    await sense1.locator("summary.sense-trigger").click();
+    t.expect(await sense1.evaluate((el) => el.open)).toBe(false);
+
+    // 3. Clicking sense 2 (missing example) shows loading state, fetches on demand, persists into cache
+    const sense2 = page.locator("details[data-sense-disclosure]").nth(1);
+    await sense2.locator("summary.sense-trigger").click();
+    await page.waitForSelector(".sense-example-card.is-loading");
+    await state.env.server.mock.waitForRequests(1, { task: "sense_example" });
+    await page.waitForFunction(() => {
+      const el = document.querySelectorAll("details[data-sense-disclosure]")[1];
+      return Boolean(el && el.querySelector(".sense-example-en")?.textContent?.includes("garden bench"));
+    });
+
+    // Re-opening same word uses cached sense 2 example with 0 additional sense_example requests
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    await page.fill("#search-input", "solace");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("word");
+    const sense2Reloaded = page.locator("details[data-sense-disclosure]").nth(1);
+    await sense2Reloaded.locator("summary.sense-trigger").click();
+    t.expect(await sense2Reloaded.locator(".sense-example-en").innerText()).toContain("garden bench");
+    t.expect(state.env.server.mock.requestsOf("sense_example").length).toBe(1);
+
+    // 4. Opening a nested word layer (family card 'console') also auto-speaks the entered word
+    const ttsBeforeLayer = state.env.server.mock.requestsOf("tts").length;
+    await page.click('.family-card[data-word="console"]');
+    await page.waitForSelector(".word-layer");
+    await state.env.server.mock.waitForRequests(ttsBeforeLayer + 1, { task: "tts" });
+    t.expect(state.env.server.mock.lastRequest("tts").body.input.text).toBe("console");
+    await page.click('.word-layer [data-action="layer-back"]');
+    await page.waitForFunction(() => document.querySelectorAll("#layer-root .word-layer:not(.is-closing)").length === 0);
+
+    // 5. Wordbook batch sense-example fill runs in isolated batch and rejects contaminated peer bleed
+    // Note: addTerm prepends newest first, so items are [ephemeral (w0), console (w1)].
+    state.env.server.mock.on(
+      { task: "sense_examples_batch" },
+      {
+        content: {
+          results: [
+            { id: "w0_g0_s0", word: "ephemeral", en: "She tried to console their ephemeral sorrow.", zh: "污染例句：混入了相邻词 console。" },
+            { id: "w1_g0_s0", word: "console", en: "Friends gathered to console him after the sudden loss.", zh: "朋友们聚在一起安慰突然遭逢变故的他。" }
+          ]
+        }
+      }
+    );
+    state.env.server.mock.on(
+      { task: "word", query: "ephemeral" },
+      {
+        content: {
+          word: "ephemeral",
+          phonetic: "/ɪˈfem.ər.əl/",
+          pos: "adj.",
+          short: "lasting for a very short time",
+          translation: "短暂的",
+          posGroups: [{ pos: "adj.", senses: [{ en: "Lasting for a very short time.", zh: "转瞬即逝的", tag: "核心义", tagEn: "core" }] }]
+        }
+      }
+    );
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    await page.fill("#search-input", "ephemeral");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("word");
+
+    await page.evaluate(() => {
+      window.TALK_WORDBOOKS.addTerm("console");
+      window.TALK_WORDBOOKS.addTerm("ephemeral");
+    });
+    await page.click('[data-action="back"]');
+    await page.waitForPage("home");
+    await page.click('[data-action="history"]');
+    await page.waitForSelector('[data-action="history-tab"][data-tab="wordbooks"]');
+    await page.click('[data-action="history-tab"][data-tab="wordbooks"]');
+    await page.waitForSelector('[data-action="wb-open-book"]');
+    await page.locator('[data-action="wb-open-book"]').first().click();
+    await page.waitForSelector('[data-action="wb-batch-senses"]');
+    await page.click('[data-action="wb-batch-senses"]');
+    await state.env.server.mock.waitForRequests(1, { task: "sense_examples_batch" });
+    await page.waitForFunction(() => {
+      const txt = document.querySelector("#wb-batch-card .wb-batch-status")?.textContent || "";
+      return txt.includes("已补全");
+    });
+    const batchStatus = await page.locator("#wb-batch-card .wb-batch-status").innerText();
+    // Only 1 clean sentence accepted (console); contaminated ephemeral sentence was rejected!
+    t.expect(batchStatus).toContain("1");
+
+    t.expect(page.errors).toEqual([]);
+  });
 });

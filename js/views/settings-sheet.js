@@ -674,8 +674,8 @@ export function createSettingsSheet({
         <div class="settings-card-divider"></div>
         <label class="pref-toggle inline-toggle">
           <span class="pref-copy">
-            <strong>刷词自动发音</strong>
-            <span>在词汇书速刷中滑动或切入新词时自动朗读当前词条</span>
+            <strong>进入单词页自动发音</strong>
+            <span>开启后，无论查词、点词条还是词册刷词，进入单词页都会自动朗读当前单词</span>
           </span>
           <span class="pref-switch">
             <input type="checkbox" data-setting="deckAutoSpeak" ${draft.deckAutoSpeak ? "checked" : ""} />
