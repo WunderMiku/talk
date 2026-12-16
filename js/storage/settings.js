@@ -639,6 +639,25 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
       .trim();
   }
 
+  let savedKeySetCache = null;
+  let savedKeySetSrc = null;
+  let savedKeySetLen = -1;
+
+  function getSavedKeySet() {
+    if (savedKeySetCache && savedKeySetSrc === state.saved && savedKeySetLen === state.saved.length) {
+      return savedKeySetCache;
+    }
+    const set = new Set();
+    for (const item of state.saved) {
+      const k = normalizeSavedKey(item);
+      if (k) set.add(k);
+    }
+    savedKeySetCache = set;
+    savedKeySetSrc = state.saved;
+    savedKeySetLen = state.saved.length;
+    return set;
+  }
+
   function findSavedIndex(key) {
     const target = normalizeSavedKey(key);
     if (!target) return -1;
@@ -646,7 +665,8 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
   }
 
   function isSavedKey(key) {
-    if (findSavedIndex(key) >= 0) return true;
+    const target = normalizeSavedKey(key);
+    if (target && getSavedKeySet().has(target)) return true;
     const wb = window.TALK_WORDBOOKS;
     if (!wb?.hasTerm) return false;
     const entry = parseSavedEntry(key);

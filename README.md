@@ -182,7 +182,7 @@ python3 -m http.server 8080
 ### Android 原生包（Capacitor）
 
 - **自动构建**：仓库内置 [`.github/workflows/android-apk.yml`](.github/workflows/android-apk.yml)，可直接在 GitHub Actions 构建并发布 Android APK（在 [Releases](https://github.com/WunderMiku/talk/releases) 下载）。
-- **原生桌面小组件与早安推送**：APK 内置四款主题同步的极简桌面小组件（带高清晰度预览缩略图）：**每日一词 2×2**（`TalkDailyCompactWidgetProvider`）、**每日词句 + 统计 4×2**（`TalkDailyWidgetProvider`，支持每日一词 / 每日一句切换），以及 **词册卡片 2×2 / 4×2**（`TalkWordbookCompactWidgetProvider` / `TalkWordbookWidgetProvider`，支持按小组件独立绑定一本词册、直接上下滑动全屏卡片翻词，长按或点书名随时换册）；支持在 **设置 → 阅读** 开启每日一词早安本地推送并自定义时间，点击小组件或通知直达对应词条/句子/词册。
+- **早安推送与可选桌面小组件**：支持在 **设置 → 阅读** 开启每日一词早安本地推送并自定义时间，点击通知直达对应词条（离线可用）。四款原生桌面小组件（`TalkDaily*WidgetProvider` / `TalkWordbook*WidgetProvider`）目前默认以开关屏蔽（`HOME_WIDGETS_ENABLED = false` / `TALK_ENABLE_WIDGETS=1` 可随时重新启用）。
 - **本地准备**：
   ```bash
   npm install

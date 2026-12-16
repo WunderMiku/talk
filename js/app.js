@@ -80,7 +80,7 @@ import { createPracticeFeature } from "./features/practice.js";
 import { createWordbookBatchLoader } from "./features/wordbook-batch.js";
 import { createRssService, formatRssDate } from "./features/rss.js";
 import { createContextBubble } from "./features/context-bubble.js";
-import { buildWidgetSnapshot, normalizeDailyNotifyTime } from "./features/widget-snapshot.js";
+import { HOME_WIDGETS_ENABLED, buildWidgetSnapshot, normalizeDailyNotifyTime } from "./features/widget-snapshot.js";
 import { createTranslatorView } from "./views/translator.js";
 import { createStatusViews } from "./views/status.js";
 import { createWordView } from "./views/word.js";
@@ -100,7 +100,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "400"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "401"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -324,6 +324,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     wordCacheStats,
     wordCacheEstimate,
     cachedWordRecords,
+    isWordCached,
     applyCacheDisplay,
     refreshCacheBorders: rawRefreshCacheBorders,
     updateCacheCorner,
@@ -331,6 +332,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   } = cacheStore;
 
   let widgetSyncTimer = 0;
+  let lastWidgetSnapshotSig = "";
   function collectWidgetSnapshot() {
     return buildWidgetSnapshot({
       lang: window.TALK_I18N?.lang || state.settings?.lang || "zh",
@@ -348,6 +350,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   function syncNativeWidgetSnapshot({ immediate = false } = {}) {
+    if (!HOME_WIDGETS_ENABLED && !state.settings?.dailyNotifyEnabled) return;
     const hasNative = Boolean(window.TALK_NATIVE_WIDGET?.isAvailable?.());
     const hasHook = typeof window.__TALK_WIDGET_HOOK__ === "function";
     if (!hasNative && !hasHook) return;
@@ -356,6 +359,9 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       widgetSyncTimer = 0;
       try {
         const snapshot = collectWidgetSnapshot();
+        const sig = JSON.stringify(snapshot);
+        if (!immediate && sig === lastWidgetSnapshotSig) return;
+        lastWidgetSnapshotSig = sig;
         if (hasNative) window.TALK_NATIVE_WIDGET.pushSnapshot(snapshot);
         if (hasHook) window.__TALK_WIDGET_HOOK__(snapshot);
       } catch (error) {
@@ -363,7 +369,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       }
     };
     if (immediate) flush();
-    else widgetSyncTimer = window.setTimeout(flush, 500);
+    else widgetSyncTimer = window.setTimeout(() => {
+      if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(flush, { timeout: 1000 });
+      } else {
+        flush();
+      }
+    }, 1000);
   }
 
   function syncNativeNotificationSchedule() {
@@ -387,6 +399,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     exampleStyleFor,
     themesMissingExamples,
     hasModelConfig,
+    isWordCached,
     cacheGetWord,
     cachePutWord,
     cacheGetChunk,
@@ -898,6 +911,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     activeProfile,
     applyProfileToSettings,
     hasModelConfig,
+    isWordCached,
     cacheGetWord,
     speakText,
     openWordLayer,
@@ -1580,7 +1594,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   function enhanceWordColumns(root = screen) {
-    syncWordSubrows(root);
+    if (root?.isConnected) syncWordSubrows(root);
     const page = root?.querySelector?.(".result-page");
     if (!page || page.querySelector(":scope > .word-columns")) return;
     const meaning = page.querySelector(":scope > .word-meaning-block");
@@ -1888,7 +1902,6 @@ import { applyInputMode, createHomeView } from "./views/home.js";
           closeTranslationWorkspace({ immediate: true });
           closeSheet({ immediate: true });
         }
-        const html = pageHtml(route);
         const entryData = route.name === "word"
           ? getWord(route)
           : route.name === "chunk"
@@ -1896,6 +1909,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
             : route.name === "sentence"
               ? getSentence(route)
               : null;
+        if (entryData && !route.result) route.result = entryData;
+        const html = pageHtml(route);
         const label = route.word || route.chunk || route.query || entryData?.text || route.name;
         const updateInPlace = Boolean(
           nativePushRecord?.el?.isConnected
@@ -1966,7 +1981,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
           nativePushRecord = nextRec;
         }
         if (route.name === "word") {
-          const word = getWord(route);
+          const word = entryData || getWord(route);
           if (word) {
             schedulePrefetch(word);
             scheduleThemeExamples(word);
@@ -2363,10 +2378,23 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   }
 
   function getWord(route) {
-    if (route?.result) return ensureWord(route.result);
+    if (route?.result) {
+      if (route.result.__ensured) return route.result;
+      const ensured = ensureWord(route.result);
+      if (ensured) {
+        ensured.__ensured = true;
+        route.result = ensured;
+      }
+      return ensured;
+    }
     const cached = cacheGetWord(route?.word || "");
-    if (cached) return ensureWord(cached);
-    return ensureWord(DATA.words[normalizeWord(route?.word || "")]);
+    if (cached) {
+      cached.__ensured = true;
+      return cached;
+    }
+    const built = ensureWord(DATA.words[normalizeWord(route?.word || "")]);
+    if (built) built.__ensured = true;
+    return built;
   }
 
   function getChunk(route) {

@@ -7,6 +7,10 @@
 
 import { pickDailyWord, localDateKey, isNonDerogatoryDailyWord } from "./daily-word.js";
 
+// Home screen widgets are temporarily disabled by default until redesigned.
+// Flip to true (along with TALK_ENABLE_WIDGETS=1 for Android APK) to re-enable.
+export const HOME_WIDGETS_ENABLED = false;
+
 const WIDGET_THEME_PALETTES = {
   still: { bg: "#f9f9f7", card: "#ffffff", ink: "#141414", inkSoft: "#3a3a37", muted: "#757570", accent: "#141414", accentBg: "#ecece8", border: "#e6e6e1", isDark: false },
   paper: { bg: "#f5f2ea", card: "#fbf9f3", ink: "#171813", inkSoft: "#42433b", muted: "#7c7d73", accent: "#4e6800", accentBg: "#e8f3b5", border: "#e2ddd0", isDark: false },

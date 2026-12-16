@@ -5,6 +5,7 @@
 import { $, $$, esc, attr, shorten, tapFeedback } from "../core/utils.js";
 import { icon } from "../core/icons.js";
 import { DIAG_KEY } from "../core/diagnostics.js";
+import { HOME_WIDGETS_ENABLED } from "../features/widget-snapshot.js";
 import {
   DEFAULT_QWEN_TTS_MODEL,
   DEFAULT_QWEN_TTS_VOICE,
@@ -732,7 +733,7 @@ export function createSettingsSheet({
 
       <section class="settings-card" id="native-daily-settings-card">
         <div class="settings-card-head">
-          <span class="settings-subhead">桌面小组件与早安推送</span>
+          <span class="settings-subhead">${HOME_WIDGETS_ENABLED ? "桌面小组件与早安推送" : "早安每日一词推送"}</span>
           <span class="mono">APK · 离线</span>
         </div>
         <label class="pref-toggle inline-toggle">
@@ -763,6 +764,7 @@ export function createSettingsSheet({
             <button class="btn settings-compact-btn" type="button" data-action="daily-notify-test">发送测试通知</button>
           </div>
         </div>
+        ${HOME_WIDGETS_ENABLED ? `
         <div class="settings-card-divider"></div>
         <div class="daily-notify-row">
           <div class="settings-row-label">
@@ -776,8 +778,8 @@ export function createSettingsSheet({
               .map((b) => `<option value="${attr(b.id)}" ${draft.widgetBoundBookId === b.id ? "selected" : ""}>${esc(b.name)} (${b.items.length})</option>`)
               .join("")}
           </select>
-        </div>
-        ${!window.Capacitor?.isNativePlatform?.() ? `<p class="daily-notify-hint">当前为网页环境：偏好会保存，安装 Android APK 后自动启用桌面小组件与本地早安通知。</p>` : ""}
+        </div>` : ""}
+        ${!window.Capacitor?.isNativePlatform?.() ? `<p class="daily-notify-hint">${HOME_WIDGETS_ENABLED ? "当前为网页环境：偏好会保存，安装 Android APK 后自动启用桌面小组件与本地早安通知。" : "当前为网页环境：偏好会保存，安装 Android APK 后自动启用本地早安通知。"}</p>` : ""}
       </section>
 
       <details class="settings-card settings-disclosure">

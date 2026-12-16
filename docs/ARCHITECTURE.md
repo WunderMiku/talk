@@ -355,8 +355,8 @@ icons/ css/ js/ vendor/ fonts/
 
 Android APK 通过 Capacitor + `.github/workflows/android-apk.yml` 自动打包，由 `scripts/setup-android-native.mjs`（联动 `scripts/setup-android-widgets.mjs`）注入局域网 HTTP 支持、`TalkPrintBridge`（让长文精读本 PDF 导出在 WebView 内调用系统打印服务）、`TalkNativeTtsBridge`（通过原生 `android.speech.tts.TextToSpeech` + `<queries>` `TTS_SERVICE` 补齐 Android WebView 缺失的系统语音合成）、`TalkWidgetBridge`（原生桌面小组件与早安本地推送同步）及启动图标：
 
-- **桌面小组件**：提供四款固定尺寸、克制现代排版的原生小组件（`resizeMode="none"`；每日卡使用高 DPI `previewImage` + `previewLayout`，词册卡使用 `previewImage` 确保小米等启动器稳定展示缩略图，2×2 卡通过 `resolveSquareSideDp` 锁定 1:1 正方形比例对齐小米 2×2 规格，主词头采用大字号 `autoSizeTextType="uniform"` 防断行）：**2×2 每日一词**（`TalkDailyCompactWidgetProvider`）、**4×2 每日词句 + 统计**（`TalkDailyWidgetProvider`，支持每日一词 / 每日一句切换，14 天离线队列无手动乱跳）以及 **2×2 / 4×2 单实例可绑定词册卡片**（`TalkWordbookCompactWidgetProvider` / `TalkWordbookWidgetProvider` + `TalkWordbookWidgetService` + `TalkWordbookRouterActivity`，单层舒展排印、将书名与 `01/24` 序号合并于顶部单行以释放全宽大字主视觉、按 `OPTION_APPWIDGET_SIZES` / `MAX_HEIGHT` 撑满可视高度 + 虚拟循环队列实现上下丝滑无断层滑词，长按重新配置或轻点书名经透明路由直接唤起 `TalkWordbookConfigActivity` 换册）；整体样式随 9 套主题（含 elevated Nocturne 深夜模式）自动同步，点击直达对应词条、句子或词册。
-- **可选早安每日一词通知**：可在 **设置 → 阅读 → 桌面小组件与早安推送** 开启（默认关闭），自定义发送时间并支持测试通知；通过 `AlarmManager.setAndAllowWhileIdle` 与 `TalkDailyNotifyReceiver` 离线按时推送当日词条，点击直达词页。
+- **桌面小组件（当前默认屏蔽，按需开启）**：四款原生小组件源码、预览图与布局保留在 `scripts/setup-android-widgets.mjs` 与 `icons/android/widgets/`，默认通过 `ANDROID_WIDGETS_ENABLED = false`（`TALK_ENABLE_WIDGETS=1` 可在打包时重新注册 `AndroidManifest.xml`）与 `js/features/widget-snapshot.js` 的 `HOME_WIDGETS_ENABLED = false` 屏蔽，桌面组件选择器与设置页默认隐藏且不产生后台快照同步；后续优化时翻开两处开关即可恢复。
+- **可选早安每日一词通知**：可在 **设置 → 阅读 → 早安每日一词推送** 开启（默认关闭），自定义发送时间并支持测试通知；通过 `AlarmManager.setAndAllowWhileIdle` 与 `TalkDailyNotifyReceiver` 离线按时推送当日词条，点击直达词页。`TalkNativeTtsBridge` 与 `TalkWidgetBridge` 均通过独立单线程后台 `ExecutorService` 异步执行，避免阻塞 WebView JS 主线程。
 
 改前端资源或增删 `js/` 下的 ES 子模块后，运行一键脚本同步三处版本号与 `sw.js` 的 ESM 预缓存清单：
 

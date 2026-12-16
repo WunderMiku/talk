@@ -52,6 +52,7 @@ export function createLookupService({
   exampleStyleFor,
   themesMissingExamples,
   hasModelConfig,
+  isWordCached,
   cacheGetWord,
   cachePutWord,
   cacheGetChunk,
@@ -542,6 +543,8 @@ export function createLookupService({
     return request;
   }
 
+  const hasWordCached = (key) => Boolean(key) && (Boolean(DATA.words[key]) || (typeof isWordCached === "function" ? isWordCached(key) : Boolean(cacheGetWord(key))));
+
   function prefetchPlan(data) {
     if (!data) return { all: [], fresh: [] };
     const all = uniqueWords([
@@ -552,7 +555,7 @@ export function createLookupService({
     ], data.word);
     const fresh = all.filter((word) => {
       const key = normalizeWord(word);
-      return Boolean(key) && !DATA.words[key] && !cacheGetWord(key);
+      return Boolean(key) && !hasWordCached(key);
     });
     return { all, fresh };
   }
@@ -560,7 +563,7 @@ export function createLookupService({
   function cachedRelatedCount(plan) {
     return plan.all.filter((word) => {
       const key = normalizeWord(word);
-      return Boolean(key) && (Boolean(DATA.words[key]) || Boolean(cacheGetWord(key)));
+      return hasWordCached(key);
     }).length;
   }
 
@@ -571,7 +574,7 @@ export function createLookupService({
         if (token !== prefetchToken || !state.settings.prefetch) return;
         const word = queue.shift();
         const key = normalizeWord(word);
-        if (!key || DATA.words[key] || cacheGetWord(key)) continue;
+        if (!key || hasWordCached(key)) continue;
         try {
           await lookupWordDeduped(key);
         } catch (_) {
@@ -600,7 +603,13 @@ export function createLookupService({
     }
   }
 
+  let prefetchScheduleTimer = 0;
+
   function schedulePrefetch(data) {
+    if (prefetchScheduleTimer) {
+      window.clearTimeout(prefetchScheduleTimer);
+      prefetchScheduleTimer = 0;
+    }
     if (!data) {
       hideCacheCorner();
       return;
@@ -611,7 +620,7 @@ export function createLookupService({
       hideCacheCorner();
       return;
     }
-    const cached = cachedRelatedCount(plan);
+    const cached = total - plan.fresh.length;
     const token = ++prefetchToken;
 
     if (!plan.fresh.length) {
@@ -630,12 +639,23 @@ export function createLookupService({
     }
 
     updateCacheCorner(false, tr(`正在预加载 ${cached}/${total} 个相关词`));
-    window.setTimeout(() => {
+    prefetchScheduleTimer = window.setTimeout(() => {
+      prefetchScheduleTimer = 0;
       if (token === prefetchToken) void runPrefetch(plan, token);
     }, 900);
   }
 
+  let themeExamplesTimer = 0;
+
   function cancelPrefetch() {
+    if (prefetchScheduleTimer) {
+      window.clearTimeout(prefetchScheduleTimer);
+      prefetchScheduleTimer = 0;
+    }
+    if (themeExamplesTimer) {
+      window.clearTimeout(themeExamplesTimer);
+      themeExamplesTimer = 0;
+    }
     prefetchToken += 1;
     hideCacheCorner();
   }
@@ -679,16 +699,25 @@ export function createLookupService({
   }
 
   function scheduleThemeExamples(word) {
+    if (themeExamplesTimer) {
+      window.clearTimeout(themeExamplesTimer);
+      themeExamplesTimer = 0;
+    }
     if (!word || !hasModelConfig()) return;
     const activeTheme = window.TALK_THEME?.current?.();
     const missing = themesMissingExamples(word).filter((id) => !activeTheme || id === activeTheme.id);
     if (!missing.length) return;
     const key = normalizeWord(word.word);
     if (!key || examplesInFlight.has(key)) return;
-    examplesInFlight.add(key);
-    fillThemeExamples(word, missing)
-      .catch(() => { /* keep the old examples; try again on a later visit */ })
-      .finally(() => examplesInFlight.delete(key));
+    const expectedToken = prefetchToken;
+    themeExamplesTimer = window.setTimeout(() => {
+      themeExamplesTimer = 0;
+      if (expectedToken !== prefetchToken || examplesInFlight.has(key)) return;
+      examplesInFlight.add(key);
+      fillThemeExamples(word, missing)
+        .catch(() => { /* keep the old examples; try again on a later visit */ })
+        .finally(() => examplesInFlight.delete(key));
+    }, 450);
   }
 
   async function supplementEntryLang(kind, query, existingData, targetLang = "zh") {

@@ -294,12 +294,33 @@
     return null;
   }
 
+  let termBookIndex = null;
+
+  function invalidateTermIndex() {
+    termBookIndex = null;
+  }
+
+  function getTermBookIndex() {
+    if (termBookIndex) return termBookIndex;
+    const map = new Map();
+    const store = loadStore();
+    for (const book of store.books) {
+      for (const it of book.items) {
+        const k = normKey(it.term);
+        if (k && !map.has(k)) map.set(k, book);
+      }
+    }
+    termBookIndex = map;
+    return map;
+  }
+
   function loadStore(legacySaved = []) {
     if (memoryStore) return memoryStore;
     const rawLocal = readLocalStore();
     const hadLocal = Boolean(rawLocal);
     const parsed = normalizeStoreShape(rawLocal, legacySaved);
     memoryStore = parsed;
+    invalidateTermIndex();
     if (!hadLocal) saveStore(parsed);
     return memoryStore;
   }
@@ -347,6 +368,7 @@
       }
 
       memoryStore = merged;
+      invalidateTermIndex();
       await wbDb.put(WB_DB_STORE, { id: WB_RECORD_ID, data: merged, updatedAt: Date.now() });
       idbReady = true;
       // Clear legacy localStorage copy only after IndexedDB commit succeeded.
@@ -391,6 +413,7 @@
   function saveStore(store = memoryStore) {
     if (!store) return false;
     memoryStore = store;
+    invalidateTermIndex();
     if (idbReady && wbDb) {
       const snapshot = store;
       wbWriteChain = wbWriteChain
@@ -514,10 +537,7 @@
   function findBookOf(term) {
     const key = normKey(term);
     if (!key) return null;
-    for (const book of loadStore().books) {
-      if (book.items.some((it) => normKey(it.term) === key)) return book;
-    }
-    return null;
+    return getTermBookIndex().get(key) || null;
   }
 
   function hasTerm(term) {

@@ -122,15 +122,19 @@
   const nativeTtsListeners = new Map();
   let nativeTtsSeq = 0;
 
+  let nativeTtsActive = false;
+
   window.__talkNativeTtsEvent = function (type, utteranceId) {
     const id = String(utteranceId || "");
     const entry = nativeTtsListeners.get(id);
     if (!entry) return;
     if (type === "start") {
+      nativeTtsActive = true;
       entry.onStart?.();
       return;
     }
     nativeTtsListeners.delete(id);
+    if (!nativeTtsListeners.size) nativeTtsActive = false;
     if (type === "done") entry.onEnd?.();
     else entry.onError?.();
   };
@@ -142,21 +146,27 @@
       const id = `ntts-${++nativeTtsSeq}`;
       nativeTtsListeners.clear();
       nativeTtsListeners.set(id, { onStart, onEnd, onError });
+      nativeTtsActive = true;
       try {
         const res = String(window.TalkNativeTtsBridge.speak(String(text || ""), String(lang || "en-US"), Number(rate) || 0.94, id) || "ok");
         if (res === "error" || res === "empty") {
           nativeTtsListeners.delete(id);
+          nativeTtsActive = false;
           onError?.();
         }
         return res;
       } catch (_) {
         nativeTtsListeners.delete(id);
+        nativeTtsActive = false;
         onError?.();
         return "error";
       }
     },
     stop() {
+      const wasActive = nativeTtsActive || nativeTtsListeners.size > 0;
       nativeTtsListeners.clear();
+      nativeTtsActive = false;
+      if (!wasActive) return;
       try {
         window.TalkNativeTtsBridge?.stop?.();
       } catch (_) { /* ignore */ }

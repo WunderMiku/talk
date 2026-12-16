@@ -11,12 +11,16 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+// Home screen widgets are temporarily disabled by default until redesigned;
+// set TALK_ENABLE_WIDGETS=1 (or flip to true) to re-expose them in AndroidManifest.xml.
+export const ANDROID_WIDGETS_ENABLED = process.env.TALK_ENABLE_WIDGETS === "1";
+
 async function writeTextFile(filePath, content) {
   await mkdir(path.dirname(filePath), { recursive: true });
   await writeFile(filePath, content, "utf8");
 }
 
-export function patchWidgetManifest(manifest) {
+export function patchWidgetManifest(manifest, { enableWidgets = ANDROID_WIDGETS_ENABLED } = {}) {
   let out = String(manifest || "");
   const permissions = [
     "android.permission.POST_NOTIFICATIONS",
@@ -38,9 +42,10 @@ export function patchWidgetManifest(manifest) {
     ["TalkWordbookCompactWidgetProvider", "@string/widget_wordbook_compact_label", "@xml/talk_wordbook_compact_widget_info"],
     ["TalkWordbookWidgetProvider", "@string/widget_wordbook_label", "@xml/talk_wordbook_widget_info"]
   ];
-  for (const [cls, label, xmlRes] of widgetSpecs) {
-    if (!out.includes(cls)) {
-      declarations.push(`
+  if (enableWidgets) {
+    for (const [cls, label, xmlRes] of widgetSpecs) {
+      if (!out.includes(cls)) {
+        declarations.push(`
         <receiver
             android:name=".${cls}"
             android:label="${label}"
@@ -52,17 +57,17 @@ export function patchWidgetManifest(manifest) {
                 android:name="android.appwidget.provider"
                 android:resource="${xmlRes}" />
         </receiver>`);
+      }
     }
-  }
-  if (!out.includes("TalkWordbookWidgetService")) {
-    declarations.push(`
+    if (!out.includes("TalkWordbookWidgetService")) {
+      declarations.push(`
         <service
             android:name=".TalkWordbookWidgetService"
             android:permission="android.permission.BIND_REMOTEVIEWS"
             android:exported="false" />`);
-  }
-  if (!out.includes("TalkWordbookConfigActivity")) {
-    declarations.push(`
+    }
+    if (!out.includes("TalkWordbookConfigActivity")) {
+      declarations.push(`
         <activity
             android:name=".TalkWordbookConfigActivity"
             android:label="@string/widget_wordbook_config_title"
@@ -74,9 +79,9 @@ export function patchWidgetManifest(manifest) {
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>`);
-  }
-  if (!out.includes("TalkWordbookRouterActivity")) {
-    declarations.push(`
+    }
+    if (!out.includes("TalkWordbookRouterActivity")) {
+      declarations.push(`
         <activity
             android:name=".TalkWordbookRouterActivity"
             android:exported="false"
@@ -84,6 +89,14 @@ export function patchWidgetManifest(manifest) {
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />`);
+    }
+  } else {
+    // Strip any previously injected widget components when re-running with widgets disabled.
+    out = out
+      .replace(/\s*<receiver\b[^>]*Talk(?:Daily|Wordbook)(?:Compact)?WidgetProvider[\s\S]*?<\/receiver>/g, "")
+      .replace(/\s*<service\b[^>]*TalkWordbookWidgetService[^>]*\/>/g, "")
+      .replace(/\s*<activity\b[^>]*TalkWordbookConfigActivity[\s\S]*?<\/activity>/g, "")
+      .replace(/\s*<activity\b[^>]*TalkWordbookRouterActivity[^>]*\/>/g, "");
   }
   if (!out.includes("TalkDailyNotifyReceiver")) {
     declarations.push(`

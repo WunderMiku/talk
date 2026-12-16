@@ -161,8 +161,23 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
 
       const setupScript = path.join(ROOT, "scripts/setup-android-native.mjs");
       const env = { ...process.env, TALK_ANDROID_DIR: tmpRoot };
-      execFileSync(process.execPath, [setupScript], { env, stdio: "pipe" });
-      execFileSync(process.execPath, [setupScript], { env, stdio: "pipe" });
+      const envDisabled = { ...process.env, TALK_ANDROID_DIR: tmpRoot, TALK_ENABLE_WIDGETS: "0" };
+      const envEnabled = { ...process.env, TALK_ANDROID_DIR: tmpRoot, TALK_ENABLE_WIDGETS: "1" };
+
+      // 1. Default (disabled) build strips home widget providers from AndroidManifest while keeping morning push & native TTS.
+      execFileSync(process.execPath, [setupScript], { env: envDisabled, stdio: "pipe" });
+      const manifestDisabled = fs.readFileSync(path.join(tmpRoot, "app/src/main/AndroidManifest.xml"), "utf8");
+      t.expect(manifestDisabled.includes("android.permission.POST_NOTIFICATIONS")).toBe(true);
+      t.expect(manifestDisabled.includes("android.permission.RECEIVE_BOOT_COMPLETED")).toBe(true);
+      t.expect(manifestDisabled.includes("TalkDailyNotifyReceiver")).toBe(true);
+      t.expect(manifestDisabled.includes("android.intent.action.TTS_SERVICE")).toBe(true);
+      t.expect(manifestDisabled.includes("TalkDailyWidgetProvider")).toBe(false);
+      t.expect(manifestDisabled.includes("TalkWordbookWidgetProvider")).toBe(false);
+      t.expect(manifestDisabled.includes("APPWIDGET_CONFIGURE")).toBe(false);
+
+      // 2. Opt-in re-enable (TALK_ENABLE_WIDGETS=1) registers all 4 widgets cleanly and idempotently.
+      execFileSync(process.execPath, [setupScript], { env: envEnabled, stdio: "pipe" });
+      execFileSync(process.execPath, [setupScript], { env: envEnabled, stdio: "pipe" });
 
       const manifest = fs.readFileSync(path.join(tmpRoot, "app/src/main/AndroidManifest.xml"), "utf8");
       t.expect(manifest.includes("android.permission.POST_NOTIFICATIONS")).toBe(true);
@@ -181,6 +196,13 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
       t.expect(manifest.includes("android.intent.action.TTS_SERVICE")).toBe(true);
       // Android PackageParser rejects leading dots in android:taskAffinity; must be "" or full package name.
       t.expect(/android:taskAffinity="\./.test(manifest)).toBe(false);
+
+      // 3. Re-running with widgets disabled strips previously injected widget declarations cleanly.
+      execFileSync(process.execPath, [setupScript], { env: envDisabled, stdio: "pipe" });
+      const manifestStripped = fs.readFileSync(path.join(tmpRoot, "app/src/main/AndroidManifest.xml"), "utf8");
+      t.expect(manifestStripped.includes("TalkDailyWidgetProvider")).toBe(false);
+      t.expect(manifestStripped.includes("TalkWordbookWidgetProvider")).toBe(false);
+      t.expect(manifestStripped.includes("TalkDailyNotifyReceiver")).toBe(true);
 
       const javaFiles = [
         "MainActivity.java",
@@ -208,6 +230,9 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
       t.expect(mainSrc.includes("setBoundBook")).toBe(true);
       t.expect(mainSrc.includes("TalkNativeTtsBridge")).toBe(true);
       t.expect(mainSrc.includes("android.speech.tts.TextToSpeech")).toBe(true);
+      t.expect(mainSrc.includes("ttsExecutor.execute")).toBe(true);
+      t.expect(mainSrc.includes("widgetExecutor.execute")).toBe(true);
+      t.expect(mainSrc.includes("lastAppliedTtsLocale")).toBe(true);
 
       const storeSrc = fs.readFileSync(path.join(pkgDir, "TalkWidgetStore.java"), "utf8");
       t.expect(storeSrc.includes("OPTION_APPWIDGET_SIZES")).toBe(true);
@@ -324,31 +349,34 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
     });
 
     await page.open("/");
-    await page.waitForFunction(() => (window.__widgetCalls?.snapshots?.length || 0) >= 1, null, { timeout: 8_000 });
-    const initialSnap = await page.evaluate(() => window.__widgetCalls.snapshots.at(-1));
-    t.expect(initialSnap.dailySchedule.length).toBe(14);
-    t.expect(initialSnap.books.length).toBe(2);
-    t.expect(initialSnap.theme.id).toBe("paper");
+    // With home widgets disabled and morning push off by default, zero idle snapshots are pushed on boot.
+    await page.waitForPage("home");
+    const idleSnaps = await page.evaluate(() => window.__widgetCalls?.snapshots?.length || 0);
+    t.expect(idleSnaps).toBe(0);
 
-    // Open Settings -> Reading and configure morning notification + bound wordbook
+    // Open Settings -> Reading: widget deck selector is hidden while morning daily notification works cleanly.
     await page.click('[data-action="settings"]');
     await page.waitForSelector(".settings-sheet");
     await page.click('[data-action="settings-tab"][data-tab="reading"]');
     await page.waitForSelector("#native-daily-settings-card");
 
+    const hasWidgetSelect = await page.evaluate(() => Boolean(document.querySelector("#widget-bound-book-select")));
+    t.expect(hasWidgetSelect).toBe(false);
     const defaultEnabled = await page.evaluate(() => Boolean(document.querySelector('[data-setting="dailyNotifyEnabled"]')?.checked));
     t.expect(defaultEnabled).toBe(false);
 
     await page.locator('#native-daily-settings-card [data-setting="dailyNotifyEnabled"]').locator("..").click();
     await page.click('[data-action="daily-notify-time"][data-time="07:30"]');
-    await page.selectOption("#widget-bound-book-select", "reading-notes");
     await page.click('[data-action="daily-notify-test"]');
 
+    await page.waitForFunction(() => (window.__widgetCalls?.snapshots?.length || 0) >= 1, null, { timeout: 6_000 });
     const calls = await page.evaluate(() => window.__widgetCalls);
-    t.expect(calls.boundBooks.includes("reading-notes")).toBe(true);
     t.expect(calls.notifyConfigs.at(-1)).toEqual({ enabled: true, hour: 7, minute: 30 });
     t.expect(calls.testCount).toBe(1);
-    t.expect(calls.snapshots.at(-1).boundBookId).toBe("reading-notes");
+    const syncedSnap = calls.snapshots.at(-1);
+    t.expect(syncedSnap.dailySchedule.length).toBe(14);
+    t.expect(syncedSnap.books.length).toBe(2);
+    t.expect(syncedSnap.theme.id).toBe("paper");
 
     // Persistence across reload
     await page.reload();
@@ -395,7 +423,7 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
     await page.click('[data-action="settings-tab"][data-tab="reading"]');
     await page.waitForSelector("#native-daily-settings-card");
     const enText = await page.locator("#native-daily-settings-card").innerText();
-    t.expect(enText.includes("Home widgets & morning push")).toBe(true);
+    t.expect(enText.includes("Morning daily word push")).toBe(true);
     t.expect(enText.includes("Morning daily word notification")).toBe(true);
     t.expect(enText.includes("Send test notification")).toBe(true);
     t.expect(page.errors).toEqual([]);

@@ -1373,6 +1373,7 @@ textarea:focus-visible,
 
 .block {
   margin-top: 27px;
+  contain: layout style;
 }
 
 .block-head {
@@ -4224,39 +4225,33 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   isolation: isolate;
   box-shadow: 0 -24px 60px -24px rgba(23, 24, 19, 0.55);
   transform: translateY(105%);
-  transition:
-    transform 260ms var(--ease-drawer),
-    filter 260ms var(--ease-out);
+  transition: transform 260ms var(--ease-drawer);
   will-change: transform;
   pointer-events: auto;
 }
 
 .word-layer.is-open {
   transform: translateY(0);
-  transition:
-    transform 380ms var(--ease-drawer),
-    filter 300ms var(--ease-out);
+  transition: transform 380ms var(--ease-drawer);
 }
 
 .word-layer.is-behind {
   transform: none;
   transform-origin: top center;
-  filter: brightness(0.91) saturate(0.86);
   pointer-events: none;
 }
 
 .word-layer.is-closing {
   transform: translateY(105%);
-  transition:
-    transform 260ms var(--ease-drawer),
-    filter 220ms var(--ease-out);
+  transition: transform 260ms var(--ease-drawer);
 }
 
 /* L1 push-stack layer (slides in from right edge over kept-alive L0 screen) */
 .word-layer.is-push-layer {
   top: 0;
   border-radius: 0;
-  box-shadow: -12px 0 32px -12px rgba(23, 24, 19, 0.28);
+  border-left: 1px solid var(--line);
+  box-shadow: none;
   transform: translate3d(100%, 0, 0);
 }
 
@@ -4328,14 +4323,11 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 }
 
 .app > .screen {
-  transition:
-    transform 340ms cubic-bezier(0.32, 0.72, 0, 1),
-    filter 300ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .app.has-push-layer > .screen {
   transform: translate3d(-26%, 0, 0);
-  filter: brightness(0.92);
   pointer-events: none;
 }
 
@@ -8881,6 +8873,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
 .word-columns > .block {
   margin-top: 27px;
+  contain: layout style;
 }
 
 :root {

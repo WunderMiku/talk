@@ -1247,6 +1247,7 @@
     "正在使用设备系统语音": "Using device system speech",
     "Qwen 语音已就绪": "Qwen TTS ready",
     "桌面小组件与早安推送": "Home widgets & morning push",
+    "早安每日一词推送": "Morning daily word push",
     "APK · 离线": "APK · Offline",
     "每日一词早安推送": "Morning daily word notification",
     "默认关闭；开启后每天按设定时间发送本地通知，点通知直达词条（离线可用）": "Off by default; sends an offline local notification daily at your chosen time and opens the entry on tap",
@@ -1257,6 +1258,7 @@
     "新添加词册小组件（2×2 / 4×2）的默认书库；每个小组件可长按或点书名独立换册，并直接上下滑动翻词": "Default deck for new 2×2 / 4×2 wordbook widgets; long-press or tap the deck name on any widget to rebind, and swipe directly to flip words",
     "自动（首个非空词册）": "Auto (first non-empty deck)",
     "当前为网页环境：偏好会保存，安装 Android APK 后自动启用桌面小组件与本地早安通知。": "Web preview: preferences are saved; Android homescreen widgets and local morning notifications activate in the APK.",
+    "当前为网页环境：偏好会保存，安装 Android APK 后自动启用本地早安通知。": "Web preview: preferences are saved; local morning notifications activate in the Android APK.",
     "已发送今日一词测试通知": "Test daily word notification sent",
     "请在系统弹窗中允许通知权限": "Please allow notifications in the system prompt",
     "请在系统设置中为 talk. 开启通知权限": "Please enable notifications for talk. in Android settings",
@@ -2021,6 +2023,7 @@
      the *added* subtrees are translated. Explicit apply(root) prunes already-queued
      descendants so innerHTML + apply() never walks the same subtree twice. */
   const pendingRoots = new Set();
+  let everTranslatedEn = false;
 
   function prunePendingWithin(root) {
     if (!pendingRoots.size || !root) return;
@@ -2033,6 +2036,11 @@
 
   function apply(root = document.body) {
     if (!root) return;
+    if (isEnglishLang(lang)) {
+      everTranslatedEn = true;
+    } else if (!everTranslatedEn) {
+      return;
+    }
     prunePendingWithin(root);
     walk(root);
     // Drain synchronous records caused by our own walk inside `root`, while
@@ -2114,7 +2122,13 @@
     syncHtmlLang();
     try { localStorage.setItem(STORAGE_KEY, lang); } catch (_) { /* no-op */ }
     if (lang !== "pure-en") clearCjkFallbacks();
-    apply(document.body);
+    if (lang === "zh") {
+      if (everTranslatedEn) apply(document.body);
+      everTranslatedEn = false;
+    } else {
+      everTranslatedEn = true;
+      apply(document.body);
+    }
     observe();
     try {
       window.dispatchEvent(new CustomEvent("talk:lang-change", { detail: { lang } }));

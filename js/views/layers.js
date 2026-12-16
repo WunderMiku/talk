@@ -177,12 +177,11 @@ export function createLayerController({
     const clearUnderStyle = (el, spring = false) => {
       if (!el) return;
       if (spring && !reduceMotion) {
-        el.style.transition = `transform 300ms ${FLUID_CURVE}, filter 260ms ${FLUID_CURVE}`;
+        el.style.transition = `transform 300ms ${FLUID_CURVE}`;
       } else {
         el.style.transition = "";
       }
       el.style.transform = "";
-      el.style.filter = "";
       if (spring && !reduceMotion) {
         window.setTimeout(() => {
           if (el.isConnected && !tracking) el.style.transition = "";
@@ -266,12 +265,9 @@ export function createLayerController({
           layer.style.transform = `translate3d(${lastDx.toFixed(1)}px, 0, 0)`;
           if (underEl) {
             const parallax = (-26 * (1 - progress)).toFixed(2);
-            const bright = (0.92 + 0.08 * progress).toFixed(3);
             underEl.style.transform = `translate3d(${parallax}%, 0, 0)`;
-            underEl.style.filter = `brightness(${bright})`;
             if (underBar) {
               underBar.style.transform = `translate3d(${parallax}%, 0, 0)`;
-              underBar.style.filter = `brightness(${bright})`;
             }
           }
           const scrim = $(".layer-scrim", layerRoot);
@@ -547,7 +543,8 @@ export function createLayerController({
     }
 
     layerRoot.appendChild(layer);
-    syncWordSubrows(layer);
+    const hasSubrow = Boolean(layer.querySelector(".word-subrow, .sentence-source"));
+    if (hasSubrow) syncWordSubrows(layer);
     const record = {
       el: layer,
       kind: layerKind,
@@ -569,8 +566,10 @@ export function createLayerController({
     state.wordLayers.push(record);
     shelveLayersBelow();
     updateScrollLock();
-    if (data && layerKind === "word") schedulePrefetch(data);
-    else if (record.loading) updateCacheCorner(false, typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t("正在生成本层词条") : "正在生成本层词条");
+    if (!push) {
+      if (data && layerKind === "word") schedulePrefetch(data);
+      else if (record.loading) updateCacheCorner(false, typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t("正在生成本层词条") : "正在生成本层词条");
+    }
 
     if (immediate) {
       layer.classList.add("is-open");
@@ -580,7 +579,8 @@ export function createLayerController({
     } else {
       // Commit the initial off-screen transform before triggering the transition so
       // the layer and underlying screen parallax start in the exact same frame.
-      void layer.offsetWidth;
+      // Skip redundant forced reflow when syncWordSubrows already flushed layout.
+      if (!hasSubrow) void layer.offsetWidth;
       requestAnimationFrame(() => {
         if (!layer.isConnected || layer.classList.contains("is-closing")) return;
         layer.classList.add("is-open");
