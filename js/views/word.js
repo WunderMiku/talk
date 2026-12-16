@@ -15,6 +15,7 @@ import {
   registerLabel,
   posLabel,
   tagLabel,
+  tapFeedback,
   hasCJK,
   isPureEnglish,
   pureEnText
@@ -167,7 +168,9 @@ export function createWordView({
                 </div>
                 <span class="sense-chevron" aria-hidden="true">${icon("chevronDown")}</span>
               </summary>
-              <div class="sense-example-drawer" data-sense-drawer></div>
+              <div class="sense-example-drawer" data-sense-drawer>
+                ${hasExample ? senseExampleInnerHtml(sense, wordText, pureEn) : ""}
+              </div>
             </details>`;
           }).join("")}
         </section>`).join("")}
@@ -278,7 +281,10 @@ export function createWordView({
       }
       const trigger = event.target?.closest?.("details[data-sense-disclosure] > summary.sense-trigger");
       const details = trigger?.parentElement;
-      if (details && !details.open) hydrateSenseDrawerSync(details);
+      if (details) {
+        tapFeedback(7);
+        if (!details.open) hydrateSenseDrawerSync(details);
+      }
     });
   }
 

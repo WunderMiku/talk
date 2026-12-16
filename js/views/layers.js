@@ -186,11 +186,12 @@ export function createLayerController({
     const clearUnderStyle = (el, spring = false) => {
       if (!el) return;
       if (spring && !reduceMotion) {
-        el.style.transition = `transform 300ms ${FLUID_CURVE}`;
+        el.style.transition = `transform 300ms ${FLUID_CURVE}, filter 260ms ${FLUID_CURVE}`;
       } else {
         el.style.transition = "";
       }
       el.style.transform = "";
+      el.style.filter = "";
       if (spring && !reduceMotion) {
         window.setTimeout(() => {
           if (el.isConnected && !tracking) el.style.transition = "";
@@ -274,9 +275,12 @@ export function createLayerController({
           layer.style.transform = `translate3d(${lastDx.toFixed(1)}px, 0, 0)`;
           if (underEl) {
             const parallax = (-26 * (1 - progress)).toFixed(2);
+            const bright = (0.92 + 0.08 * progress).toFixed(3);
             underEl.style.transform = `translate3d(${parallax}%, 0, 0)`;
+            underEl.style.filter = `brightness(${bright})`;
             if (underBar) {
               underBar.style.transform = `translate3d(${parallax}%, 0, 0)`;
+              underBar.style.filter = `brightness(${bright})`;
             }
           }
           const scrim = $(".layer-scrim", layerRoot);
@@ -463,12 +467,14 @@ export function createLayerController({
    * Ensures data-page, reveal state, widescreen word columns, and cache borders
    * are always applied through one single code path.
    */
-  function mountResultSurface(container, { kind = "word", content = "", animate = false, perf = null } = {}) {
+  function mountResultSurface(container, { kind = "word", content = "", animate = false, deferReveal = false, perf = null } = {}) {
     if (!container) return;
     const t0 = perf ? nowMs() : 0;
     container.innerHTML = content;
     const t1 = perf ? nowMs() : 0;
-    container.querySelectorAll(".reveal, .reveal-item").forEach((node) => node.classList.add("is-in"));
+    if (!deferReveal || reduceMotion) {
+      container.querySelectorAll(".reveal, .reveal-item").forEach((node) => node.classList.add("is-in"));
+    }
     const t2 = perf ? nowMs() : 0;
     enhanceWordColumns(container);
     const t3 = perf ? nowMs() : 0;
@@ -553,7 +559,8 @@ export function createLayerController({
     const scroll = document.createElement("div");
     scroll.className = "layer-scroll";
     layer.appendChild(scroll);
-    mountResultSurface(scroll, { kind: layerKind, content, animate: false, perf: options.perf || null });
+    const shouldDeferReveal = !immediate && !reduceMotion && layerKind !== "loading";
+    mountResultSurface(scroll, { kind: layerKind, content, animate: false, deferReveal: shouldDeferReveal, perf: options.perf || null });
 
     const tApp0 = options.perf ? nowMs() : 0;
     if (push) layerRoot.classList.add("has-push-layer");
@@ -617,6 +624,9 @@ export function createLayerController({
           if (!layer.isConnected || layer.classList.contains("is-closing")) return;
           if (options.perf) options.perf.raf2 = roundMs(nowMs() - options.perf.tClick);
           layer.classList.add("is-open");
+          if (shouldDeferReveal) {
+            layer.querySelectorAll(".reveal:not(.is-in), .reveal-item:not(.is-in)").forEach((node) => node.classList.add("is-in"));
+          }
           if (typeof options.onOpenStart === "function") {
             try { options.onOpenStart(record); } catch (_) { /* no-op */ }
           }
@@ -1497,7 +1507,6 @@ export function createLayerController({
     if (!record?.el?.isConnected) return;
     clearDeckAutoAdvance(record);
     if (record.deck) record.deck.lastFromSwipe = Boolean(fromSwipe);
-    if (fromSwipe) record.el.classList.add("is-deck-swiped");
     if (record.deck?.mode === "quiz" && !record.deck.revealedCard) {
       await renderDeckQuizIntoRecord(record, rawTerm);
       return;

@@ -314,6 +314,9 @@ html.is-native-app .origin-text {
 html.is-native-app .word-layer {
   box-shadow: 0px -10px 16px -10px rgba(23, 24, 19, 0.55);
 }
+html.is-native-app .word-layer.is-push-layer {
+  box-shadow: -12px 0px 16px -10px rgba(23, 24, 19, 0.28);
+}
 html.is-native-app .context-note .mono {
   font-size: 12px;
 }
@@ -1552,6 +1555,7 @@ html.is-native-app .translation-workspace.show {
 
   html.is-native-app .app.has-push-layer > .module-bar {
     transform: translate3d(-26%, 0, 0);
+    filter: brightness(0.92);
     pointer-events: none;
   }
 }
@@ -1576,10 +1580,11 @@ html.is-native-app .word-layer {
   border-radius: 0;
   background: var(--surface-page, var(--paper));
   opacity: 1;
-  border-left: 1px solid var(--line);
-  box-shadow: none;
+  box-shadow: -12px 0 28px -12px rgba(23, 24, 19, 0.34);
   transform: translate3d(100%, 0, 0);
-  transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition:
+    transform 340ms cubic-bezier(0.32, 0.72, 0, 1),
+    filter 300ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 html.is-native-app .word-layer.is-open {
@@ -1588,11 +1593,14 @@ html.is-native-app .word-layer.is-open {
 
 html.is-native-app .word-layer.is-behind {
   transform: translate3d(-26%, 0, 0);
+  filter: brightness(0.92);
 }
 
 html.is-native-app .word-layer.is-closing {
   transform: translate3d(100%, 0, 0);
-  transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition:
+    transform 300ms cubic-bezier(0.32, 0.72, 0, 1),
+    filter 260ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* live finger-follow while the edge-swipe back gesture is active (layers.js) */

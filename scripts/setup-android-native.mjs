@@ -101,8 +101,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
@@ -110,6 +112,7 @@ import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
@@ -466,10 +469,31 @@ public class MainActivity extends BridgeActivity {
         public void tick(final int ms) {
             runOnUiThread(() -> {
                 try {
-                    Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-                    if (v == null || !v.hasVibrator()) return;
+                    Vibrator v = null;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                        if (vm != null) v = vm.getDefaultVibrator();
+                    }
+                    if (v == null) {
+                        v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                    }
+                    if (v == null || !v.hasVibrator()) {
+                        WebView wv = bridge != null ? bridge.getWebView() : null;
+                        if (wv != null) {
+                            wv.performHapticFeedback(
+                                ms >= 11 ? HapticFeedbackConstants.KEYBOARD_TAP : HapticFeedbackConstants.CLOCK_TICK
+                            );
+                        }
+                        return;
+                    }
                     int duration = Math.max(4, Math.min(ms, 24));
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        VibrationEffect effect = VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE);
+                        VibrationAttributes attrs = new VibrationAttributes.Builder()
+                            .setUsage(VibrationAttributes.USAGE_TOUCH)
+                            .build();
+                        v.vibrate(effect, attrs);
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         v.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE));
                     } else {
                         v.vibrate(duration);

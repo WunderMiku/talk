@@ -177,10 +177,22 @@ export function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function tapFeedback() {
-  if (typeof navigator !== "undefined" && navigator.vibrate) {
-    try { navigator.vibrate(7); } catch (_) { /* no-op */ }
-  }
+let lastHapticAt = 0;
+
+export function tapFeedback(ms = 7) {
+  const now = Date.now();
+  if (now - lastHapticAt < 35) return;
+  lastHapticAt = now;
+  const duration = Math.max(4, Math.min(24, Number(ms) || 7));
+  try {
+    if (typeof window !== "undefined" && window.TalkHaptics?.tick) {
+      window.TalkHaptics.tick(duration);
+      return;
+    }
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(duration);
+    }
+  } catch (_) { /* no-op */ }
 }
 
 export function blockHead(index, title, note = "") {

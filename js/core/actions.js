@@ -4,6 +4,8 @@
    action handlers so app.js no longer carries a monolithic switch.
    ============================================================ */
 
+import { tapFeedback } from "./utils.js";
+
 const CONFIRM_HAPTIC_ACTIONS = new Set([
   "save",
   "save-word",
@@ -14,75 +16,48 @@ const CONFIRM_HAPTIC_ACTIONS = new Set([
   "search",
   "wb-create-confirm",
   "wb-import-confirm",
+  "wb-import-submit",
+  "wb-inline-submit",
+  "wb-delete-confirm",
+  "wb-move-confirm",
+  "wb-reset-confirm",
   "practice-submit",
   "reverse-regen",
+  "regenerate-word",
+  "regenerate-chunk",
+  "regenerate-sentence",
+  "regenerate-translation",
+  "regenerate-audio",
+  "regen-examples",
   "delete-history",
-  "clear-cache"
+  "delete-word-cache",
+  "delete-chunk-cache",
+  "forget-sentence",
+  "clear-cache",
+  "clear-word-cache",
+  "clear-audio-cache",
+  "clear-sentence-cache",
+  "clear-theme-cache",
+  "clear-history",
+  "clear-reverse-threads",
+  "clear-diagnostics",
+  "share-save",
+  "share-native",
+  "export-diagnostics",
+  "export-word-cache",
+  "cloud-sync-commit",
+  "provider-save"
 ]);
 
-const LIGHT_HAPTIC_ACTIONS = new Set([
-  "module",
-  "mode",
-  "theme",
-  "lang",
-  "settings-tab",
-  "history-tab",
-  "history-subtab",
-  "deck-prev",
-  "deck-next",
-  "deck-toggle-mode",
-  "deck-quiz-back",
-  "deck-quiz-lang",
-  "deck-quiz-pick",
-  "deck-quiz-next",
-  "deck-quiz-reveal",
-  "deck-quiz-cycle-ctx",
-  "deck-quiz-expand",
-  "deck-quiz-speak",
-  "deck-quiz-speak-word",
-  "deck-quiz-toggle-auto",
-  "deck-quiz-toggle-ai",
-  "deck-quiz-retry-missed",
-  "deck-quiz-restart",
-  "wb-context-quiz",
-  "pos-tab",
-  "sentence-view",
-  "sentence-level",
-  "detail-level",
-  "cache-display",
-  "tts-engine",
-  "toggle-l2-first",
-  "word-layer",
-  "chunk-layer",
-  "open-key",
-  "copy",
-  "copy-text",
-  "speak",
-  "settings",
-  "history",
-  "shuffle-moods",
-  "chip",
-  "recent",
-  "mood",
-  "daily",
-  "wb-open-book",
-  "wb-back-shelf",
-  "saved-item"
+const SILENT_HAPTIC_ACTIONS = new Set([
+  "hide-gen-meta",
+  "wb-dismiss-audit"
 ]);
 
-function triggerNativeHaptic(action) {
-  if (typeof document === "undefined" || !document.documentElement.classList.contains("is-native-app")) return;
-  let ms = 0;
-  if (CONFIRM_HAPTIC_ACTIONS.has(action)) ms = 12;
-  else if (LIGHT_HAPTIC_ACTIONS.has(action)) ms = 7;
-  if (!ms) return;
-  try {
-    if (window.TalkHaptics?.tick) {
-      window.TalkHaptics.tick(ms);
-    } else {
-      navigator.vibrate?.(ms);
-    }
-  } catch (_) { /* no-op */ }
+function triggerActionHaptic(action) {
+  if (!action || SILENT_HAPTIC_ACTIONS.has(action)) return;
+  const ms = CONFIRM_HAPTIC_ACTIONS.has(action) ? 12 : 7;
+  tapFeedback(ms);
 }
 
 export function createActionRegistry() {
@@ -101,7 +76,7 @@ export function createActionRegistry() {
   async function dispatch(action, ctx) {
     const fn = handlers.get(action);
     if (!fn) return false;
-    triggerNativeHaptic(action);
+    triggerActionHaptic(action);
     await fn(ctx);
     return true;
   }

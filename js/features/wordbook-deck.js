@@ -194,7 +194,7 @@ export function attachDeckSwipeGesture({
     if (scrollEl) {
       scrollEl.style.transform = `translate3d(${offset.toFixed(1)}px, 0, 0)`;
       if (hasNeighbor) {
-        const fade = Math.min(0.10, (Math.abs(offset) / width) * 0.22);
+        const fade = Math.min(0.24, (Math.abs(offset) / width) * 0.45);
         scrollEl.style.opacity = String((1 - fade).toFixed(3));
       } else {
         scrollEl.style.opacity = "1";
@@ -339,8 +339,7 @@ export function attachDeckSwipeGesture({
       return;
     }
 
-    // Commit transition: swap immediately with ZERO blank opacity:0 frame,
-    // then glide the freshly mounted card smoothly in from the opposite side.
+    // Commit transition: glide out smoothly, swap content, then spring in from opposite edge.
     hideEdgePill();
     fireDeckTick(8);
     if (reduceMotion) {
@@ -352,31 +351,48 @@ export function attachDeckSwipeGesture({
     }
 
     animating = true;
-    pendingStepDelta = 0;
-    onStep?.(delta, { animateFromDir: delta, fromSwipe: true });
-    const inX = goingPrev ? -Math.round(width * 0.22) : Math.round(width * 0.22);
-    scrollEl.style.transition = "none";
-    scrollEl.style.transform = `translate3d(${inX}px, 0, 0)`;
-    scrollEl.style.opacity = "0.82";
-    animInRaf1 = window.requestAnimationFrame(() => {
-      animInRaf1 = 0;
-      if (!scrollEl.isConnected) {
+    pendingStepDelta = delta;
+    const outX = goingPrev ? Math.round(width * 0.36) : -Math.round(width * 0.36);
+    scrollEl.style.transition = "transform 0.14s cubic-bezier(0.32, 0, 0.67, 0), opacity 0.12s ease";
+    scrollEl.style.transform = `translate3d(${outX}px, 0, 0)`;
+    scrollEl.style.opacity = "0";
+
+    animOutTimer = window.setTimeout(() => {
+      animOutTimer = 0;
+      if (!layerEl.isConnected) {
         animating = false;
+        pendingStepDelta = 0;
         return;
       }
-      scrollEl.style.transition = "transform 0.20s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease";
-      scrollEl.style.transform = "translate3d(0, 0, 0)";
-      scrollEl.style.opacity = "1";
-      animInTimer = window.setTimeout(() => {
-        animInTimer = 0;
-        if (scrollEl.isConnected && !tracking) {
-          scrollEl.style.transition = "";
-          scrollEl.style.transform = "";
-          scrollEl.style.opacity = "";
-        }
-        animating = false;
-      }, 215);
-    });
+      pendingStepDelta = 0;
+      onStep?.(delta, { animateFromDir: delta, fromSwipe: true });
+      const inX = goingPrev ? -Math.round(width * 0.24) : Math.round(width * 0.24);
+      scrollEl.style.transition = "none";
+      scrollEl.style.transform = `translate3d(${inX}px, 0, 0)`;
+      scrollEl.style.opacity = "0.08";
+      animInRaf1 = window.requestAnimationFrame(() => {
+        animInRaf1 = 0;
+        animInRaf2 = window.requestAnimationFrame(() => {
+          animInRaf2 = 0;
+          if (!scrollEl.isConnected) {
+            animating = false;
+            return;
+          }
+          scrollEl.style.transition = "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease";
+          scrollEl.style.transform = "translate3d(0, 0, 0)";
+          scrollEl.style.opacity = "1";
+          animInTimer = window.setTimeout(() => {
+            animInTimer = 0;
+            if (scrollEl.isConnected && !tracking) {
+              scrollEl.style.transition = "";
+              scrollEl.style.transform = "";
+              scrollEl.style.opacity = "";
+            }
+            animating = false;
+          }, 300);
+        });
+      });
+    }, 135);
   }
 
   function onTouchEnd() {
