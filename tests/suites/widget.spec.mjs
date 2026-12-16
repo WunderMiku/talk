@@ -233,6 +233,8 @@ suite("widget · Android widgets, morning push & snapshot builder", { timeout: 6
       t.expect(mainSrc.includes("ttsExecutor.execute")).toBe(true);
       t.expect(mainSrc.includes("widgetExecutor.execute")).toBe(true);
       t.expect(mainSrc.includes("lastAppliedTtsLocale")).toBe(true);
+      t.expect(mainSrc.includes("TalkFileBridge")).toBe(true);
+      t.expect(mainSrc.includes("exportTextFile")).toBe(true);
 
       const storeSrc = fs.readFileSync(path.join(pkgDir, "TalkWidgetStore.java"), "utf8");
       t.expect(storeSrc.includes("OPTION_APPWIDGET_SIZES")).toBe(true);

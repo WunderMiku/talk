@@ -717,6 +717,28 @@ export function createWordCacheStore({
     return written;
   }
 
+  function getWordRecordBytes(word) {
+    const found = findWordRecord(word);
+    return found?.hit?.bytes ? Number(found.hit.bytes) || 0 : 0;
+  }
+
+  function topCachedWords(limit = 15, shapeFn = null) {
+    const items = [];
+    for (const [key, rec] of wordCache.entries()) {
+      if (!rec?.data || rec.data.kind === "chunk") continue;
+      const bytes = Number(rec.bytes) || 0;
+      items.push({ key, bytes, schema: rec.schema || 0, detail: rec.detail || "", data: rec.data });
+    }
+    items.sort((a, b) => b.bytes - a.bytes);
+    return items.slice(0, limit).map((item) => ({
+      key: item.key,
+      kb: Math.round((item.bytes / 1024) * 10) / 10,
+      schema: item.schema,
+      detail: item.detail,
+      ...(typeof shapeFn === "function" ? { shape: shapeFn(item.data, item.bytes) } : {})
+    }));
+  }
+
   return {
     sentenceCache,
     initWordStore,
@@ -747,6 +769,8 @@ export function createWordCacheStore({
     wordCacheStats,
     wordCacheEstimate,
     cachedWordRecords,
+    getWordRecordBytes,
+    topCachedWords,
     isWordCached,
     applyCacheDisplay,
     refreshCacheBorders,

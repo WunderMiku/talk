@@ -14,7 +14,14 @@ import {
   tapFeedback
 } from "../core/utils.js";
 import { icon } from "../core/icons.js";
-import { nowMs, roundMs, recordPerfTrace } from "../core/diagnostics.js";
+import {
+  nowMs,
+  roundMs,
+  recentLongTasks,
+  recordPerfTrace,
+  setPerfContextTag,
+  wordPerfShape
+} from "../core/diagnostics.js";
 import { ensureWord, ensureChunk, missingCacheLang } from "../model/normalize.js";
 import { attachDeckSwipeGesture } from "../features/wordbook-deck.js";
 import { buildDeckQuizQuestion, aiQuizCacheKey, applyAiQuizPayload } from "../features/deck-quiz.js";
@@ -734,24 +741,61 @@ export function createLayerController({
           : siblingsFor(currentLayerData(), key));
     const layerOptions = { ...options, siblings };
 
+    const tStart = nowMs();
+    const tCache0 = nowMs();
     let data = entry ? ensureWord(entry) : null;
     if (!data) {
       const cached = cacheGetWord(key);
       if (cached) data = cached;
     }
+    const cacheMs = roundMs(nowMs() - tCache0);
     if (data) {
+      setPerfContextTag(`layer:${data.word}`);
       if (options.context) data = { ...data, context: options.context };
       if (!data.related?.length && siblings.length) data.related = siblings.slice(0, 6);
       addHistory("word", data.word);
+      const tHtml0 = nowMs();
+      const html = wordPage(data, { origin, relation, depth, query: key });
+      const htmlMs = roundMs(nowMs() - tHtml0);
+      const perf = {
+        tClick: tStart,
+        cache: cacheMs,
+        html: htmlMs,
+        mount: 0,
+        raf1: 0,
+        raf2: 0,
+        subrow: 0
+      };
+      const shape = wordPerfShape(data);
+      const tMount0 = nowMs();
       const rec = mountWordLayer({
         word: data.word,
         data,
         origin,
         relation,
         depth,
-        options: layerOptions,
-        content: wordPage(data, { origin, relation, depth, query: key })
+        options: {
+          ...layerOptions,
+          perf,
+          onPerfSettled: () => {
+            const total = roundMs(nowMs() - tStart);
+            const slow = total >= 250 || perf.mount >= 100 || perf.raf1 >= 180;
+            const lt = slow ? recentLongTasks(4500) : [];
+            const mDetail = perf.nodes
+              ? ` [p=${perf.mParse} r=${perf.mRev} c=${perf.mCol} b=${perf.mBdr} a=${perf.mApp} h=${perf.mHook} ${perf.hlen}k/${perf.nodes}n]`
+              : "";
+            recordPerfTrace(
+              "perf.layer",
+              `${data.word} [layer·${entry ? "builtin" : "cache"}·d${depth}] total=${total}ms sync=${perf.sync} (cache=${perf.cache} html=${perf.html} mount=${perf.mount}${mDetail}) raf1=${perf.raf1} raf2=${perf.raf2}${lt.length ? ` lt=${lt.slice(-3).join(",")}` : ""}`,
+              { word: data.word, depth, relation, total, ...perf, shape, ...(lt.length ? { lt } : {}) },
+              { warn: slow, delayMs: 450 }
+            );
+          }
+        },
+        content: html
       });
+      perf.mount = roundMs(nowMs() - tMount0);
+      perf.sync = roundMs(nowMs() - tStart);
       maybeSupplementLayer(rec, "word", data.word, data);
       scheduleDeckAutoSpeak(rec, data.word);
       return;
@@ -1539,12 +1583,15 @@ export function createLayerController({
     const key = normalizeWord(entry.text);
     const prewarmKey = `${key}|${relation}|${deckRenderEnvSig()}`;
     const prewarmed = record.deck?.htmlCache?.get(prewarmKey) || null;
+    const tCache0 = nowMs();
     let data = prewarmed?.data || (DATA.words[key] ? ensureWord(DATA.words[key]) : null);
     if (!data) {
       const cached = cacheGetWord(key);
       if (cached) data = cached;
     }
+    const cacheMs = roundMs(nowMs() - tCache0);
     if (data) {
+      setPerfContextTag(`deck:${data.word}`);
       record.data = data;
       record.word = data.word;
       record.loading = false;
@@ -1552,27 +1599,49 @@ export function createLayerController({
       const tHtml0 = nowMs();
       const html = prewarmed?.html || wordPage(data, { origin, relation, depth, query: entry.text });
       const htmlMs = roundMs(nowMs() - tHtml0);
+      const mPerf = {};
       const tMount0 = nowMs();
       mountResultSurface($(".layer-scroll", record.el), {
         kind: "word",
         content: html,
-        animate
+        animate,
+        perf: mPerf
       });
       const mountMs = roundMs(nowMs() - tMount0);
       const syncMs = roundMs(nowMs() - tSwipe0);
+      const shape = wordPerfShape(data);
       record.content = html;
       scheduleDeckPrewarm(record);
       requestAnimationFrame(() => {
         const raf1 = roundMs(nowMs() - tSwipe0);
-        const slow = raf1 >= 120 || syncMs >= 60;
-        if (slow || fromSwipe) {
+        requestAnimationFrame(() => {
+          const raf2 = roundMs(nowMs() - tSwipe0);
+          const slow = raf2 >= 200 || raf1 >= 120 || syncMs >= 60;
+          const lt = slow ? recentLongTasks(4500) : [];
+          const mDetail = mPerf.nodes
+            ? ` [p=${mPerf.mParse} r=${mPerf.mRev} c=${mPerf.mCol} b=${mPerf.mBdr} ${mPerf.hlen}k/${mPerf.nodes}n]`
+            : "";
           recordPerfTrace(
             "perf.swipe",
-            `${data.word} [deck·${prewarmed ? "prewarm" : "cache"}] sync=${syncMs}ms (html=${htmlMs} mount=${mountMs}) raf1=${raf1}ms`,
-            { word: data.word, prewarm: Boolean(prewarmed), sync: syncMs, html: htmlMs, mount: mountMs, raf1 },
+            `${data.word} [deck·${prewarmed ? "prewarm" : "cache"}${fromSwipe ? "·swipe" : ""}] total=${raf2}ms sync=${syncMs} (cache=${cacheMs} html=${htmlMs} mount=${mountMs}${mDetail}) raf1=${raf1} raf2=${raf2}${lt.length ? ` lt=${lt.slice(-3).join(",")}` : ""}`,
+            {
+              word: data.word,
+              prewarm: Boolean(prewarmed),
+              fromSwipe: Boolean(fromSwipe),
+              total: raf2,
+              sync: syncMs,
+              cache: cacheMs,
+              html: htmlMs,
+              mount: mountMs,
+              ...mPerf,
+              raf1,
+              raf2,
+              shape,
+              ...(lt.length ? { lt } : {})
+            },
             { warn: slow, delayMs: 420 }
           );
-        }
+        });
       });
       return;
     }

@@ -4,7 +4,7 @@
 
 import { $, $$, esc, attr, shorten, tapFeedback } from "../core/utils.js";
 import { icon } from "../core/icons.js";
-import { DIAG_KEY } from "../core/diagnostics.js";
+import { DIAG_KEY, clearAllDiagnostics } from "../core/diagnostics.js";
 import { HOME_WIDGETS_ENABLED } from "../features/widget-snapshot.js";
 import {
   DEFAULT_QWEN_TTS_MODEL,
@@ -138,6 +138,7 @@ export function createSettingsSheet({
   themeCacheStatsSync,
   formatBytes,
   diagText,
+  fullDiagText = diagText,
   refreshTtsError,
   renderThemeCacheStats,
   applyContentCopy,
@@ -1271,9 +1272,10 @@ export function createSettingsSheet({
           <span class="settings-disclosure-hint">脱敏日志 · 排障用</span>
         </summary>
         <div class="settings-disclosure-body">
-          <p class="api-note">只记录请求类型、字符数与错误文本；密钥、令牌和长串已脱敏。出问题时复制它发给开发者。</p>
-          <pre class="diag-preview" id="diag-preview">${esc(diagText().split("\n").slice(-14).join("\n"))}</pre>
+          <p class="api-note">记录全量性能打点（含打开词条、滑词、长任务与输入延迟）、请求类型与错误；密钥和令牌已脱敏。排障时可直接导出完整日志文件。</p>
+          <pre class="diag-preview" id="diag-preview">${esc(diagText().split("\n").slice(-16).join("\n"))}</pre>
           <div class="cache-actions">
+            <button class="btn btn-primary cache-action-btn" type="button" data-action="export-diagnostics">${icon("share")} 导出全量日志</button>
             <button class="btn btn-secondary cache-action-btn" type="button" data-action="copy-diagnostics">${icon("copy")} 复制诊断</button>
             <button class="btn btn-secondary cache-action-btn" type="button" data-action="clear-diagnostics">清空日志</button>
           </div>
@@ -1972,6 +1974,33 @@ export function createSettingsSheet({
       if (isEn) window.TALK_I18N.apply(overlayRoot || document.body);
       onSettingsCommitted(state.settings);
     },
+    async "export-diagnostics"() {
+      const text = typeof fullDiagText === "function" ? fullDiagText() : diagText();
+      const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
+      const filename = `talk-perf-${stamp}.txt`;
+      const kb = Math.max(1, Math.round(text.length / 1024));
+      if (window.TALK_NATIVE_FILE?.isAvailable?.()) {
+        const res = window.TALK_NATIVE_FILE.exportTextFile(filename, text, "text/plain", true);
+        if (res && res !== "error") {
+          toast(`已导出全量日志（${kb} KB · ${res}）`);
+          return;
+        }
+      }
+      try {
+        const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        toast(`已导出全量日志（${kb} KB）`);
+      } catch (_) {
+        toast("导出失败，请改用复制诊断");
+      }
+    },
     async "copy-diagnostics"() {
       const text = diagText();
       try {
@@ -1982,9 +2011,9 @@ export function createSettingsSheet({
       }
     },
     "clear-diagnostics"() {
-      localStorage.removeItem(DIAG_KEY);
+      clearAllDiagnostics();
       const pre = $("#diag-preview");
-      if (pre) pre.textContent = diagText().split("\n").slice(-14).join("\n");
+      if (pre) pre.textContent = diagText().split("\n").slice(-16).join("\n");
       toast("运行日志已清空");
     },
     async "install-app"({ event, target }) {

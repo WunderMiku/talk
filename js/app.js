@@ -24,13 +24,16 @@ import {
 import { icon } from "./core/icons.js";
 import {
   formatDiagText,
+  formatFullDiagExport,
   installGlobalErrorLogging,
   installPerfObserver,
   nowMs,
   roundMs,
   recentLongTasks,
   recordPerfTrace,
-  getPerfLogs
+  getPerfLogs,
+  setPerfContextTag,
+  wordPerfShape
 } from "./core/diagnostics.js";
 import { createActionRegistry } from "./core/actions.js";
 import {
@@ -109,7 +112,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "404"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "405"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -214,6 +217,28 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     });
   }
 
+  function fullDiagText() {
+    const cacheSum = typeof wordCacheSummary === "function" ? wordCacheSummary() : null;
+    const wbStore = window.TALK_WORDBOOKS?.loadStore?.(state.saved);
+    return formatFullDiagExport({
+      version: `${APP_VERSION} (b${APP_BUILD})`,
+      model: state.settings?.model || "",
+      baseUrl: state.settings?.baseUrl || "",
+      theme: window.TALK_THEME?.current?.()?.id || "paper",
+      lang: uiLang(),
+      nativeApp: isNativeAppShell(),
+      counts: {
+        cachedWords: cacheSum?.count ?? 0,
+        savedWords: state.saved?.length ?? 0,
+        cachedSentences: sentenceCache?.size ?? 0,
+        books: wbStore?.books?.length ?? 0,
+        docs: window.TALK_READER?.getDocCount?.() ?? 0
+      },
+      cacheTop: typeof topCachedWords === "function" ? topCachedWords(15, wordPerfShape) : [],
+      lastModelRaw: state.lastModelRaw
+    });
+  }
+
   let lastTapMeta = null;
   let activeOpenPerf = null;
 
@@ -296,6 +321,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         mApp: perf.mApp,
         mHook: perf.mHook
       } : {}),
+      ...(perf.shape ? { shape: perf.shape } : {}),
       i18n: perf.i18n,
       raf1: perf.raf1,
       raf2: perf.raf2,
@@ -426,6 +452,8 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     wordCacheStats,
     wordCacheEstimate,
     cachedWordRecords,
+    getWordRecordBytes,
+    topCachedWords,
     isWordCached,
     applyCacheDisplay,
     refreshCacheBorders: rawRefreshCacheBorders,
@@ -913,6 +941,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     themeCacheStatsSync,
     formatBytes,
     diagText,
+    fullDiagText,
     refreshTtsError,
     renderThemeCacheStats,
     applyContentCopy,
@@ -2013,6 +2042,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
           app?.classList.remove("is-reader-doc");
         }
         state.route = route;
+      setPerfContextTag(`${route.name}:${route.word || route.chunk || route.query || ""}`);
         state.module = "dictionary";
         suppressClickUntil = 0;
         if (!preserveOverlays) {
@@ -2031,6 +2061,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
               ? getSentence(route)
               : null;
         if (entryData && !route.result) route.result = entryData;
+        setPerfContextTag(`${route.name}:${route.word || route.chunk || route.query || ""}`);
+        if (perf && entryData && route.name === "word") {
+          perf.shape = wordPerfShape(entryData, getWordRecordBytes(entryData.word || route.word || ""));
+        }
         const tHtml0 = perf ? nowMs() : 0;
         const html = pageHtml(route);
         if (perf) perf.html = roundMs(nowMs() - tHtml0);
@@ -2163,6 +2197,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         app?.classList.remove("is-reader-doc");
       }
       state.route = route;
+      setPerfContextTag(`${route.name}:${route.word || route.chunk || route.query || ""}`);
       suppressClickUntil = 0;
       screen.dataset.page = route.name;
       // Native tab bar steps aside on secondary pages (see css/native-app.css).
@@ -2200,6 +2235,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         const screenPerf = (route.name === "word" || route.name === "chunk" || route.name === "sentence")
           ? activeOpenPerf
           : null;
+        if (screenPerf && route.name === "word") {
+          const wObj = getWord(route);
+          if (wObj) screenPerf.shape = wordPerfShape(wObj, getWordRecordBytes(wObj.word || route.word || ""));
+        }
         const tHtml0 = screenPerf ? nowMs() : 0;
         const html = pageHtml(route);
         if (screenPerf) screenPerf.html = roundMs(nowMs() - tHtml0);
@@ -4138,6 +4177,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       wordCacheStats,
       exportWordCache,
       perfLogs: () => getPerfLogs(),
+      exportDiagText: () => fullDiagText(),
       state
     };
   }

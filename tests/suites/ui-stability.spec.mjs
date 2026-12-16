@@ -1355,13 +1355,16 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     const openPerf = await page.evaluate(() => {
       const logs = window.TALK_APP?.perfLogs?.() || [];
       const diag = JSON.parse(localStorage.getItem("talk.diagnostics.v1") || "[]");
+      const exported = window.TALK_APP?.exportDiagText?.() || "";
       return {
         hasOpenLog: logs.some((entry) => entry.code === "perf.open" && entry.word === "serendipity"),
-        hasOpenDiag: diag.some((entry) => entry.code === "perf.open" && String(entry.message || "").includes("serendipity"))
+        hasOpenDiag: diag.some((entry) => entry.code === "perf.open" && String(entry.message || "").includes("serendipity")),
+        hasFullExport: exported.includes("=== Performance Summary") && exported.includes("serendipity")
       };
     });
     t.expect(openPerf.hasOpenLog).toBe(true);
     t.expect(openPerf.hasOpenDiag).toBe(true);
+    t.expect(openPerf.hasFullExport).toBe(true);
     t.expect(page.errors).toEqual([]);
     await page.close();
   });

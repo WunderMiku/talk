@@ -118,6 +118,23 @@
     }
   };
 
+  window.TALK_NATIVE_FILE = {
+    isAvailable: () => Boolean(window.TalkFileBridge && typeof window.TalkFileBridge.exportTextFile === "function"),
+    exportTextFile(filename, content, mime = "text/plain", alsoShare = true) {
+      if (!window.TalkFileBridge?.exportTextFile) return "unavailable";
+      try {
+        return String(window.TalkFileBridge.exportTextFile(
+          String(filename || "talk-perf.txt"),
+          String(content || ""),
+          String(mime || "text/plain"),
+          Boolean(alsoShare)
+        ) || "ok");
+      } catch (_) {
+        return "error";
+      }
+    }
+  };
+
   // Native Android TextToSpeech bridge (Android WebView leaves window.speechSynthesis unimplemented).
   const nativeTtsListeners = new Map();
   let nativeTtsSeq = 0;

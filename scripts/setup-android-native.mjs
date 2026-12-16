@@ -92,17 +92,21 @@ if (existsSync(mainActPath)) {
 
 import android.Manifest;
 import android.content.Context;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
+import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.view.View;
@@ -116,6 +120,10 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -203,6 +211,7 @@ public class MainActivity extends BridgeActivity {
             wv.addJavascriptInterface(new TalkNativeMeta(), "TalkNativeMeta");
             wv.addJavascriptInterface(new TalkWidgetBridge(), "TalkWidgetBridge");
             wv.addJavascriptInterface(new TalkNativeTtsBridge(), "TalkNativeTtsBridge");
+            wv.addJavascriptInterface(new TalkFileBridge(), "TalkFileBridge");
         }
         initSystemTts();
     }
@@ -657,6 +666,60 @@ public class MainActivity extends BridgeActivity {
                     if (tts != null) tts.stop();
                 } catch (Exception ignored) { }
             });
+        }
+    }
+
+    private class TalkFileBridge {
+        @JavascriptInterface
+        public String exportTextFile(final String rawName, final String content, final String rawMime, final boolean alsoShare) {
+            final String safeName = (rawName != null && !rawName.trim().isEmpty())
+                ? rawName.trim().replaceAll("[^A-Za-z0-9._-]", "_")
+                : "talk-perf.txt";
+            final String mime = (rawMime != null && !rawMime.trim().isEmpty()) ? rawMime.trim() : "text/plain";
+            final byte[] bytes = (content != null ? content : "").getBytes(StandardCharsets.UTF_8);
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver resolver = getContentResolver();
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                    values.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
+                    final Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) return "error";
+                    try (OutputStream out = resolver.openOutputStream(uri)) {
+                        if (out == null) return "error";
+                        out.write(bytes);
+                        out.flush();
+                    }
+                    values.clear();
+                    values.put(MediaStore.Downloads.IS_PENDING, 0);
+                    resolver.update(uri, values, null, null);
+                    if (alsoShare) {
+                        runOnUiThread(() -> {
+                            try {
+                                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                                shareIntent.setType(mime);
+                                shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
+                                shareIntent.putExtra(Intent.EXTRA_SUBJECT, safeName);
+                                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                startActivity(Intent.createChooser(shareIntent, safeName));
+                            } catch (Exception ignored) { }
+                        });
+                    }
+                    return "Download/" + safeName;
+                }
+                File dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS);
+                if (dir == null) dir = getCacheDir();
+                File outFile = new File(dir, safeName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+                return outFile.getName();
+            } catch (Exception e) {
+                return "error";
+            }
         }
     }
 }

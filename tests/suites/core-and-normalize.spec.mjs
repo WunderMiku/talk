@@ -11,7 +11,7 @@ import {
   highlightPlain
 } from "../../js/core/utils.js";
 import { expandWordForms, wordsInflectionMatch, buildTermPattern } from "../../js/core/inflect.js";
-import { redact } from "../../js/core/diagnostics.js";
+import { redact, wordPerfShape, recordPerfTrace, formatFullDiagExport, clearAllDiagnostics } from "../../js/core/diagnostics.js";
 import { createActionRegistry } from "../../js/core/actions.js";
 import { partialJsonString, streamPreviewFromJson } from "../../js/model/stream-preview.js";
 import { stripReverseAnchors, markdownLite, classifyAnchorType } from "../../js/model/markdown.js";
@@ -91,6 +91,37 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     t.expect(out.includes("my-super-key")).toBe(false);
     t.expect(out.includes("Bearer ***")).toBe(true);
     t.expect(out.includes("sk-***")).toBe(true);
+
+    const shape = wordPerfShape({
+      word: "capability",
+      phonetic: "/ˌkeɪ.pəˈbɪl.ə.ti/",
+      posGroups: [{ pos: "n.", senses: [{ en: "ability", zh: "能力", example: { en: "Her capability grew." } }, { en: "feature", zh: "功能" }] }],
+      examples: [{ en: "One", zh: "一" }],
+      family: [{ word: "capable" }],
+      collocations: ["core capability"],
+      origin: { story: "Latin capabilis", stages: [{ when: "15c", label: "M", text: "t" }] }
+    }, 4096);
+    t.expect(shape.kb).toBe(4);
+    t.expect(shape.senses).toBe(2);
+    t.expect(shape.sEx).toBe(1);
+    t.expect(shape.origSt).toBe(1);
+
+    clearAllDiagnostics();
+    recordPerfTrace("perf.open", "capability [daily] total=512ms", { word: "capability", total: 512, mount: 180, raf1: 420, shape }, { warn: true, delayMs: 0, toDiag: false });
+    const exported = formatFullDiagExport({
+      version: "1.0 (b405)",
+      model: "qwen3.7-flash",
+      baseUrl: "https://example.com",
+      theme: "folio-press",
+      lang: "zh",
+      nativeApp: true,
+      cacheTop: [{ key: "capability", kb: 4, schema: 3, detail: "standard", shape }]
+    });
+    t.expect(exported.includes("=== Performance Summary")).toBe(true);
+    t.expect(exported.includes("Top Slowest Events")).toBe(true);
+    t.expect(exported.includes("Largest Cached Words")).toBe(true);
+    t.expect(exported.includes("capability")).toBe(true);
+    clearAllDiagnostics();
   });
 
   s.test("action registry dispatches registered actions and returns false for unknown ones", async (_state, t) => {
