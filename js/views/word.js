@@ -181,34 +181,42 @@ export function createWordView({
     </div>`;
   }
 
-  async function ensureSenseExampleLoaded(details) {
-    if (!details || !details.isConnected || !details.open) return;
-    const drawer = $("[data-sense-drawer]", details);
-    if (!drawer) return;
-    // Already rendered in DOM (preloaded or hydrated by a sibling sense fill on this same word).
-    if (drawer.querySelector(".sense-example-card:not(.is-loading):not(.is-error):not(.is-empty)")) {
-      details.classList.add("has-example");
-      return;
-    }
-    const posIndex = Number(details.dataset.posIndex) || 0;
-    const senseIndex = Number(details.dataset.senseIndex) || 0;
+  function resolveSenseContext(details) {
+    const posIndex = Number(details?.dataset?.posIndex) || 0;
+    const senseIndex = Number(details?.dataset?.senseIndex) || 0;
     const wordData = activeWordData();
-    const targetWord = String(details.dataset.word || wordData?.word || "").trim();
+    const targetWord = String(details?.dataset?.word || wordData?.word || "").trim();
     const wordObj = wordData && (!targetWord || normalizeWord(wordData.word) === normalizeWord(targetWord))
       ? wordData
       : null;
     const groups = wordObj ? wordPosGroups(wordObj) : [];
-    const sense = groups[posIndex]?.senses?.[senseIndex];
-    const pureEn = isPureEnglish();
+    const sense = groups[posIndex]?.senses?.[senseIndex] || null;
+    return { posIndex, senseIndex, wordObj, sense };
+  }
 
-    if (sense?.example?.en) {
-      if (!drawer.querySelector(".sense-example-card:not(.is-loading):not(.is-error):not(.is-empty)")) {
-        drawer.innerHTML = senseExampleInnerHtml(sense, wordObj.word, pureEn);
-        details.classList.add("has-example");
-        window.TALK_I18N?.apply?.(drawer);
-      }
-      return;
+  function hydrateSenseDrawerSync(details) {
+    if (!details || !details.isConnected) return false;
+    const drawer = $("[data-sense-drawer]", details);
+    if (!drawer) return false;
+    if (drawer.querySelector(".sense-example-card:not(.is-loading):not(.is-error):not(.is-empty)")) {
+      details.classList.add("has-example");
+      return true;
     }
+    const { wordObj, sense } = resolveSenseContext(details);
+    if (!wordObj || !sense?.example?.en) return false;
+    drawer.innerHTML = senseExampleInnerHtml(sense, wordObj.word, isPureEnglish());
+    details.classList.add("has-example");
+    window.TALK_I18N?.apply?.(drawer);
+    return true;
+  }
+
+  async function ensureSenseExampleLoaded(details) {
+    if (!details || !details.isConnected || !details.open) return;
+    const drawer = $("[data-sense-drawer]", details);
+    if (!drawer) return;
+    if (hydrateSenseDrawerSync(details)) return;
+    const { posIndex, senseIndex, wordObj, sense } = resolveSenseContext(details);
+    const pureEn = isPureEnglish();
 
     if (!hasModelConfig() || typeof fillSenseExample !== "function" || !wordObj || !sense) {
       const t = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
@@ -261,10 +269,16 @@ export function createWordView({
     }, { capture: true });
 
     // In L2-first mode, tapping a still-masked Chinese gloss reveals it without prematurely toggling the example.
+    // Otherwise, pre-hydrate cached sense examples synchronously before <details> flips open to avoid a 1-frame empty flash
+    // (HTML <details> toggle events fire asynchronously as a queued task).
     document.addEventListener("click", (event) => {
       if (event.target?.closest?.(".app.is-l2-first .sense-trigger [data-l2-mask]:not(.is-revealed)")) {
         event.preventDefault();
+        return;
       }
+      const trigger = event.target?.closest?.("details[data-sense-disclosure] > summary.sense-trigger");
+      const details = trigger?.parentElement;
+      if (details && !details.open) hydrateSenseDrawerSync(details);
     });
   }
 
