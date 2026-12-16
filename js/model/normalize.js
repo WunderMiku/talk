@@ -460,21 +460,32 @@ function splitBi(zhRaw, enRaw) {
 }
 
 const COLLOCATION_CAP = { fast: 3, standard: 5, deep: 6 };
+const RELATED_CAP = 12;
 
-function capCollocations(list, detail = "standard") {
-  const limit = COLLOCATION_CAP[detail] || COLLOCATION_CAP.standard;
+function capUniqueStrings(list, limit) {
+  const arr = asArray(list);
   const seen = new Set();
   const out = [];
-  for (const item of normalizeStrings(list)) {
-    const clean = item.trim();
+  for (let i = 0; i < arr.length; i += 1) {
+    const raw = arr[i];
+    const text = typeof raw === "string" ? raw : String(raw?.word || raw?.text || raw?.value || "");
+    const clean = text.trim();
     if (!clean) continue;
     const key = clean.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(clean);
-    if (out.length >= limit) break;
+    if (limit > 0 && out.length >= limit) break;
   }
   return out;
+}
+
+function capCollocations(list, detail = "standard") {
+  return capUniqueStrings(list, COLLOCATION_CAP[detail] || COLLOCATION_CAP.standard);
+}
+
+export function capRelated(list, limit = RELATED_CAP) {
+  return capUniqueStrings(list, limit);
 }
 
 export function normalizeModelWord(raw, fallbackWord, detail = "standard") {
@@ -510,7 +521,7 @@ export function normalizeModelWord(raw, fallbackWord, detail = "standard") {
     collocations: capCollocations(base.collocations, detail),
     memory: memPair.zh,
     memoryEn: memPair.en,
-    related: normalizeStrings(base.related),
+    related: capRelated(base.related),
     origin: normalizeOrigin(base.origin || base.etymology),
     spelling: normalizeSpelling(base.spelling || base.correction, base.word || fallbackWord)
   };
@@ -700,7 +711,7 @@ export function ensureWord(raw) {
     examples: normalizeExamples(raw.examples),
     examplesByTheme: normalizeExamplesByTheme(raw.examplesByTheme || raw.examples_by_theme),
     collocations: capCollocations(raw.collocations, "deep"),
-    related: normalizeStrings(raw.related),
+    related: capRelated(raw.related),
     origin: normalizeOrigin(raw.origin || raw.etymology),
     spelling: normalizeSpelling(raw.spelling, raw.word),
     source: raw.source || "demo",
@@ -1101,8 +1112,8 @@ export function mergeBilingualData(existingRaw, incomingRaw) {
     antonyms: mergeRelationLists(a.antonyms, b.antonyms),
     examples: mergeExampleLists(a.examples, b.examples),
     examplesByTheme: mergedThemeExamples,
-    collocations: normalizeStrings([...(a.collocations || []), ...(b.collocations || [])]),
-    related: normalizeStrings([...(a.related || []), ...(b.related || [])]),
+    collocations: capCollocations([...(a.collocations || []), ...(b.collocations || [])], "deep"),
+    related: capRelated([...(a.related || []), ...(b.related || [])]),
     origin: mergeOriginData(a.origin, b.origin),
     gen: a.gen || b.gen || null
   };

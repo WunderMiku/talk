@@ -169,12 +169,13 @@ export function installPerfObserver() {
     } catch (_) { /* unsupported */ }
   }
   if (supported.includes("event")) {
+    const TRACKED_EVENTS = new Set(["click", "pointerdown", "pointerup", "touchend", "keydown", "input", "submit"]);
     try {
       const evObs = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
           if (!entry || entry.duration < 120) continue;
           const name = String(entry.name || "");
-          if (name === "pointermove" || name === "touchmove" || name === "scroll") continue;
+          if (!TRACKED_EVENTS.has(name)) continue;
           const dur = Math.round(entry.duration);
           const inDelay = roundMs(entry.processingStart - entry.startTime);
           const proc = roundMs(entry.processingEnd - entry.processingStart);

@@ -43,7 +43,8 @@ import {
   normalizeModelWord,
   bilingualText,
   missingCacheLang,
-  mergeBilingualData
+  mergeBilingualData,
+  ensureWord
 } from "../../js/model/normalize.js";
 import {
   isEligibleDailyWord,
@@ -884,5 +885,43 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
       .toBe("papered over");
     t.expect(wordAppearsInSentence("take", "She took the earliest train home.")).toBe(true);
     t.expect(wordAppearsInSentence("go", "They went across the bridge at dawn.")).toBe(true);
+  });
+
+  s.test("mergeBilingualData is strictly idempotent across repeated merges and ensureWord repairs bloated related/collocations", async (_state, t) => {
+    let word = ensureWord({
+      word: "capability",
+      phonetic: "/ˌkeɪ.pəˈbɪl.ə.ti/",
+      pos: "n.",
+      short: "the power or ability to do something",
+      translation: "能力；性能",
+      senses: [{ en: "the power or ability to do something", zh: "能力；才能", tag: "核心义" }],
+      family: [{ word: "capable", pos: "adj.", gloss: "有能力的" }],
+      synonyms: [{ word: "capacity", pos: "n.", gloss: "容量；能力" }],
+      antonyms: [{ word: "inability", pos: "n.", gloss: "无能" }],
+      examples: [{ en: "Her capability grew rapidly.", zh: "她的能力迅速提升。" }],
+      collocations: ["core capability", "technical capability", "Core Capability"],
+      related: ["capacity", "competence", "aptitude", "skill", "Capacity"],
+      origin: { root: "capere", story: "From Latin capabilis.", stages: [{ when: "15c", label: "Middle French", text: "capable" }] }
+    });
+    const baseRelLen = word.related.length;
+    const baseColLen = word.collocations.length;
+    t.expect(baseRelLen).toBe(4);
+    t.expect(baseColLen).toBe(2);
+
+    // 25 repeated merges (simulating cloud sync + theme/sense writebacks) must never grow arrays exponentially.
+    for (let i = 0; i < 25; i += 1) {
+      word = mergeBilingualData(word, word);
+    }
+    t.expect(word.related.length).toBe(baseRelLen);
+    t.expect(word.collocations.length).toBe(baseColLen);
+    t.expect(word.senses.length).toBe(1);
+    t.expect(word.family.length).toBe(1);
+    t.expect(word.examples.length).toBe(1);
+
+    // Repair a legacy bloated record with 50,000 duplicate related entries instantly.
+    const bloatedRelated = [];
+    for (let i = 0; i < 50000; i += 1) bloatedRelated.push(["capacity", "competence", "aptitude", "skill"][i % 4]);
+    const repaired = ensureWord({ ...word, related: bloatedRelated });
+    t.expect(repaired.related).toEqual(["capacity", "competence", "aptitude", "skill"]);
   });
 });

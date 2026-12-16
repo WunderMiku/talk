@@ -228,7 +228,7 @@ js/views/                 首页、单词/意群/句子/寻词/翻译/语境刷�
 sw.js                     PWA App-Shell Service Worker（自动预缓存全部 ESM 子模块）
 vendor/                   随仓库提交的运行依赖（idb、Lenis、html-to-image）
 scripts/                  build-web.mjs / bump-build.mjs / setup-android-native.mjs / setup-android-widgets.mjs / gen-widget-previews.mjs / gen-native-floor.mjs / fetch-assets.sh / screenshots.mjs
-tests/                    单元测试 + Playwright 离线端到端测试套件（20 组 148 例，内置同源 Mock 模型服务）
+tests/                    单元测试 + Playwright 离线端到端测试套件（20 组 150 例，内置同源 Mock 模型服务）
 docs/ARCHITECTURE.md      分层架构、导航回退栈、7-IndexedDB 缓存与数据结构设计说明
 docs/TESTING.md           测试套件清单与编写指南
 ```

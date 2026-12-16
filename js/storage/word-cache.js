@@ -4,6 +4,7 @@
 
 import { $, $$, normalizeWord, normalizeChunk, normalizeSentence } from "../core/utils.js";
 import { isHallucinatedWord, ensureChunk, ensureWord, mergeBilingualData } from "../model/normalize.js";
+import { diagLog } from "../core/diagnostics.js";
 import { DEFAULT_CACHE_MAX, DEFAULT_CACHE_TTL_DAYS } from "./settings.js";
 
 // Bumped when the stored shape grows, never to invalidate old entries:
@@ -192,6 +193,24 @@ export function createWordCacheStore({
       const entries = await wordDb.getAll(WORD_DB_STORE);
       const staleKeys = [];
       const dirtyCanon = new Set();
+      let repairedBloat = 0;
+      let reclaimedBytes = 0;
+      const needsBloatRepair = (data) => {
+        if (!data || data.kind === "chunk") return false;
+        const rel = Array.isArray(data.related) ? data.related : null;
+        if (rel && rel.length > 12) return true;
+        const col = Array.isArray(data.collocations) ? data.collocations : null;
+        if (col && col.length > 12) return true;
+        if (rel && rel.length > 1) {
+          const s = new Set();
+          for (const item of rel) {
+            const k = String(typeof item === "string" ? item : (item?.word || item?.text || "")).trim().toLowerCase();
+            if (!k || s.has(k)) return true;
+            s.add(k);
+          }
+        }
+        return false;
+      };
       for (const entry of entries) {
         if (!entry?.key || !entry?.data) continue;
         const canonKey = canonicalCacheKey(entry.key, entry.data);
@@ -214,6 +233,7 @@ export function createWordCacheStore({
           const migratedRec = {
             ...entry,
             key: canonKey,
+            bytes: 0,
             schema: Math.max(Number(entry.schema) || WORD_CACHE_MIN_SCHEMA, WORD_CACHE_SCHEMA),
             data: entry.data?.kind === "chunk" ? ensureChunk(entry.data) : ensureWord(entry.data) || entry.data
           };
@@ -221,6 +241,18 @@ export function createWordCacheStore({
           wordCache.set(canonKey, migratedRec);
           dirtyCanon.add(canonKey);
           staleKeys.push(entry.key);
+        } else if (needsBloatRepair(entry.data)) {
+          const beforeBytes = Number(entry.bytes) || 0;
+          const repaired = {
+            ...entry,
+            bytes: 0,
+            data: ensureWord(entry.data) || entry.data
+          };
+          repaired.bytes = cacheRecordBytes(repaired);
+          if (beforeBytes > repaired.bytes) reclaimedBytes += (beforeBytes - repaired.bytes);
+          repairedBloat += 1;
+          wordCache.set(canonKey, repaired);
+          dirtyCanon.add(canonKey);
         } else {
           wordCache.set(canonKey, entry);
         }
@@ -231,6 +263,9 @@ export function createWordCacheStore({
       }
       for (const oldKey of staleKeys) {
         await wordDb.delete(WORD_DB_STORE, oldKey).catch(() => {});
+      }
+      if (repairedBloat > 0) {
+        diagLog("info", "cache.repair", `repaired ${repairedBloat} bloated word(s), reclaimed ${Math.round(reclaimedBytes / 1024)}KB`, { repairedBloat, reclaimedKB: Math.round(reclaimedBytes / 1024) });
       }
       try {
         const storedSentences = await wordDb.getAll(SENTENCE_DB_STORE);
@@ -537,7 +572,9 @@ export function createWordCacheStore({
       if (!isChunk && !data.word) continue;
       const incoming = isChunk ? { ...data, kind: "chunk" } : data;
       const prev = wordCache.get(key);
-      const mergedData = prev?.data ? mergeBilingualData(prev.data, incoming) : incoming;
+      const mergedData = prev?.data
+        ? mergeBilingualData(prev.data, incoming)
+        : (isChunk ? (ensureChunk(incoming) || incoming) : (ensureWord(incoming) || incoming));
       const record = {
         key,
         at: Math.max(Number(prev?.at) || 0, Number(entry.at) || 0) || Date.now(),
@@ -644,7 +681,10 @@ export function createWordCacheStore({
       const key = canonicalCacheKey(entry.key, entry.data);
       if (!key) continue;
       const prev = wordCache.get(key);
-      const mergedData = prev?.data ? mergeBilingualData(prev.data, entry.data) : entry.data;
+      const isChunk = entry.data.kind === "chunk" || String(entry.key || "").startsWith(CHUNK_CACHE_PREFIX);
+      const mergedData = prev?.data
+        ? mergeBilingualData(prev.data, entry.data)
+        : (isChunk ? (ensureChunk(entry.data) || entry.data) : (ensureWord(entry.data) || entry.data));
       const record = {
         key,
         at: Math.max(Number(prev?.at) || 0, Number(entry.at) || 0) || Date.now(),
@@ -698,7 +738,10 @@ export function createWordCacheStore({
       const key = String(entry.key).trim();
       if (!key) continue;
       const prev = sentenceCache.get(key);
-      const mergedData = prev?.data ? mergeBilingualData(prev.data, entry.data) : entry.data;
+      const isChunk = entry.data.kind === "chunk" || String(entry.key || "").startsWith(CHUNK_CACHE_PREFIX);
+      const mergedData = prev?.data
+        ? mergeBilingualData(prev.data, entry.data)
+        : (isChunk ? (ensureChunk(entry.data) || entry.data) : (ensureWord(entry.data) || entry.data));
       const record = {
         key,
         schema: Math.max(1, Number(prev?.schema) || 1, Number(entry.schema) || 1, SENTENCE_CACHE_SCHEMA),
