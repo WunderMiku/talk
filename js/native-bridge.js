@@ -120,6 +120,7 @@
 
   window.TALK_NATIVE_FILE = {
     isAvailable: () => Boolean(window.TalkFileBridge && typeof window.TalkFileBridge.exportTextFile === "function"),
+    isBinaryAvailable: () => Boolean(window.TalkFileBridge && typeof window.TalkFileBridge.exportBase64File === "function"),
     exportTextFile(filename, content, mime = "text/plain", alsoShare = true) {
       if (!window.TalkFileBridge?.exportTextFile) return "unavailable";
       try {
@@ -127,6 +128,21 @@
           String(filename || "talk-perf.txt"),
           String(content || ""),
           String(mime || "text/plain"),
+          Boolean(alsoShare)
+        ) || "ok");
+      } catch (_) {
+        return "error";
+      }
+    },
+    exportBase64File(filename, base64Content, mime = "image/png", alsoShare = false) {
+      if (!window.TalkFileBridge?.exportBase64File) return "unavailable";
+      try {
+        const clean = String(base64Content || "").replace(/^data:[^;]+;base64,/i, "");
+        if (!clean) return "error";
+        return String(window.TalkFileBridge.exportBase64File(
+          String(filename || "talk-card.png"),
+          clean,
+          String(mime || "image/png"),
           Boolean(alsoShare)
         ) || "ok");
       } catch (_) {

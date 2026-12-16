@@ -2,9 +2,29 @@
    talk. — Composed share image sheet (html-to-image + canvas fallback)
    ============================================================ */
 
-import { $$, esc, shorten, posLabel, registerLabel, isPureEnglish, pureEnText } from "../core/utils.js";
+import { $$, esc, attr, shorten, posLabel, registerLabel, isPureEnglish, pureEnText } from "../core/utils.js";
 
 export const SHARE_PICK_KEY = "talk.share.v1";
+
+function shareFilename(title) {
+  const stem = String(title || "card")
+    .trim()
+    .replace(/[\\/:*?"<>|\s]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32) || "card";
+  return `talk-${stem}.png`;
+}
+
+function dataUrlToBlob(dataUrl) {
+  const raw = String(dataUrl || "");
+  const match = raw.match(/^data:([^;,]+)?(?:;base64)?,(.*)$/i);
+  if (!match) throw new Error("Invalid data URL");
+  const mime = match[1] || "image/png";
+  const bin = atob(match[2]);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const lines = [];
@@ -419,11 +439,12 @@ export function createShareController({ state, screen, activeWordData, getChunk 
   async function renderSharePreview(data, sections) {
     const body = document.getElementById("sheet-scroll");
     if (!body) return;
+    const filename = shareFilename(data.title);
     body.innerHTML = `
       <div class="share-sheet">
         <div class="share-loading"><span class="mono">正在排版分享图…</span></div>
         <div class="share-actions" hidden>
-          <a class="btn btn-primary" data-share-save download="talk-${encodeURIComponent(data.title).slice(0, 24)}.png">保存图片</a>
+          <a class="btn btn-primary" data-share-save data-action="share-save" download="${attr(filename)}">保存图片</a>
           <button class="btn btn-secondary" type="button" data-action="share-native">系统分享</button>
           <button class="btn btn-ghost" type="button" data-action="share-adjust">调整内容</button>
         </div>
@@ -438,6 +459,7 @@ export function createShareController({ state, screen, activeWordData, getChunk 
     }
     const url = canvas.toDataURL("image/png");
     state.shareUrl = url;
+    state.shareFilename = filename;
     if (!sheet) return;
     sheet.querySelector(".share-loading")?.remove();
     const actionsEl = sheet.querySelector(".share-actions");
@@ -452,7 +474,10 @@ export function createShareController({ state, screen, activeWordData, getChunk 
     if (actionsEl) {
       actionsEl.hidden = false;
       const save = actionsEl.querySelector("[data-share-save]");
-      if (save) save.href = url;
+      if (save) {
+        save.href = url;
+        save.download = filename;
+      }
     }
   }
 
@@ -504,19 +529,70 @@ export function createShareController({ state, screen, activeWordData, getChunk 
     "share-adjust": () => {
       renderShareChooser();
     },
+    "share-save": ({ event, target }) => {
+      if (!state.shareUrl) return;
+      const filename = state.shareFilename || target?.getAttribute?.("download") || "talk-card.png";
+      if (window.TALK_NATIVE_FILE?.isBinaryAvailable?.()) {
+        event.preventDefault();
+        const saved = window.TALK_NATIVE_FILE.exportBase64File(filename, state.shareUrl, "image/png", false);
+        if (saved && saved !== "error" && saved !== "unavailable") {
+          toast("图片已保存到相册");
+        } else {
+          toast("保存图片失败，请重试");
+        }
+        return;
+      }
+      if (typeof URL?.createObjectURL === "function") {
+        event.preventDefault();
+        try {
+          const blobUrl = URL.createObjectURL(dataUrlToBlob(state.shareUrl));
+          const link = document.createElement("a");
+          link.href = blobUrl;
+          link.download = filename;
+          link.style.display = "none";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
+          return;
+        } catch (_) {
+          // Fall back to direct data URL download below.
+        }
+        const fallback = document.createElement("a");
+        fallback.href = state.shareUrl;
+        fallback.download = filename;
+        fallback.style.display = "none";
+        document.body.appendChild(fallback);
+        fallback.click();
+        fallback.remove();
+      }
+    },
     "share-native": ({ event }) => {
       event.preventDefault();
       if (!state.shareUrl) return;
+      const filename = state.shareFilename || "talk-card.png";
+      if (window.TALK_NATIVE_FILE?.isBinaryAvailable?.()) {
+        const res = window.TALK_NATIVE_FILE.exportBase64File(filename, state.shareUrl, "image/png", true);
+        if (!res || res === "error" || res === "unavailable") {
+          toast("分享没有完成，可以保存图片再发");
+        }
+        return;
+      }
       (async () => {
         try {
-          const blob = await (await fetch(state.shareUrl)).blob();
-          const file = new File([blob], "talk-card.png", { type: "image/png" });
+          const blob = dataUrlToBlob(state.shareUrl);
+          const file = new File([blob], filename, { type: "image/png" });
           if (navigator.canShare && navigator.canShare({ files: [file] })) {
             await navigator.share({ files: [file], title: "talk." });
             return;
           }
+          if (typeof navigator.share === "function") {
+            await navigator.share({ files: [file], title: "talk." });
+            return;
+          }
           toast("这台设备不支持系统分享，请用「保存图片」");
-        } catch (_) {
+        } catch (err) {
+          if (err?.name === "AbortError") return;
           toast("分享没有完成，可以保存图片再发");
         }
       })();

@@ -1208,6 +1208,8 @@
     "这一页还没有可分享的内容": "Nothing to share on this page yet",
     "这台设备不支持系统分享，请用「保存图片」": "System share unavailable — use Save image instead",
     "分享没有完成，可以保存图片再发": "Share cancelled — you can save the image instead",
+    "图片已保存到相册": "Image saved to gallery",
+    "保存图片失败，请重试": "Could not save image — please try again",
     "还没有可导出的词条缓存": "No cached entries to export yet",
     "已移出本册": "Removed from book",
     "已重命名": "Renamed",

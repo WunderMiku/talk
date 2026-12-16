@@ -353,7 +353,7 @@ index.html privacy.html favicon.svg manifest.webmanifest sw.js .nojekyll LICENSE
 icons/ css/ js/ vendor/ fonts/
 ```
 
-Android APK 通过 Capacitor + `.github/workflows/android-apk.yml` 自动打包，由 `scripts/setup-android-native.mjs`（联动 `scripts/setup-android-widgets.mjs`）注入局域网 HTTP 支持、`TalkPrintBridge`（让长文精读本 PDF 导出在 WebView 内调用系统打印服务）、`TalkNativeTtsBridge`（通过原生 `android.speech.tts.TextToSpeech` + `<queries>` `TTS_SERVICE` 补齐 Android WebView 缺失的系统语音合成）、`TalkWidgetBridge`（原生桌面小组件与早安本地推送同步）及启动图标：
+Android APK 通过 Capacitor + `.github/workflows/android-apk.yml` 自动打包，由 `scripts/setup-android-native.mjs`（联动 `scripts/setup-android-widgets.mjs`）注入局域网 HTTP 支持、`TalkPrintBridge`（让长文精读本 PDF 导出在 WebView 内调用系统打印服务）、`TalkFileBridge`（通过 `MediaStore.Downloads` / `MediaStore.Images.Media` 与 `Intent.ACTION_SEND` 支持全量性能日志导出、分享长图直存系统相册 `Pictures/talk/` 与系统分享面板）、`TalkNativeTtsBridge`（通过原生 `android.speech.tts.TextToSpeech` + `<queries>` `TTS_SERVICE` 补齐 Android WebView 缺失的系统语音合成）、`TalkWidgetBridge`（原生桌面小组件与早安本地推送同步）及启动图标：
 
 - **桌面小组件（当前默认屏蔽，按需开启）**：四款原生小组件源码、预览图与布局保留在 `scripts/setup-android-widgets.mjs` 与 `icons/android/widgets/`，默认通过 `ANDROID_WIDGETS_ENABLED = false`（`TALK_ENABLE_WIDGETS=1` 可在打包时重新注册 `AndroidManifest.xml`）与 `js/features/widget-snapshot.js` 的 `HOME_WIDGETS_ENABLED = false` 屏蔽，桌面组件选择器与设置页默认隐藏且不产生后台快照同步；后续优化时翻开两处开关即可恢复。
 - **可选早安每日一词通知**：可在 **设置 → 阅读 → 早安每日一词推送** 开启（默认关闭），自定义发送时间并支持测试通知；通过 `AlarmManager.setAndAllowWhileIdle` 与 `TalkDailyNotifyReceiver` 离线按时推送当日词条，点击直达词页。`TalkNativeTtsBridge` 与 `TalkWidgetBridge` 均通过独立单线程后台 `ExecutorService` 异步执行，避免阻塞 WebView JS 主线程。

@@ -109,6 +109,7 @@ import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.util.Base64;
 import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
@@ -672,20 +673,61 @@ public class MainActivity extends BridgeActivity {
     private class TalkFileBridge {
         @JavascriptInterface
         public String exportTextFile(final String rawName, final String content, final String rawMime, final boolean alsoShare) {
-            final String safeName = (rawName != null && !rawName.trim().isEmpty())
-                ? rawName.trim().replaceAll("[^A-Za-z0-9._-]", "_")
-                : "talk-perf.txt";
+            final String safeName = sanitizeExportName(rawName, "talk-perf.txt");
             final String mime = (rawMime != null && !rawMime.trim().isEmpty()) ? rawMime.trim() : "text/plain";
             final byte[] bytes = (content != null ? content : "").getBytes(StandardCharsets.UTF_8);
+            return writeAndMaybeShare(safeName, bytes, mime, alsoShare);
+        }
+
+        @JavascriptInterface
+        public String exportBase64File(final String rawName, final String base64Content, final String rawMime, final boolean alsoShare) {
+            final String safeName = sanitizeExportName(rawName, "talk-card.png");
+            final String mime = (rawMime != null && !rawMime.trim().isEmpty()) ? rawMime.trim() : "image/png";
+            String clean = base64Content != null ? base64Content.trim() : "";
+            int commaIdx = clean.indexOf(',');
+            if (clean.startsWith("data:") && commaIdx >= 0) {
+                clean = clean.substring(commaIdx + 1);
+            }
+            if (clean.isEmpty()) return "error";
+            try {
+                final byte[] bytes = Base64.decode(clean, Base64.DEFAULT);
+                if (bytes == null || bytes.length == 0) return "error";
+                return writeAndMaybeShare(safeName, bytes, mime, alsoShare);
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        private String sanitizeExportName(final String rawName, final String fallback) {
+            if (rawName == null || rawName.trim().isEmpty()) return fallback;
+            final String cleaned = rawName.trim().replaceAll("[^A-Za-z0-9._-]", "_");
+            return cleaned.isEmpty() ? fallback : cleaned;
+        }
+
+        private String writeAndMaybeShare(final String safeName, final byte[] bytes, final String mime, final boolean alsoShare) {
+            final boolean isImage = mime.startsWith("image/");
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentResolver resolver = getContentResolver();
                     ContentValues values = new ContentValues();
-                    values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
-                    values.put(MediaStore.Downloads.MIME_TYPE, mime);
-                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                    values.put(MediaStore.Downloads.IS_PENDING, 1);
-                    final Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    final Uri collection;
+                    final String displayDir;
+                    if (isImage) {
+                        values.put(MediaStore.Images.Media.DISPLAY_NAME, safeName);
+                        values.put(MediaStore.Images.Media.MIME_TYPE, mime);
+                        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/talk");
+                        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                        collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                        displayDir = "Pictures/talk/";
+                    } else {
+                        values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                        values.put(MediaStore.Downloads.MIME_TYPE, mime);
+                        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                        values.put(MediaStore.Downloads.IS_PENDING, 1);
+                        collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                        displayDir = "Download/";
+                    }
+                    final Uri uri = resolver.insert(collection, values);
                     if (uri == null) return "error";
                     try (OutputStream out = resolver.openOutputStream(uri)) {
                         if (out == null) return "error";
@@ -693,33 +735,48 @@ public class MainActivity extends BridgeActivity {
                         out.flush();
                     }
                     values.clear();
-                    values.put(MediaStore.Downloads.IS_PENDING, 0);
+                    values.put(isImage ? MediaStore.Images.Media.IS_PENDING : MediaStore.Downloads.IS_PENDING, 0);
                     resolver.update(uri, values, null, null);
                     if (alsoShare) {
-                        runOnUiThread(() -> {
-                            try {
-                                Intent shareIntent = new Intent(Intent.ACTION_SEND);
-                                shareIntent.setType(mime);
-                                shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
-                                shareIntent.putExtra(Intent.EXTRA_SUBJECT, safeName);
-                                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                                startActivity(Intent.createChooser(shareIntent, safeName));
-                            } catch (Exception ignored) { }
-                        });
+                        launchShareIntent(uri, mime, safeName);
                     }
-                    return "Download/" + safeName;
+                    return displayDir + safeName;
                 }
-                File dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS);
+                File dir = getExternalFilesDir(isImage ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOCUMENTS);
                 if (dir == null) dir = getCacheDir();
+                if (dir != null && !dir.exists()) dir.mkdirs();
                 File outFile = new File(dir, safeName);
                 try (FileOutputStream fos = new FileOutputStream(outFile)) {
                     fos.write(bytes);
                     fos.flush();
                 }
+                if (alsoShare) {
+                    try {
+                        Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                            MainActivity.this,
+                            getPackageName() + ".fileprovider",
+                            outFile
+                        );
+                        launchShareIntent(uri, mime, safeName);
+                    } catch (Exception ignored) { }
+                }
                 return outFile.getName();
             } catch (Exception e) {
                 return "error";
             }
+        }
+
+        private void launchShareIntent(final Uri uri, final String mime, final String title) {
+            runOnUiThread(() -> {
+                try {
+                    Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                    shareIntent.setType(mime);
+                    shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
+                    shareIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+                    shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(shareIntent, title));
+                } catch (Exception ignored) { }
+            });
         }
     }
 }
