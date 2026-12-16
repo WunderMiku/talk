@@ -424,9 +424,12 @@ export function createWordCacheStore({
 
   function applyCacheDisplay() {
     if (!appEl) return;
-    appEl.classList.toggle("cache-display-borders", state.settings.cacheDisplay !== "corner");
-    if (state.settings.cacheDisplay === "corner") return;
-    if (cacheCornerEl) cacheCornerEl.hidden = true;
+    const wantBorders = state.settings.cacheDisplay !== "corner";
+    if (appEl.classList.contains("cache-display-borders") !== wantBorders) {
+      appEl.classList.toggle("cache-display-borders", wantBorders);
+    }
+    if (!wantBorders) return;
+    if (cacheCornerEl && !cacheCornerEl.hidden) cacheCornerEl.hidden = true;
   }
 
   function refreshCacheBorders(root = document) {

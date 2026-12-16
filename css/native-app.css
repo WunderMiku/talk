@@ -1528,8 +1528,7 @@ html.is-native-app .translation-workspace.show {
     bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
   }
 
-  html.is-native-app .app.has-push-layer #layer-root,
-  html.is-native-app #layer-root:has(.word-layer.is-push-layer) {
+  html.is-native-app .app.has-push-layer #layer-root {
     left: var(--rail-w, 88px);
   }
 }

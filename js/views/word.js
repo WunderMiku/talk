@@ -167,9 +167,7 @@ export function createWordView({
                 </div>
                 <span class="sense-chevron" aria-hidden="true">${icon("chevronDown")}</span>
               </summary>
-              <div class="sense-example-drawer" data-sense-drawer>
-                ${hasExample ? senseExampleInnerHtml(sense, wordText, pureEn) : ""}
-              </div>
+              <div class="sense-example-drawer" data-sense-drawer></div>
             </details>`;
           }).join("")}
         </section>`).join("")}

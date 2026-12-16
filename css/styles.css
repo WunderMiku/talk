@@ -1376,7 +1376,8 @@ textarea:focus-visible,
   contain: layout style;
 }
 
-.word-layer .result-page > .block:nth-of-type(n + 3) {
+.word-layer .result-page > .block:nth-of-type(n + 3),
+.word-layer .result-page > .word-columns > .block {
   content-visibility: auto;
   contain-intrinsic-size: auto 220px;
 }
@@ -1520,36 +1521,15 @@ textarea:focus-visible,
   transform: rotate(180deg);
 }
 
-/* Modern progressive-enhancement accordion slide (Modern Web Guidance) */
-.sense-item::details-content {
-  interpolate-size: allow-keywords;
-  overflow: clip;
-  contain: layout;
-}
-
-.sense-item:not([open])::details-content {
-  block-size: 0;
-  opacity: 0;
-}
-
-.sense-item[open]::details-content {
-  block-size: auto;
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .sense-item::details-content {
-    transition:
-      block-size 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.22s ease,
-      content-visibility 0.28s allow-discrete;
-  }
+.sense-item[open] > .sense-example-drawer {
+  animation: senseExampleFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sense-chevron,
-  .sense-item::details-content {
+  .sense-item[open] > .sense-example-drawer {
     transition: none;
+    animation: none;
   }
 }
 

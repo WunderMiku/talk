@@ -456,16 +456,27 @@ export function createLayerController({
    * Ensures data-page, reveal state, widescreen word columns, and cache borders
    * are always applied through one single code path.
    */
-  function mountResultSurface(container, { kind = "word", content = "", animate = false } = {}) {
+  function mountResultSurface(container, { kind = "word", content = "", animate = false, perf = null } = {}) {
     if (!container) return;
-    const holder = document.createElement("div");
-    holder.innerHTML = content;
-    holder.querySelectorAll(".reveal, .reveal-item").forEach((node) => node.classList.add("is-in"));
-    container.replaceChildren(...holder.childNodes);
+    const t0 = perf ? nowMs() : 0;
+    container.innerHTML = content;
+    const t1 = perf ? nowMs() : 0;
+    container.querySelectorAll(".reveal, .reveal-item").forEach((node) => node.classList.add("is-in"));
+    const t2 = perf ? nowMs() : 0;
     enhanceWordColumns(container);
+    const t3 = perf ? nowMs() : 0;
     applyCacheDisplay();
     refreshCacheBorders(container);
-    container.scrollTop = 0;
+    const t4 = perf ? nowMs() : 0;
+    if (container.isConnected && container.scrollTop !== 0) container.scrollTop = 0;
+    if (perf) {
+      perf.mParse = roundMs(t1 - t0);
+      perf.mRev = roundMs(t2 - t1);
+      perf.mCol = roundMs(t3 - t2);
+      perf.mBdr = roundMs(t4 - t3);
+      perf.hlen = Math.round((String(content || "").length / 1024) * 10) / 10;
+      perf.nodes = container.getElementsByTagName("*").length;
+    }
     const owner = (state.wordLayers || []).find((r) => r.el === container.parentElement);
     if (owner?.deck) syncDeckModePill(owner);
     if (animate && !reduceMotion) {
@@ -535,8 +546,9 @@ export function createLayerController({
     const scroll = document.createElement("div");
     scroll.className = "layer-scroll";
     layer.appendChild(scroll);
-    mountResultSurface(scroll, { kind: layerKind, content, animate: false });
+    mountResultSurface(scroll, { kind: layerKind, content, animate: false, perf: options.perf || null });
 
+    const tApp0 = options.perf ? nowMs() : 0;
     ensureLayerScrim();
     const previous = state.wordLayers[state.wordLayers.length - 1];
     if (previous) {
@@ -545,6 +557,7 @@ export function createLayerController({
     }
 
     layerRoot.appendChild(layer);
+    const tApp1 = options.perf ? nowMs() : 0;
     const record = {
       el: layer,
       kind: layerKind,
@@ -566,6 +579,10 @@ export function createLayerController({
     state.wordLayers.push(record);
     shelveLayersBelow();
     updateScrollLock();
+    if (options.perf) {
+      options.perf.mApp = roundMs(tApp1 - tApp0);
+      options.perf.mHook = roundMs(nowMs() - tApp1);
+    }
     if (!push) {
       if (data && layerKind === "word") schedulePrefetch(data);
       else if (record.loading) updateCacheCorner(false, typeof window !== "undefined" && window.TALK_I18N?.t ? window.TALK_I18N.t("正在生成本层词条") : "正在生成本层词条");

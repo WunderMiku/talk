@@ -109,7 +109,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "402"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "403"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -269,7 +269,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     const slow = total >= 250 || perf.sync >= 100 || perf.raf2 >= 180 || perf.tap2clk >= 150;
     const lt = slow ? recentLongTasks(4500, endAt) : [];
     const tag = `${perf.src}·${perf.mode}${perf.push ? (perf.inPlace ? "·push-upd" : "·push") : "·screen"}`;
-    const summary = `${perf.word || "?"} [${tag}] total=${total}ms tap2clk=${perf.tap2clk} sync=${perf.sync} (cache=${perf.cache} html=${perf.html} mount=${perf.mount}) raf1=${perf.raf1} raf2=${perf.raf2}${lt.length ? ` lt=${lt.slice(-3).join(",")}` : ""}`;
+    const mDetail = perf.nodes
+      ? ` [p=${perf.mParse} r=${perf.mRev} c=${perf.mCol} b=${perf.mBdr} a=${perf.mApp} h=${perf.mHook} ${perf.hlen}k/${perf.nodes}n]`
+      : "";
+    const summary = `${perf.word || "?"} [${tag}] total=${total}ms tap2clk=${perf.tap2clk} sync=${perf.sync} (cache=${perf.cache} html=${perf.html} mount=${perf.mount}${mDetail}) raf1=${perf.raf1} raf2=${perf.raf2}${lt.length ? ` lt=${lt.slice(-3).join(",")}` : ""}`;
     recordPerfTrace("perf.open", summary, {
       word: perf.word,
       src: perf.src,
@@ -283,6 +286,16 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       pushState: perf.pushState,
       html: perf.html,
       mount: perf.mount,
+      ...(perf.nodes ? {
+        hlen: perf.hlen,
+        nodes: perf.nodes,
+        mParse: perf.mParse,
+        mRev: perf.mRev,
+        mCol: perf.mCol,
+        mBdr: perf.mBdr,
+        mApp: perf.mApp,
+        mHook: perf.mHook
+      } : {}),
       i18n: perf.i18n,
       raf1: perf.raf1,
       raf2: perf.raf2,
