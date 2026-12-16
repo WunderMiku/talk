@@ -1373,13 +1373,6 @@ textarea:focus-visible,
 
 .block {
   margin-top: 27px;
-  contain: layout style;
-}
-
-.word-layer .result-page > .block:nth-of-type(n + 3),
-.word-layer .result-page > .word-columns > .block {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 220px;
 }
 
 .block-head {
@@ -1742,7 +1735,7 @@ textarea:focus-visible,
   display: flex;
   gap: 9px;
   margin: 0 -22px;
-  padding: 0 22px 2px;
+  padding: 2px 22px 6px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
@@ -8858,7 +8851,6 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
 .word-columns > .block {
   margin-top: 27px;
-  contain: layout style;
 }
 
 :root {

@@ -556,6 +556,7 @@ export function createLayerController({
     mountResultSurface(scroll, { kind: layerKind, content, animate: false, perf: options.perf || null });
 
     const tApp0 = options.perf ? nowMs() : 0;
+    if (push) layerRoot.classList.add("has-push-layer");
     ensureLayerScrim();
     const previous = state.wordLayers[state.wordLayers.length - 1];
     if (previous) {
@@ -1968,7 +1969,10 @@ export function createLayerController({
     item.el.classList.remove("is-open");
     item.el.classList.add("is-closing");
     item.el.setAttribute("aria-hidden", "true");
-    window.setTimeout(() => item.el.remove(), fromSwipe ? 260 : 540);
+    window.setTimeout(() => {
+      item.el.remove();
+      if (!state.wordLayers.some((r) => r.push)) layerRoot.classList.remove("has-push-layer");
+    }, fromSwipe ? 260 : 540);
     if (typeof item.options?.onPop === "function") {
       try { item.options.onPop({ fromSwipe, record: item }); } catch (_) { /* no-op */ }
     }
@@ -2015,6 +2019,7 @@ export function createLayerController({
     state.wordLayers = [];
     if (immediate) {
       layerRoot.replaceChildren();
+      layerRoot.classList.remove("has-push-layer");
     } else {
       const closingLayers = $$(".word-layer", layerRoot);
       closingLayers.forEach((layer) => {
@@ -2027,6 +2032,7 @@ export function createLayerController({
         clearAllLayersTimer = 0;
         if (!state.wordLayers.length) {
           layerRoot.replaceChildren();
+          layerRoot.classList.remove("has-push-layer");
         } else {
           closingLayers.forEach((layer) => {
             if (layer.isConnected && layer.classList.contains("is-closing")) layer.remove();
