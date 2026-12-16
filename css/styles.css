@@ -1376,6 +1376,11 @@ textarea:focus-visible,
   contain: layout style;
 }
 
+.word-layer .result-page > .block:nth-of-type(n + 3) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+
 .block-head {
   display: flex;
   align-items: center;
@@ -10214,10 +10219,12 @@ html.motion-ready .reveal.reveal-soft.is-in {
   translate: 0 0;
 }
 
-/* When a result replaces a skeleton the title is already the same word/chunk:
-   skip the letterpress entrance so nothing overlaps or replays. */
+/* When a result replaces a skeleton or deck cards are swiped rapidly:
+   skip the letterpress entrance so headwords never flash half-rendered. */
 .screen.reveal-soft-mode .word-title .letter,
-.screen.reveal-soft-mode .chunk-title .letter {
+.screen.reveal-soft-mode .chunk-title .letter,
+.word-layer.has-deck.is-deck-swiped .word-title .letter,
+.word-layer.has-deck.is-deck-swiped .chunk-title .letter {
   animation: none;
   opacity: 1;
   transform: none;

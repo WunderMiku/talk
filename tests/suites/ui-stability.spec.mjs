@@ -1294,9 +1294,26 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.waitForTimeout(80);
     t.expect((await readDeck()).title).toBe("serendipity");
 
-    // 3. Full swipe left beyond threshold (-140px) -> commits to ephemeral (2/3).
+    // 3. Full swipe left beyond threshold (-140px) -> commits immediately to ephemeral (2/3)
+    // with zero opacity:0 blank flash and skipped per-letter headword entrance animation.
     await dispatchSwipe(300, 140, 6);
-    await page.waitForFunction(() => document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() === "ephemeral");
+    const immediateAfterSwipe = await page.evaluate(() => {
+      const layer = document.querySelector(".word-layer.has-deck");
+      const scroll = layer?.querySelector(".layer-scroll");
+      const letter = layer?.querySelector(".word-title .letter");
+      return {
+        title: layer?.querySelector(".word-title")?.textContent?.trim() || "",
+        swipedClass: Boolean(layer?.classList.contains("is-deck-swiped")),
+        scrollOpacity: scroll ? parseFloat(getComputedStyle(scroll).opacity) : 0,
+        letterAnim: letter ? getComputedStyle(letter).animationName : "",
+        letterOpacity: letter ? getComputedStyle(letter).opacity : ""
+      };
+    });
+    t.expect(immediateAfterSwipe.title).toBe("ephemeral");
+    t.expect(immediateAfterSwipe.swipedClass).toBe(true);
+    t.expect(immediateAfterSwipe.scrollOpacity >= 0.7).toBe(true);
+    t.expect(immediateAfterSwipe.letterAnim).toBe("none");
+    t.expect(immediateAfterSwipe.letterOpacity).toBe("1");
     t.expect((await readDeck()).count).toBe("2 / 3");
     t.expect((await readDeck()).pct).toBe("67%");
 
@@ -1314,10 +1331,37 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(atEndEdge.title).toBe("luminous");
     t.expect(atEndEdge.toast).toContain("末词");
 
-    // 6. Keyboard ArrowLeft -> steps back to ephemeral (2/3).
+    // 6. Keyboard ArrowLeft -> steps back to ephemeral (2/3), and perf diagnostics capture swipe + word opens.
     await page.keyboard.press("ArrowLeft");
     await page.waitForFunction(() => document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() === "ephemeral");
     t.expect((await readDeck()).count).toBe("2 / 3");
+    await page.waitForTimeout(500);
+    const perfCheck = await page.evaluate(() => {
+      const logs = window.TALK_APP?.perfLogs?.() || [];
+      const diagRaw = localStorage.getItem("talk.diagnostics.v1") || "[]";
+      const diag = JSON.parse(diagRaw);
+      return {
+        hasSwipeLog: logs.some((entry) => entry.code === "perf.swipe" && entry.word === "ephemeral"),
+        hasSwipeDiag: diag.some((entry) => entry.code === "perf.swipe" && String(entry.message || "").includes("ephemeral"))
+      };
+    });
+    t.expect(perfCheck.hasSwipeLog).toBe(true);
+    t.expect(perfCheck.hasSwipeDiag).toBe(true);
+    await page.evaluate(() => {
+      window.TALK_APP?.goHome?.();
+      window.TALK_APP?.openWord?.("serendipity");
+    });
+    await page.waitForTimeout(550);
+    const openPerf = await page.evaluate(() => {
+      const logs = window.TALK_APP?.perfLogs?.() || [];
+      const diag = JSON.parse(localStorage.getItem("talk.diagnostics.v1") || "[]");
+      return {
+        hasOpenLog: logs.some((entry) => entry.code === "perf.open" && entry.word === "serendipity"),
+        hasOpenDiag: diag.some((entry) => entry.code === "perf.open" && String(entry.message || "").includes("serendipity"))
+      };
+    });
+    t.expect(openPerf.hasOpenLog).toBe(true);
+    t.expect(openPerf.hasOpenDiag).toBe(true);
     t.expect(page.errors).toEqual([]);
     await page.close();
   });

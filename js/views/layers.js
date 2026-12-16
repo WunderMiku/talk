@@ -14,6 +14,7 @@ import {
   tapFeedback
 } from "../core/utils.js";
 import { icon } from "../core/icons.js";
+import { nowMs, roundMs, recordPerfTrace } from "../core/diagnostics.js";
 import { ensureWord, ensureChunk, missingCacheLang } from "../model/normalize.js";
 import { attachDeckSwipeGesture } from "../features/wordbook-deck.js";
 import { buildDeckQuizQuestion, aiQuizCacheKey, applyAiQuizPayload } from "../features/deck-quiz.js";
@@ -99,11 +100,12 @@ export function createLayerController({
     stopSpeech?.();
   }
 
-  function scheduleDeckAutoSpeak(record, text) {
+  function scheduleDeckAutoSpeak(record, text, { isSwipe = false } = {}) {
     cancelDeckAutoSpeak();
     const clean = String(text || "").trim();
     if (!clean || !state.settings?.deckAutoSpeak || typeof speakText !== "function") return;
     const expectedToken = record.deck?.token;
+    const delayMs = isSwipe ? 420 : 240;
     deckSpeakTimer = window.setTimeout(() => {
       deckSpeakTimer = 0;
       if (!record?.el?.isConnected) return;
@@ -111,7 +113,7 @@ export function createLayerController({
       if (record.deck && record.deck.token !== expectedToken) return;
       if (!state.settings?.deckAutoSpeak) return;
       void speakText(clean, null, state.settings, { silent: true });
-    }, 180);
+    }, delayMs);
   }
 
   function syncLayerStickyTitle(record) {
@@ -543,8 +545,6 @@ export function createLayerController({
     }
 
     layerRoot.appendChild(layer);
-    const hasSubrow = Boolean(layer.querySelector(".word-subrow, .sentence-source"));
-    if (hasSubrow) syncWordSubrows(layer);
     const record = {
       el: layer,
       kind: layerKind,
@@ -573,21 +573,42 @@ export function createLayerController({
 
     if (immediate) {
       layer.classList.add("is-open");
+      const tSub0 = options.perf ? nowMs() : 0;
+      syncWordSubrows(layer);
+      if (options.perf) options.perf.subrow = roundMs(nowMs() - tSub0);
       if (typeof options.onOpenStart === "function") {
         try { options.onOpenStart(record); } catch (_) { /* no-op */ }
       }
+      if (typeof options.onPerfSettled === "function") {
+        try { options.onPerfSettled(record); } catch (_) { /* no-op */ }
+      }
     } else {
-      // Commit the initial off-screen transform before triggering the transition so
-      // the layer and underlying screen parallax start in the exact same frame.
-      // Skip redundant forced reflow when syncWordSubrows already flushed layout.
-      if (!hasSubrow) void layer.offsetWidth;
+      // Let frame 1 paint the initial off-screen transform without forcing a synchronous
+      // layout inside the click handler, then trigger the GPU slide-in on the next frame.
       requestAnimationFrame(() => {
         if (!layer.isConnected || layer.classList.contains("is-closing")) return;
-        layer.classList.add("is-open");
-        if (typeof options.onOpenStart === "function") {
-          try { options.onOpenStart(record); } catch (_) { /* no-op */ }
-        }
-        layer.focus({ preventScroll: true });
+        if (options.perf) options.perf.raf1 = roundMs(nowMs() - options.perf.tClick);
+        requestAnimationFrame(() => {
+          if (!layer.isConnected || layer.classList.contains("is-closing")) return;
+          if (options.perf) options.perf.raf2 = roundMs(nowMs() - options.perf.tClick);
+          layer.classList.add("is-open");
+          if (typeof options.onOpenStart === "function") {
+            try { options.onOpenStart(record); } catch (_) { /* no-op */ }
+          }
+          const tSub0 = options.perf ? nowMs() : 0;
+          syncWordSubrows(layer);
+          if (options.perf) options.perf.subrow = roundMs(nowMs() - tSub0);
+          if (typeof options.onPerfSettled === "function") {
+            window.setTimeout(() => {
+              try { options.onPerfSettled(record); } catch (_) { /* no-op */ }
+            }, 0);
+          }
+          window.setTimeout(() => {
+            if (layer.isConnected && !layer.classList.contains("is-closing") && state.wordLayers[state.wordLayers.length - 1] === record) {
+              layer.focus({ preventScroll: true });
+            }
+          }, 360);
+        });
       });
     }
     return record;
@@ -1072,6 +1093,10 @@ export function createLayerController({
       window.clearTimeout(record.deck.autoAdvanceTimer);
       record.deck.autoAdvanceTimer = 0;
     }
+    if (record?.deck?.prewarmTimer) {
+      window.clearTimeout(record.deck.prewarmTimer);
+      record.deck.prewarmTimer = 0;
+    }
   }
 
   const AI_QUIZ_CACHE_KEY = "talk.deckQuizAi.v1";
@@ -1355,24 +1380,70 @@ export function createLayerController({
       summaryOpen: false,
       aiLoading: false
     };
-    scheduleDeckAutoSpeak(record, entry.text);
+    scheduleDeckAutoSpeak(record, entry.text, { isSwipe: Boolean(record.deck?.lastFromSwipe) });
     paintDeckQuiz(record);
     if (state.settings?.deckQuizAi && hasModelConfig()) {
       void maybeEnhanceQuizWithAi(record);
     }
   }
 
-  async function renderDeckItemIntoRecord(record, rawTerm, { animate = false } = {}) {
+  function deckRenderEnvSig() {
+    const lang = typeof window !== "undefined" ? (window.TALK_I18N?.lang || "zh") : "zh";
+    const theme = typeof window !== "undefined" ? (window.TALK_THEME?.current?.()?.id || "paper") : "paper";
+    const l2 = state.settings?.l2First ? "1" : "0";
+    return `${lang}|${theme}|${l2}`;
+  }
+
+  function scheduleDeckPrewarm(record) {
+    if (!record?.deck || !record.el?.isConnected) return;
+    if (record.deck.prewarmTimer) {
+      window.clearTimeout(record.deck.prewarmTimer);
+      record.deck.prewarmTimer = 0;
+    }
+    const expectedToken = record.deck.token;
+    record.deck.prewarmTimer = window.setTimeout(() => {
+      record.deck.prewarmTimer = 0;
+      if (!record.el?.isConnected || record.deck?.token !== expectedToken || record.deck.mode !== "card") return;
+      const items = record.deck.items || [];
+      const curIdx = record.deck.index ?? 0;
+      const origin = deckDisplayName(record.deck, "词册速刷");
+      const envSig = deckRenderEnvSig();
+      if (!record.deck.htmlCache) record.deck.htmlCache = new Map();
+      const cache = record.deck.htmlCache;
+      for (const nIdx of [curIdx + 1, curIdx - 1]) {
+        if (nIdx < 0 || nIdx >= items.length) continue;
+        const entry = resolveDeckEntry(items[nIdx]);
+        if (entry.kind !== "word" || !entry.text) continue;
+        const key = normalizeWord(entry.text);
+        if (!key) continue;
+        const relation = `${nIdx + 1} / ${items.length}`;
+        const cacheKey = `${key}|${relation}|${envSig}`;
+        if (cache.has(cacheKey)) continue;
+        const data = DATA.words[key] ? ensureWord(DATA.words[key]) : cacheGetWord(key);
+        if (!data) continue;
+        const html = wordPage(data, { origin, relation, depth: record.depth, query: entry.text });
+        cache.set(cacheKey, { data, html });
+        if (cache.size > 6) {
+          const oldest = cache.keys().next().value;
+          if (oldest !== undefined) cache.delete(oldest);
+        }
+      }
+    }, 90);
+  }
+
+  async function renderDeckItemIntoRecord(record, rawTerm, { animate = false, fromSwipe = false } = {}) {
     if (!record?.el?.isConnected) return;
     clearDeckAutoAdvance(record);
+    if (record.deck) record.deck.lastFromSwipe = Boolean(fromSwipe);
+    if (fromSwipe) record.el.classList.add("is-deck-swiped");
     if (record.deck?.mode === "quiz" && !record.deck.revealedCard) {
       await renderDeckQuizIntoRecord(record, rawTerm);
       return;
     }
-    await renderDeckCardIntoRecord(record, rawTerm, { animate });
+    await renderDeckCardIntoRecord(record, rawTerm, { animate, fromSwipe });
   }
 
-  async function renderDeckCardIntoRecord(record, rawTerm, { animate = false } = {}) {
+  async function renderDeckCardIntoRecord(record, rawTerm, { animate = false, fromSwipe = false } = {}) {
     if (!record?.el?.isConnected) return;
     record.el.classList.remove("is-quiz-mode");
     const entry = resolveDeckEntry(rawTerm);
@@ -1393,7 +1464,7 @@ export function createLayerController({
     record.el.dataset.layerKind = entry.kind;
     record.el.setAttribute("aria-label", `${entry.label} ${window.TALK_I18N?.t ? window.TALK_I18N.t("词册速刷") : "词册速刷"}, ${depth}`);
     updateDeckBar(record);
-    scheduleDeckAutoSpeak(record, entry.text);
+    scheduleDeckAutoSpeak(record, entry.text, { isSwipe: Boolean(fromSwipe) });
 
     if (entry.kind === "chunk") {
       const slug = chunkSlug(entry.text);
@@ -1447,8 +1518,11 @@ export function createLayerController({
     }
 
     // Default: word
+    const tSwipe0 = nowMs();
     const key = normalizeWord(entry.text);
-    let data = DATA.words[key] ? ensureWord(DATA.words[key]) : null;
+    const prewarmKey = `${key}|${relation}|${deckRenderEnvSig()}`;
+    const prewarmed = record.deck?.htmlCache?.get(prewarmKey) || null;
+    let data = prewarmed?.data || (DATA.words[key] ? ensureWord(DATA.words[key]) : null);
     if (!data) {
       const cached = cacheGetWord(key);
       if (cached) data = cached;
@@ -1458,13 +1532,31 @@ export function createLayerController({
       record.word = data.word;
       record.loading = false;
       addHistory("word", data.word);
-      const html = wordPage(data, { origin, relation, depth, query: entry.text });
+      const tHtml0 = nowMs();
+      const html = prewarmed?.html || wordPage(data, { origin, relation, depth, query: entry.text });
+      const htmlMs = roundMs(nowMs() - tHtml0);
+      const tMount0 = nowMs();
       mountResultSurface($(".layer-scroll", record.el), {
         kind: "word",
         content: html,
         animate
       });
+      const mountMs = roundMs(nowMs() - tMount0);
+      const syncMs = roundMs(nowMs() - tSwipe0);
       record.content = html;
+      scheduleDeckPrewarm(record);
+      requestAnimationFrame(() => {
+        const raf1 = roundMs(nowMs() - tSwipe0);
+        const slow = raf1 >= 120 || syncMs >= 60;
+        if (slow || fromSwipe) {
+          recordPerfTrace(
+            "perf.swipe",
+            `${data.word} [deck·${prewarmed ? "prewarm" : "cache"}] sync=${syncMs}ms (html=${htmlMs} mount=${mountMs}) raf1=${raf1}ms`,
+            { word: data.word, prewarm: Boolean(prewarmed), sync: syncMs, html: htmlMs, mount: mountMs, raf1 },
+            { warn: slow, delayMs: 420 }
+          );
+        }
+      });
       return;
     }
 
@@ -1497,7 +1589,7 @@ export function createLayerController({
     await hydrateLayerWithModel(record);
   }
 
-  function stepDeckRecord(record, delta) {
+  function stepDeckRecord(record, delta, opts = {}) {
     if (!record?.deck || !record.el?.isConnected) return false;
     clearDeckAutoAdvance(record);
     const { items, index } = record.deck;
@@ -1521,7 +1613,7 @@ export function createLayerController({
     record.deck.index = nextIndex;
     record.deck.token += 1;
     record.deck.revealedCard = false;
-    void renderDeckItemIntoRecord(record, items[nextIndex], { animate: false });
+    void renderDeckItemIntoRecord(record, items[nextIndex], { animate: false, fromSwipe: Boolean(opts.fromSwipe ?? true) });
     return true;
   }
 
@@ -1626,7 +1718,8 @@ export function createLayerController({
       getDeck: () => record.deck,
       isTopLayer: () => state.wordLayers[state.wordLayers.length - 1] === record,
       getLabel: (raw) => shorten(resolveDeckEntry(raw).label, 22),
-      onStep: (delta) => stepDeckRecord(record, delta),
+      onStep: (delta, opts) => stepDeckRecord(record, delta, opts),
+      onSwipeStart: () => cancelDeckAutoSpeak(),
       onBoundary: (edge) => toast?.(edge === "start" ? "已是词册首词" : "已是词册末词"),
       reduceMotion
     });

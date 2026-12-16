@@ -22,7 +22,16 @@ import {
   copyText
 } from "./core/utils.js";
 import { icon } from "./core/icons.js";
-import { formatDiagText, installGlobalErrorLogging } from "./core/diagnostics.js";
+import {
+  formatDiagText,
+  installGlobalErrorLogging,
+  installPerfObserver,
+  nowMs,
+  roundMs,
+  recentLongTasks,
+  recordPerfTrace,
+  getPerfLogs
+} from "./core/diagnostics.js";
 import { createActionRegistry } from "./core/actions.js";
 import {
   SENTENCE_LEVELS,
@@ -100,7 +109,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "401"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "402"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -153,6 +162,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const usableApiKey = (value) => LLM.usableApiKey(value);
 
   installGlobalErrorLogging();
+  installPerfObserver();
 
   function copyFor(section) {
     const theme = window.TALK_THEME?.current?.() || { id: "paper", copyKey: null };
@@ -197,11 +207,90 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   function diagText() {
     return formatDiagText({
-      version: APP_VERSION,
+      version: `${APP_VERSION} (b${APP_BUILD})`,
       model: state.settings?.model || "",
       baseUrl: state.settings?.baseUrl || "",
       lastModelRaw: state.lastModelRaw
     });
+  }
+
+  let lastTapMeta = null;
+  let activeOpenPerf = null;
+
+  function detectOpenSource(target) {
+    if (!target || typeof target.closest !== "function") return "api";
+    if (target.closest(".daily")) return "daily";
+    if (target.closest(".recent, .home-recent")) return "recent";
+    if (target.closest(".mood-card, .home-moods")) return "mood";
+    if (target.closest(".poster-card, .salon")) return "salon";
+    if (target.closest("#cache-dashboard")) return "cache-dash";
+    if (target.closest(".sheet")) return "sheet";
+    if (target.closest(".word-layer")) return "layer";
+    return "ui";
+  }
+
+  function startOpenPerf(label, source = "ui") {
+    const tClick = nowMs();
+    const tap = lastTapMeta && (tClick - lastTapMeta.at) <= 6000 ? lastTapMeta : null;
+    const perf = {
+      word: String(label || "").trim().slice(0, 40),
+      src: source,
+      tTap: tap ? tap.at : tClick,
+      tClick,
+      tap2clk: tap ? roundMs(tClick - tap.at) : 0,
+      mode: "unknown",
+      push: false,
+      inPlace: false,
+      cache: 0,
+      hist: 0,
+      pushState: 0,
+      html: 0,
+      mount: 0,
+      i18n: 0,
+      sync: 0,
+      raf1: 0,
+      raf2: 0,
+      subrow: 0,
+      settled: 0,
+      done: false
+    };
+    activeOpenPerf = perf;
+    return perf;
+  }
+
+  function flushOpenPerf(perf, extra = {}) {
+    if (!perf || perf.done) return;
+    perf.done = true;
+    if (activeOpenPerf === perf) activeOpenPerf = null;
+    const endAt = nowMs();
+    const settled = roundMs(endAt - perf.tClick);
+    perf.settled = settled;
+    const total = roundMs(endAt - perf.tTap);
+    const slow = total >= 250 || perf.sync >= 100 || perf.raf2 >= 180 || perf.tap2clk >= 150;
+    const lt = slow ? recentLongTasks(4500, endAt) : [];
+    const tag = `${perf.src}·${perf.mode}${perf.push ? (perf.inPlace ? "·push-upd" : "·push") : "·screen"}`;
+    const summary = `${perf.word || "?"} [${tag}] total=${total}ms tap2clk=${perf.tap2clk} sync=${perf.sync} (cache=${perf.cache} html=${perf.html} mount=${perf.mount}) raf1=${perf.raf1} raf2=${perf.raf2}${lt.length ? ` lt=${lt.slice(-3).join(",")}` : ""}`;
+    recordPerfTrace("perf.open", summary, {
+      word: perf.word,
+      src: perf.src,
+      mode: perf.mode,
+      push: perf.push,
+      total,
+      tap2clk: perf.tap2clk,
+      sync: perf.sync,
+      cache: perf.cache,
+      hist: perf.hist,
+      pushState: perf.pushState,
+      html: perf.html,
+      mount: perf.mount,
+      i18n: perf.i18n,
+      raf1: perf.raf1,
+      raf2: perf.raf2,
+      subrow: perf.subrow,
+      settled,
+      ...(lt.length ? { lt } : {}),
+      ...extra
+    }, { warn: slow, delayMs: 450 });
   }
 
   function updateScrollLock() {
@@ -1095,15 +1184,19 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     lookup({ event, target }) {
       event.preventDefault();
       tapFeedback();
+      const query = target.dataset.query || "";
+      startOpenPerf(query, detectOpenSource(target));
       const returnSheet = target?.closest?.("#cache-dashboard") ? captureCacheSheetOrigin() : null;
       closeSheet({ immediate: true });
-      runSearch(target.dataset.query || "", target.dataset.type || "auto", returnSheet ? { returnSheet } : {});
+      runSearch(query, target.dataset.type || "auto", returnSheet ? { returnSheet } : {});
     },
     word({ event, target }) {
       event.preventDefault();
       tapFeedback();
+      const word = target.dataset.word || "";
+      startOpenPerf(word, detectOpenSource(target));
       const returnSheet = target?.closest?.("#cache-dashboard") ? captureCacheSheetOrigin() : null;
-      openWordRoute(target.dataset.word || "", returnSheet ? { returnSheet } : {});
+      openWordRoute(word, returnSheet ? { returnSheet } : {});
     },
     save({ event, target }) {
       event.preventDefault();
@@ -1234,13 +1327,18 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         if (k >= depth) routeSheetOrigins.delete(k);
       }
     }
-    const histState = { route, depth };
+    const histRoute = (route && route.result && (route.name === "word" || route.name === "chunk") && route.result.cached)
+      ? { ...route, result: null }
+      : route;
+    const histState = { route: histRoute, depth };
+    const tPushState0 = activeOpenPerf ? nowMs() : 0;
     try {
       if (replace) history.replaceState(histState, "", routeHash(route));
       else history.pushState(histState, "", routeHash(route));
     } catch (_) {
       /* History can fail in private frames. The screen still works. */
     }
+    if (activeOpenPerf) activeOpenPerf.pushState = roundMs(nowMs() - tPushState0);
     if (direction === "back" && route.name === "home") setRevealMode("instant-top");
     renderRoute(route, direction, { instant, moduleSwitch, restoreReturn, preserveOverlays, replace, returnSheet });
   }
@@ -1577,19 +1675,25 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     if (!root?.querySelectorAll) return;
     root.querySelectorAll(".word-subrow, .sentence-source").forEach((row) => {
       if (!row.isConnected) return;
-      row.classList.remove("is-compact");
-      const items = [...row.children].filter((el) => {
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
-      });
-      if (items.length < 2) return;
-      const firstRect = items[0].getBoundingClientRect();
-      const baseCy = firstRect.top + firstRect.height / 2;
-      const wrapped = items.some((el) => {
-        const r = el.getBoundingClientRect();
-        return Math.abs((r.top + r.height / 2) - baseCy) > 14;
-      });
-      if (wrapped) row.classList.add("is-compact");
+      const wasCompact = row.classList.contains("is-compact");
+      if (wasCompact) row.classList.remove("is-compact");
+      const children = row.children;
+      let firstCy = null;
+      let count = 0;
+      let wrapped = false;
+      for (let i = 0; i < children.length; i += 1) {
+        const el = children[i];
+        const h = el.offsetHeight;
+        if (h <= 0 || el.offsetWidth <= 0) continue;
+        const cy = el.offsetTop + h * 0.5;
+        count += 1;
+        if (firstCy === null) firstCy = cy;
+        else if (Math.abs(cy - firstCy) > 14) {
+          wrapped = true;
+          break;
+        }
+      }
+      if (count >= 2 && wrapped) row.classList.add("is-compact");
     });
   }
 
@@ -1902,6 +2006,10 @@ import { applyInputMode, createHomeView } from "./views/home.js";
           closeTranslationWorkspace({ immediate: true });
           closeSheet({ immediate: true });
         }
+        const perf = (route.name === "word" || route.name === "chunk" || route.name === "sentence")
+          ? activeOpenPerf
+          : null;
+        if (perf) perf.push = true;
         const entryData = route.name === "word"
           ? getWord(route)
           : route.name === "chunk"
@@ -1910,12 +2018,16 @@ import { applyInputMode, createHomeView } from "./views/home.js";
               ? getSentence(route)
               : null;
         if (entryData && !route.result) route.result = entryData;
+        const tHtml0 = perf ? nowMs() : 0;
         const html = pageHtml(route);
+        if (perf) perf.html = roundMs(nowMs() - tHtml0);
         const label = route.word || route.chunk || route.query || entryData?.text || route.name;
         const updateInPlace = Boolean(
           nativePushRecord?.el?.isConnected
           && (replace || nativePushRecord.loading || direction === "back")
         );
+        if (perf) perf.inPlace = updateInPlace;
+        const tMount0 = perf ? nowMs() : 0;
         if (updateInPlace) {
           nativePushRecord.kind = route.name;
           nativePushRecord.word = label;
@@ -1937,6 +2049,16 @@ import { applyInputMode, createHomeView } from "./views/home.js";
           nativePushRecord.el.dataset.layerKind = route.name;
           layers.replaceLayerContent(nativePushRecord, html);
           app?.classList.add("has-push-layer", "is-detail-page");
+          if (perf) {
+            perf.mount = roundMs(nowMs() - tMount0);
+            window.requestAnimationFrame(() => {
+              perf.raf1 = roundMs(nowMs() - perf.tClick);
+              window.requestAnimationFrame(() => {
+                perf.raf2 = roundMs(nowMs() - perf.tClick);
+                flushOpenPerf(perf);
+              });
+            });
+          }
         } else {
           if (nativePushRecord?.el?.isConnected && prevRoute?.name === "reverse") {
             nativePushRecord.reverseSnapshot = {
@@ -1961,10 +2083,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
             push: true,
             immediate: Boolean(instant),
             options: {
+              perf,
+              onPerfSettled: perf ? () => flushOpenPerf(perf) : null,
               onOpenStart: () => app?.classList.add("has-push-layer", "is-detail-page"),
               onPop: ({ record: popped }) => handleNativePushPop(popped)
             }
           });
+          if (perf) perf.mount = roundMs(nowMs() - tMount0);
           nextRec.loading = route.name === "loading";
           nextRec.pushRoute = { ...route };
           nextRec.returnSheet = returnSheet || null;
@@ -1995,7 +2120,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
           cancelWordAutoSpeak({ resetDedupe: true });
         }
         document.title = pageTitle(route);
+        const tI18n0 = perf ? nowMs() : 0;
         window.TALK_I18N?.apply(nativePushRecord.el);
+        if (perf) {
+          perf.i18n = roundMs(nowMs() - tI18n0);
+          perf.sync = roundMs(nowMs() - perf.tClick);
+          if (instant) flushOpenPerf(perf);
+        }
         return;
       }
 
@@ -2053,7 +2184,25 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       } else if (isL0 && prevRoute?.name === route.name && l0Mounted[route.name] && screen.childElementCount > 0) {
         keptAlive = true;
       } else {
-        screen.innerHTML = pageHtml(route);
+        const screenPerf = (route.name === "word" || route.name === "chunk" || route.name === "sentence")
+          ? activeOpenPerf
+          : null;
+        const tHtml0 = screenPerf ? nowMs() : 0;
+        const html = pageHtml(route);
+        if (screenPerf) screenPerf.html = roundMs(nowMs() - tHtml0);
+        const tMount0 = screenPerf ? nowMs() : 0;
+        screen.innerHTML = html;
+        if (screenPerf) {
+          screenPerf.mount = roundMs(nowMs() - tMount0);
+          screenPerf.sync = roundMs(nowMs() - screenPerf.tClick);
+          window.requestAnimationFrame(() => {
+            screenPerf.raf1 = roundMs(nowMs() - screenPerf.tClick);
+            window.requestAnimationFrame(() => {
+              screenPerf.raf2 = roundMs(nowMs() - screenPerf.tClick);
+              flushOpenPerf(screenPerf);
+            });
+          });
+        }
         if (isL0) {
           l0Mounted[route.name] = true;
           if (route.name === "home") l0HomeHistorySig = currentHistorySig();
@@ -2724,8 +2873,12 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     // Cached fast-path: skip the skeleton/loading route completely when the entry is already
     // cached locally so opening a cached word/chunk/sentence performs a single crisp push with
     // zero skeleton flash and zero double-transition ghosting.
+    const perf = activeOpenPerf || ((type === "word" || type === "chunk" || type === "sentence")
+      ? startOpenPerf(query, "search")
+      : null);
     if (hasModelConfig() && !options.skipCache) {
       let cachedHit = null;
+      const tCache0 = perf ? nowMs() : 0;
       if (type === "word") {
         const hit = cacheGetWord(normalizeWord(query));
         if (hit) cachedHit = { type: "word", data: hit };
@@ -2739,9 +2892,13 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         const hit = sKey ? cacheGetSentence(sKey) : null;
         if (hit) cachedHit = { type: "sentence", data: hit };
       }
+      if (perf) perf.cache = roundMs(nowMs() - tCache0);
       if (cachedHit) {
         clearLoadingTimer();
+        if (perf) perf.mode = "cache";
+        const tHist0 = perf ? nowMs() : 0;
         addHistory(cachedHit.type, query);
+        if (perf) perf.hist = roundMs(nowMs() - tHist0);
         const route = cachedHit.type === "word"
           ? { name: "word", word: cachedHit.data.word, query, result: cachedHit.data }
           : cachedHit.type === "chunk"
@@ -2753,6 +2910,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
         return;
       }
     }
+    if (perf) perf.mode = hasModelConfig() ? "net" : "demo";
 
     navigate({ name: "loading", query, type }, { instant: !isNativeAppShell(), direction: "forward", returnSheet: options.returnSheet || null });
     startLoadingStatus(type);
@@ -3132,7 +3290,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     const key = normalizeWord(raw);
     const entry = DATA.words[key];
     if (entry) {
+      const perf = activeOpenPerf || startOpenPerf(key, "api");
+      perf.mode = "builtin";
+      const tHist0 = nowMs();
       addHistory("word", key);
+      perf.hist = roundMs(nowMs() - tHist0);
       navigate({ name: "word", word: key, result: entry }, { returnSheet: options.returnSheet || null });
       return;
     }
@@ -3565,6 +3727,14 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }, { passive: true });
     app.addEventListener("pointercancel", () => { wordSwipe = null; }, { passive: true });
 
+    document.addEventListener("pointerdown", (ev) => {
+      const btn = ev.target?.closest?.("[data-action]");
+      if (!btn) return;
+      const act = btn.dataset.action || "";
+      if (act === "word" || act === "lookup" || act === "saved-item" || act === "layer-word" || act === "open-wordbook-deck") {
+        lastTapMeta = { at: nowMs(), action: act };
+      }
+    }, { capture: true, passive: true });
     document.addEventListener("click", handleClick);
     function englishOnly(text) {
       const head = String(text || "").split(/\s[—–]\s|\s-\s/)[0] || "";
@@ -3954,6 +4124,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
       handleDeepLink: handleNativeDeepLink,
       wordCacheStats,
       exportWordCache,
+      perfLogs: () => getPerfLogs(),
       state
     };
   }

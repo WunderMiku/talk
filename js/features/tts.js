@@ -436,7 +436,8 @@ export function createTtsController({ state, usableApiKey, toast }) {
       try { audio.pause(); } catch (_) { /* no-op */ }
       if (audio.dataset.url) URL.revokeObjectURL(audio.dataset.url);
     }
-    if ("speechSynthesis" in window) {
+    const hasNativeTts = Boolean(window.TALK_NATIVE_TTS?.isAvailable?.());
+    if (!hasNativeTts && "speechSynthesis" in window) {
       try { window.speechSynthesis.cancel(); } catch (_) { /* ignore */ }
     }
     try { window.TALK_NATIVE_TTS?.stop?.(); } catch (_) { /* ignore */ }

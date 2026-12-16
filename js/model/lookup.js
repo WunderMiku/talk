@@ -604,8 +604,14 @@ export function createLookupService({
   }
 
   let prefetchScheduleTimer = 0;
+  let prefetchPlanTimer = 0;
+  let themeExamplesTimer = 0;
 
   function schedulePrefetch(data) {
+    if (prefetchPlanTimer) {
+      window.clearTimeout(prefetchPlanTimer);
+      prefetchPlanTimer = 0;
+    }
     if (prefetchScheduleTimer) {
       window.clearTimeout(prefetchScheduleTimer);
       prefetchScheduleTimer = 0;
@@ -614,40 +620,46 @@ export function createLookupService({
       hideCacheCorner();
       return;
     }
-    const plan = prefetchPlan(data);
-    const total = plan.all.length;
-    if (!total) {
-      hideCacheCorner();
-      return;
-    }
-    const cached = total - plan.fresh.length;
     const token = ++prefetchToken;
+    prefetchPlanTimer = window.setTimeout(() => {
+      prefetchPlanTimer = 0;
+      if (token !== prefetchToken) return;
+      const plan = prefetchPlan(data);
+      const total = plan.all.length;
+      if (!total) {
+        hideCacheCorner();
+        return;
+      }
+      const cached = total - plan.fresh.length;
 
-    if (!plan.fresh.length) {
-      updateCacheCorner(true, tr(`本页 ${total} 个相关词已缓存`));
-      return;
-    }
+      if (!plan.fresh.length) {
+        updateCacheCorner(true, tr(`本页 ${total} 个相关词已缓存`));
+        return;
+      }
 
-    if (!hasModelConfig() || !state.settings.prefetch) {
-      updateCacheCorner(
-        false,
-        tr(!hasModelConfig()
-          ? "连接模型后可预加载相关词"
-          : `预加载已关闭 · ${cached}/${total} 个相关词已缓存`)
-      );
-      return;
-    }
+      if (!hasModelConfig() || !state.settings.prefetch) {
+        updateCacheCorner(
+          false,
+          tr(!hasModelConfig()
+            ? "连接模型后可预加载相关词"
+            : `预加载已关闭 · ${cached}/${total} 个相关词已缓存`)
+        );
+        return;
+      }
 
-    updateCacheCorner(false, tr(`正在预加载 ${cached}/${total} 个相关词`));
-    prefetchScheduleTimer = window.setTimeout(() => {
-      prefetchScheduleTimer = 0;
-      if (token === prefetchToken) void runPrefetch(plan, token);
-    }, 900);
+      updateCacheCorner(false, tr(`正在预加载 ${cached}/${total} 个相关词`));
+      prefetchScheduleTimer = window.setTimeout(() => {
+        prefetchScheduleTimer = 0;
+        if (token === prefetchToken) void runPrefetch(plan, token);
+      }, 600);
+    }, 360);
   }
 
-  let themeExamplesTimer = 0;
-
   function cancelPrefetch() {
+    if (prefetchPlanTimer) {
+      window.clearTimeout(prefetchPlanTimer);
+      prefetchPlanTimer = 0;
+    }
     if (prefetchScheduleTimer) {
       window.clearTimeout(prefetchScheduleTimer);
       prefetchScheduleTimer = 0;

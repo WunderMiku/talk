@@ -8,6 +8,78 @@
 export const DIAG_KEY = "talk.diagnostics.v1";
 export const DIAG_LIMIT = 120;
 
+const PERF_RING_LIMIT = 25;
+const LONG_TASK_LIMIT = 12;
+const perfRing = [];
+const longTaskRing = [];
+let perfObserverInstalled = false;
+
+export function nowMs() {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
+
+export function roundMs(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return n < 10 ? Math.round(n * 10) / 10 : Math.round(n);
+}
+
+export function installPerfObserver() {
+  if (perfObserverInstalled || typeof PerformanceObserver === "undefined") return;
+  try {
+    const supported = PerformanceObserver.supportedEntryTypes;
+    if (!Array.isArray(supported) || !supported.includes("longtask")) return;
+    const obs = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (!entry || entry.duration < 80) continue;
+        longTaskRing.push({
+          start: roundMs(entry.startTime),
+          end: roundMs(entry.startTime + entry.duration),
+          dur: Math.round(entry.duration),
+          name: String(entry.name || "self").slice(0, 20)
+        });
+        while (longTaskRing.length > LONG_TASK_LIMIT) longTaskRing.shift();
+      }
+    });
+    obs.observe({ entryTypes: ["longtask"] });
+    perfObserverInstalled = true;
+  } catch (_) { /* unsupported browser */ }
+}
+
+export function recentLongTasks(windowMs = 4500, refNow = nowMs()) {
+  const cutoff = refNow - windowMs;
+  return longTaskRing
+    .filter((item) => item.end >= cutoff)
+    .map((item) => `${item.dur}ms@${item.name}`);
+}
+
+export function getPerfLogs() {
+  return perfRing.slice();
+}
+
+export function recordPerfTrace(code, summary, payload = {}, { warn = false, delayMs = 450 } = {}) {
+  const entry = {
+    at: new Date().toISOString().slice(5, 23),
+    code: String(code || "perf"),
+    warn: Boolean(warn),
+    summary: String(summary || ""),
+    ...payload
+  };
+  perfRing.push(entry);
+  while (perfRing.length > PERF_RING_LIMIT) perfRing.shift();
+  const flush = () => {
+    diagLog(warn ? "warn" : "info", entry.code, entry.summary, payload);
+  };
+  if (typeof window !== "undefined" && typeof window.setTimeout === "function" && delayMs > 0) {
+    window.setTimeout(flush, delayMs);
+  } else {
+    flush();
+  }
+  return entry;
+}
+
 export function redact(value) {
   let text = typeof value === "string" ? value : JSON.stringify(value || "");
   text = String(text)

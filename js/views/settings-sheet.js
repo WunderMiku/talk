@@ -1272,7 +1272,7 @@ export function createSettingsSheet({
         </summary>
         <div class="settings-disclosure-body">
           <p class="api-note">只记录请求类型、字符数与错误文本；密钥、令牌和长串已脱敏。出问题时复制它发给开发者。</p>
-          <pre class="diag-preview" id="diag-preview">${esc(diagText().split("\n").slice(-9).join("\n"))}</pre>
+          <pre class="diag-preview" id="diag-preview">${esc(diagText().split("\n").slice(-14).join("\n"))}</pre>
           <div class="cache-actions">
             <button class="btn btn-secondary cache-action-btn" type="button" data-action="copy-diagnostics">${icon("copy")} 复制诊断</button>
             <button class="btn btn-secondary cache-action-btn" type="button" data-action="clear-diagnostics">清空日志</button>
@@ -1984,7 +1984,7 @@ export function createSettingsSheet({
     "clear-diagnostics"() {
       localStorage.removeItem(DIAG_KEY);
       const pre = $("#diag-preview");
-      if (pre) pre.textContent = diagText().split("\n").slice(-9).join("\n");
+      if (pre) pre.textContent = diagText().split("\n").slice(-14).join("\n");
       toast("运行日志已清空");
     },
     async "install-app"({ event, target }) {
