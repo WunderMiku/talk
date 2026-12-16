@@ -1295,9 +1295,14 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect((await readDeck()).title).toBe("serendipity");
 
     // 3. Full swipe left beyond threshold (-140px) -> glides out & springs in to ephemeral (2/3)
-    // with the headword letterpress entrance animation intact.
+    // with both headword letterpress (letter-in) and deferred .reveal block cascade intact.
     await dispatchSwipe(300, 140, 6);
     await page.waitForFunction(() => document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() === "ephemeral");
+    await page.waitForFunction(() => {
+      const layer = document.querySelector(".word-layer.has-deck");
+      const reveals = layer ? [...layer.querySelectorAll(".reveal")] : [];
+      return reveals.length > 0 && reveals.every((el) => el.classList.contains("is-in"));
+    });
     const afterSwipe = await page.evaluate(() => {
       const layer = document.querySelector(".word-layer.has-deck");
       const letter = layer?.querySelector(".word-title .letter");
@@ -1311,9 +1316,19 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect((await readDeck()).count).toBe("2 / 3");
     t.expect((await readDeck()).pct).toBe("67%");
 
-    // 4. Keyboard ArrowRight -> advances to luminous (3/3) and fills progress bar to 100%.
+    // 4. Keyboard ArrowRight -> advances to luminous (3/3), keeps entrance animations, and fills progress bar to 100%.
     await page.keyboard.press("ArrowRight");
     await page.waitForFunction(() => document.querySelector(".word-layer.has-deck .word-title")?.textContent?.trim() === "luminous");
+    await page.waitForFunction(() => {
+      const layer = document.querySelector(".word-layer.has-deck");
+      const reveals = layer ? [...layer.querySelectorAll(".reveal")] : [];
+      return reveals.length > 0 && reveals.every((el) => el.classList.contains("is-in"));
+    });
+    const card3Anim = await page.evaluate(() => {
+      const letter = document.querySelector(".word-layer.has-deck .word-title .letter");
+      return letter ? getComputedStyle(letter).animationName : "";
+    });
+    t.expect(card3Anim).toBe("letter-in");
     const atLast = await readDeck();
     t.expect(atLast.count).toBe("3 / 3");
     t.expect(atLast.pct).toBe("100%");

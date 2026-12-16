@@ -462,6 +462,16 @@ export function createLayerController({
     return scrim;
   }
 
+  const pendingRevealRafs = new WeakMap();
+
+  function cancelDeferredReveal(container) {
+    const id = container ? pendingRevealRafs.get(container) : 0;
+    if (id) {
+      window.cancelAnimationFrame(id);
+      pendingRevealRafs.delete(container);
+    }
+  }
+
   /**
    * Unified surface renderer shared by initial layer mount and async hydration.
    * Ensures data-page, reveal state, widescreen word columns, and cache borders
@@ -469,11 +479,36 @@ export function createLayerController({
    */
   function mountResultSurface(container, { kind = "word", content = "", animate = false, deferReveal = false, perf = null } = {}) {
     if (!container) return;
+    cancelDeferredReveal(container);
     const t0 = perf ? nowMs() : 0;
     container.innerHTML = content;
     const t1 = perf ? nowMs() : 0;
+    const revealNodes = container.querySelectorAll(".reveal, .reveal-item");
     if (!deferReveal || reduceMotion) {
-      container.querySelectorAll(".reveal, .reveal-item").forEach((node) => node.classList.add("is-in"));
+      revealNodes.forEach((node) => {
+        node.dataset.revealQueued = "1";
+        node.classList.add("is-in");
+      });
+    } else {
+      revealNodes.forEach((node) => {
+        node.dataset.revealQueued = "1";
+      });
+      const raf1 = window.requestAnimationFrame(() => {
+        if (!container.isConnected) {
+          pendingRevealRafs.delete(container);
+          return;
+        }
+        const raf2 = window.requestAnimationFrame(() => {
+          pendingRevealRafs.delete(container);
+          if (!container.isConnected) return;
+          container.querySelectorAll(".reveal:not(.is-in), .reveal-item:not(.is-in)").forEach((node) => {
+            node.classList.add("is-in");
+          });
+          syncWordSubrows(container);
+        });
+        pendingRevealRafs.set(container, raf2);
+      });
+      pendingRevealRafs.set(container, raf1);
     }
     const t2 = perf ? nowMs() : 0;
     enhanceWordColumns(container);
@@ -624,9 +659,6 @@ export function createLayerController({
           if (!layer.isConnected || layer.classList.contains("is-closing")) return;
           if (options.perf) options.perf.raf2 = roundMs(nowMs() - options.perf.tClick);
           layer.classList.add("is-open");
-          if (shouldDeferReveal) {
-            layer.querySelectorAll(".reveal:not(.is-in), .reveal-item:not(.is-in)").forEach((node) => node.classList.add("is-in"));
-          }
           if (typeof options.onOpenStart === "function") {
             try { options.onOpenStart(record); } catch (_) { /* no-op */ }
           }
@@ -679,7 +711,12 @@ export function createLayerController({
     if (!scroll) return;
     record.content = content;
     record.shelved = false;
-    mountResultSurface(scroll, { kind: record.kind || "word", content, animate: true });
+    mountResultSurface(scroll, {
+      kind: record.kind || "word",
+      content,
+      animate: true,
+      deferReveal: !reduceMotion && !record.loading
+    });
   }
 
   async function hydrateLayerWithModel(record) {
@@ -1553,7 +1590,8 @@ export function createLayerController({
         mountResultSurface($(".layer-scroll", record.el), {
           kind: "chunk",
           content: html,
-          animate
+          animate,
+          deferReveal: !reduceMotion
         });
         record.content = html;
         return;
@@ -1579,7 +1617,8 @@ export function createLayerController({
         mountResultSurface($(".layer-scroll", record.el), {
           kind: "sentence",
           content: html,
-          animate
+          animate,
+          deferReveal: !reduceMotion
         });
         record.content = html;
         return;
@@ -1615,6 +1654,7 @@ export function createLayerController({
         kind: "word",
         content: html,
         animate,
+        deferReveal: !reduceMotion,
         perf: mPerf
       });
       const mountMs = roundMs(nowMs() - tMount0);
@@ -1666,7 +1706,8 @@ export function createLayerController({
         mountResultSurface($(".layer-scroll", record.el), {
           kind: "word",
           content: html,
-          animate
+          animate,
+          deferReveal: !reduceMotion
         });
         record.content = html;
         return;
@@ -1676,7 +1717,8 @@ export function createLayerController({
       mountResultSurface($(".layer-scroll", record.el), {
         kind: "word",
         content: html,
-        animate
+        animate,
+        deferReveal: !reduceMotion
       });
       record.content = html;
       return;
@@ -1709,7 +1751,8 @@ export function createLayerController({
     record.deck.index = nextIndex;
     record.deck.token += 1;
     record.deck.revealedCard = false;
-    void renderDeckItemIntoRecord(record, items[nextIndex], { animate: false, fromSwipe: Boolean(opts.fromSwipe ?? true) });
+    const fromSwipe = Boolean(opts.fromSwipe);
+    void renderDeckItemIntoRecord(record, items[nextIndex], { animate: !fromSwipe, fromSwipe });
     return true;
   }
 
@@ -2077,7 +2120,7 @@ export function createLayerController({
       top.deck.mode = nextMode;
       top.deck.revealedCard = false;
       top.deck.token += 1;
-      void renderDeckItemIntoRecord(top, top.deck.items[top.deck.index], { animate: false });
+      void renderDeckItemIntoRecord(top, top.deck.items[top.deck.index], { animate: nextMode === "card" });
     },
     "deck-quiz-back"({ event }) {
       event.preventDefault();
