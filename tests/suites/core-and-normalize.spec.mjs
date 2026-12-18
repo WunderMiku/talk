@@ -44,7 +44,10 @@ import {
   bilingualText,
   missingCacheLang,
   mergeBilingualData,
-  ensureWord
+  ensureWord,
+  hasChinglishLeak,
+  collectChinglishFields,
+  applyChinglishRepairs
 } from "../../js/model/normalize.js";
 import {
   isEligibleDailyWord,
@@ -923,5 +926,60 @@ suite("core & normalize · extracted ES modules (unit)", { timeout: 10_000 }, (s
     for (let i = 0; i < 50000; i += 1) bloatedRelated.push(["capacity", "competence", "aptitude", "skill"][i % 4]);
     const repaired = ensureWord({ ...word, related: bloatedRelated });
     t.expect(repaired.related).toEqual(["capacity", "competence", "aptitude", "skill"]);
+  });
+
+  s.test("Chinglish leak detector flags untranslated English in Chinese glosses/examples while allowing acronyms & proper nouns", async (_state, t) => {
+    // Real-world chunk example leak
+    t.expect(hasChinglishLeak("批评人士认为，社交媒体正在 perpetuating 不切实际的审美标准。", {
+      targetTerm: "perpetuating unattainable beauty standards",
+      sourceEn: "Critics argue that social media is perpetuating unattainable beauty standards."
+    })).toBe(true);
+
+    // Core meaning leak with inflected target word
+    t.expect(hasChinglishLeak("让这种状态 perpetuate 下去", {
+      targetTerm: "perpetuate",
+      sourceEn: "to make something continue indefinitely"
+    })).toBe(true);
+
+    // Clean Chinese, acronyms, camelCase brands, and mid-sentence proper nouns must NOT be flagged
+    t.expect(hasChinglishLeak("批评人士认为，社交媒体正在不断固化不切实际的审美标准。", {
+      targetTerm: "perpetuating unattainable beauty standards",
+      sourceEn: "Critics argue that social media is perpetuating unattainable beauty standards."
+    })).toBe(false);
+    t.expect(hasChinglishLeak("AI 技术正在重塑医疗行业。", {
+      targetTerm: "reshape",
+      sourceEn: "AI technology is reshaping healthcare."
+    })).toBe(false);
+    t.expect(hasChinglishLeak("他用 iPhone 拍下了 London 的雨夜。", {
+      targetTerm: "capture",
+      sourceEn: "He captured a rainy night in London on his iPhone."
+    })).toBe(false);
+
+    // Collect + apply repair patches only leaked fields cleanly
+    const chunk = ensureChunk({
+      chunk: "perpetuating unattainable beauty standards",
+      translation: "使不切实际的审美标准 perpetuate",
+      short: "Keeping unrealistic ideals of beauty alive.",
+      examples: [
+        {
+          en: "Critics argue that social media is perpetuating unattainable beauty standards.",
+          zh: "批评人士认为，社交媒体正在 perpetuating 不切实际的审美标准。"
+        },
+        {
+          en: "The campaign challenges unrealistic ideals.",
+          zh: "这项活动旨在挑战不切实际的审美标准。"
+        }
+      ]
+    });
+    const leaked = collectChinglishFields("chunk", chunk, chunk.chunk);
+    t.expect(leaked.map((i) => i.id)).toEqual(["translation", "ex0"]);
+    const fixedCount = applyChinglishRepairs(leaked, [
+      { id: "translation", zh: "固化不切实际的审美标准" },
+      { id: "ex0", zh: "批评人士认为，社交媒体正在不断固化不切实际的审美标准。" }
+    ]);
+    t.expect(fixedCount).toBe(2);
+    t.expect(chunk.translation).toBe("固化不切实际的审美标准");
+    t.expect(chunk.examples[0].zh).toBe("批评人士认为，社交媒体正在不断固化不切实际的审美标准。");
+    t.expect(collectChinglishFields("chunk", chunk, chunk.chunk).length).toBe(0);
   });
 });

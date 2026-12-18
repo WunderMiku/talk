@@ -4,6 +4,7 @@
    ============================================================ */
 
 import { asArray, cleanDisplayChunk, cleanDisplayWord, hasCJK, normalizeChunk, normalizeStrings, normalizeWord, posAbbr } from "../core/utils.js";
+import { wordsInflectionMatch } from "../core/inflect.js";
 
 // Model sometimes echoes a parameter value (e.g. "standard") instead of the requested word.
 // Only that narrow mistake is treated as a hallucination; inflections and irregular forms
@@ -1117,4 +1118,181 @@ export function mergeBilingualData(existingRaw, incomingRaw) {
     origin: mergeOriginData(a.origin, b.origin),
     gen: a.gen || b.gen || null
   };
+}
+
+const ALLOWED_ZH_ENGLISH = new Set([
+  "ai", "app", "api", "bbc", "ceo", "cfo", "cto", "cpu", "dna", "gdp", "gpu",
+  "html", "http", "https", "ios", "ip", "ipad", "iphone", "it", "json", "kfc",
+  "llm", "nba", "nasa", "ok", "pdf", "ppt", "pr", "qq", "rna", "rss", "seo",
+  "sql", "tv", "ui", "uk", "un", "url", "us", "usa", "usb", "ux", "vip", "vr",
+  "wifi", "wi-fi", "chatgpt", "deepseek", "github", "google", "linux", "macos",
+  "openai", "qwen", "wechat", "windows", "youtube"
+]);
+
+const TARGET_STOP_WORDS = new Set([
+  "the", "and", "for", "are", "but", "not", "you", "all", "can", "has", "her",
+  "his", "its", "our", "out", "off", "was", "who", "with", "from", "that",
+  "this", "into", "onto", "over", "under", "one", "ones", "some", "someone", "something"
+]);
+
+function extractTargetTokens(targetTerm) {
+  const raw = String(targetTerm || "").trim();
+  if (!raw) return [];
+  const words = raw.match(/[A-Za-z][A-Za-z'-]{1,}/g) || [];
+  const out = [];
+  for (const w of words) {
+    // Skip capitalized proper nouns (e.g. Shakespeare, Google, NASA) so legitimate transliteration/mentions aren't flagged.
+    if (/^[A-Z]/.test(w)) continue;
+    const lower = w.toLowerCase();
+    if (lower.length < 3 || TARGET_STOP_WORDS.has(lower) || ALLOWED_ZH_ENGLISH.has(lower)) continue;
+    out.push(lower);
+  }
+  return out;
+}
+
+function extractLowercaseSourceTokens(sourceEn) {
+  const raw = String(sourceEn || "");
+  if (!raw) return new Set();
+  const out = new Set();
+  const matches = raw.matchAll(/[A-Za-z][A-Za-z'-]{2,}/g);
+  for (const m of matches) {
+    const tok = m[0];
+    const lower = tok.toLowerCase();
+    if (lower.length < 4 || ALLOWED_ZH_ENGLISH.has(lower)) continue;
+    // Allow sentence-initial words or lowercase words; skip mid-sentence capitalized proper nouns.
+    const idx = m.index || 0;
+    const isSentenceStart = idx === 0 || /[.!?\n]["'“”(\s]*$/.test(raw.slice(0, idx));
+    if (tok === lower || isSentenceStart) out.add(lower);
+  }
+  return out;
+}
+
+/**
+ * Detects untranslated English words leaked into Simplified Chinese translations or core glosses
+ * (e.g. "社交媒体正在 perpetuating 不切实际的审美标准。").
+ */
+export function hasChinglishLeak(zhText, { targetTerm = "", sourceEn = "" } = {}) {
+  const text = String(zhText || "").trim();
+  if (!text || !hasCJK(text)) return false;
+  const tokens = text.match(/[A-Za-z][A-Za-z'-]{1,}/g);
+  if (!tokens || !tokens.length) return false;
+  const targetTokens = extractTargetTokens(targetTerm);
+  const sourceLowerSet = extractLowercaseSourceTokens(sourceEn);
+  for (const rawTok of tokens) {
+    const tok = rawTok.replace(/^['-]+|['-]+$/g, "");
+    if (tok.length < 3) continue;
+    const lower = tok.toLowerCase();
+    if (ALLOWED_ZH_ENGLISH.has(lower)) continue;
+    if (tok === tok.toUpperCase() && tok.length <= 6) continue;
+    if (/[a-z][A-Z]/.test(tok)) continue; // camelCase brand (iPhone, ChatGPT, OpenAI)
+    if (targetTokens.some((t) => wordsInflectionMatch(t, lower))) return true;
+    if (tok === lower && lower.length >= 4) {
+      if (!sourceEn || sourceLowerSet.has(lower)) return true;
+    }
+  }
+  return false;
+}
+
+export function collectChinglishFields(kind, data, query = "") {
+  if (!data || typeof data !== "object") return [];
+  const items = [];
+  const targetTerm = String(
+    kind === "chunk" ? (data.chunk || query) : kind === "word" ? (data.word || query) : ""
+  ).trim();
+  const pushIfLeaked = (id, zh, sourceEn, apply, overrideTarget = targetTerm) => {
+    if (items.length >= 16) return;
+    const text = String(zh || "").trim();
+    if (!text) return;
+    if (!hasChinglishLeak(text, { targetTerm: overrideTarget, sourceEn })) return;
+    items.push({ id, en: String(sourceEn || "").trim(), badZh: text, targetTerm: overrideTarget, apply });
+  };
+
+  if (kind === "word") {
+    pushIfLeaked("translation", data.translation, data.short || targetTerm, (v) => { data.translation = v; });
+    (Array.isArray(data.posGroups) ? data.posGroups : []).forEach((g, gi) => {
+      (Array.isArray(g?.senses) ? g.senses : []).forEach((s, si) => {
+        pushIfLeaked(`pg${gi}.s${si}.zh`, s?.zh, s?.en || "", (v) => { s.zh = v; });
+        if (s?.example?.zh) {
+          pushIfLeaked(`pg${gi}.s${si}.ex`, s.example.zh, s.example.en || "", (v) => { s.example.zh = v; });
+        }
+      });
+    });
+    (Array.isArray(data.examples) ? data.examples : []).forEach((ex, i) => {
+      pushIfLeaked(`ex${i}`, ex?.zh, ex?.en || "", (v) => { ex.zh = v; });
+    });
+    if (data.examplesByTheme && typeof data.examplesByTheme === "object") {
+      for (const [tid, list] of Object.entries(data.examplesByTheme)) {
+        (Array.isArray(list) ? list : []).forEach((ex, i) => {
+          pushIfLeaked(`thm.${tid}.${i}`, ex?.zh, ex?.en || "", (v) => { ex.zh = v; });
+        });
+      }
+    }
+    for (const relKey of ["family", "synonyms", "antonyms"]) {
+      (Array.isArray(data[relKey]) ? data[relKey] : []).forEach((item, i) => {
+        pushIfLeaked(`${relKey}.${i}`, item?.gloss, item?.glossEn || "", (v) => { item.gloss = v; }, item?.word || targetTerm);
+      });
+    }
+    return items;
+  }
+
+  if (kind === "chunk") {
+    pushIfLeaked("translation", data.translation, data.short || targetTerm, (v) => { data.translation = v; });
+    (Array.isArray(data.senses) ? data.senses : []).forEach((s, si) => {
+      pushIfLeaked(`s${si}.zh`, s?.zh, s?.en || "", (v) => { s.zh = v; });
+    });
+    (Array.isArray(data.keyWords) ? data.keyWords : []).forEach((kw, i) => {
+      pushIfLeaked(`kw${i}`, kw?.gloss, kw?.glossEn || "", (v) => { kw.gloss = v; }, kw?.word || targetTerm);
+    });
+    (Array.isArray(data.examples) ? data.examples : []).forEach((ex, i) => {
+      pushIfLeaked(`ex${i}`, ex?.zh, ex?.en || "", (v) => { ex.zh = v; });
+    });
+    (Array.isArray(data.slots) ? data.slots : []).forEach((slot, i) => {
+      if (slot?.example?.zh) {
+        pushIfLeaked(`slot${i}`, slot.example.zh, slot.example.en || "", (v) => { slot.example.zh = v; });
+      }
+    });
+    (Array.isArray(data.variants) ? data.variants : []).forEach((v, i) => {
+      if (v?.example?.zh) {
+        pushIfLeaked(`var${i}`, v.example.zh, v.example.en || "", (val) => { v.example.zh = val; });
+      }
+    });
+    return items;
+  }
+
+  if (kind === "sentence") {
+    pushIfLeaked("translation", data.translation, data.text || query, (v) => { data.translation = v; }, "");
+    if (data.contrast?.zh) {
+      pushIfLeaked("contrast", data.contrast.zh, data.contrast.text || "", (v) => { data.contrast.zh = v; }, "");
+    }
+    (Array.isArray(data.sentences) ? data.sentences : []).forEach((part, i) => {
+      pushIfLeaked(`p${i}.tr`, part?.translation, part?.text || "", (v) => { part.translation = v; }, "");
+      if (part?.contrast?.zh) {
+        pushIfLeaked(`p${i}.ct`, part.contrast.zh, part.contrast.text || "", (v) => { part.contrast.zh = v; }, "");
+      }
+    });
+    return items;
+  }
+
+  return items;
+}
+
+export function applyChinglishRepairs(items, results) {
+  const list = Array.isArray(items) ? items : [];
+  const resList = Array.isArray(results) ? results : [];
+  if (!list.length || !resList.length) return 0;
+  const byId = new Map();
+  for (const row of resList) {
+    const id = String(row?.id || "").trim();
+    const zh = String(row?.zh || "").trim();
+    if (id && zh && hasCJK(zh)) byId.set(id, zh);
+  }
+  let fixed = 0;
+  for (const item of list) {
+    const nextZh = byId.get(item.id);
+    if (!nextZh || nextZh === item.badZh) continue;
+    if (hasChinglishLeak(nextZh, { targetTerm: item.targetTerm, sourceEn: item.en })) continue;
+    item.apply(nextZh);
+    fixed += 1;
+  }
+  return fixed;
 }

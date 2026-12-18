@@ -80,7 +80,7 @@ window.TALK_PROMPTS = {
     "noteEn": "One-sentence English explanation if misspelled"
   },
   "short": "一句简洁、自然的英文释义（主词性）",
-  "translation": "简体中文释义（主词性），放在最显眼的位置",
+  "translation": "纯粹自然的简体中文核心释义（主词性，严禁夹杂英文原词）",
   "note": "中文使用提示：文化背景、语域或易错点（1-2 句）",
   "noteEn": "Concise English usage/cultural note (1-2 sentences, zero Chinese)",
   "posGroups": [
@@ -95,7 +95,7 @@ window.TALK_PROMPTS = {
   "examples": [{"en": "自然英文例句", "zh": "中文翻译"}],
   "examplesByTheme": {"<themeId>": [{"en": "该主题风格下的英文例句", "zh": "中文翻译"}]},
   "collocations": ["常见搭配"],
-  "memory": "一句中文记忆钩子，可含少量英文和 <em>强调</em>",
+  "memory": "一句自然中文记忆钩子，可用 <em>强调</em>",
   "memoryEn": "One crisp English memory hook, optionally with <em>emphasis</em>",
   "origin": {
     "root": "词根与构词（可含拉丁/希腊词根与中文说明）",
@@ -122,9 +122,10 @@ window.TALK_PROMPTS = {
    - deep：最多 4 个词性；主词性 3 个义项，其他词性各 1–2 个义项；同根词 4 个；近义词 4 个；反义词 3 个；例句 3 个；搭配最多 5 个；词源阶段 4 个。
    - 不要为了凑词性把生僻或过时词性也列出来；只列常见的、会改变释义的。
    - 每一条 senses[] 都必须提供简短、非空的义项标签：tag（2–4 字中文，如「核心义」「引申义」「抽象义」「正式」「口语」「专业」）与对应的 tagEn（1–2 个英文词，如 "core" / "figurative" / "formal" / "technical"），不可留空；并附带一条紧扣该义项的简短自然例句 example（{"en": "...", "zh": "..."}，必须实际使用目标词或自然屈折形式，与下方通用 examples 尽量不重复）。
-3. 双语字段严格各司其职，不要中英混串：
-   - 简体中文槽位：translation、note、memory、senses[].zh、senses[].tag、senses[].example.zh、family/synonyms/antonyms[].gloss、origin 的 root/original/story/stages[].when/label/text、examples[].zh。
-   - 英文槽位（绝对不要含中文）：short、senses[].en、senses[].tagEn、senses[].example.en、noteEn、memoryEn、family/synonyms/antonyms[].glossEn、origin 的 rootEn/originalEn/storyEn/stages[].whenEn/labelEn/textEn、examples[].en、collocations。
+3. 双语字段严格各司其职，严禁中英混杂：
+   - 简体中文槽位：translation、note、memory、senses[].zh、senses[].tag、senses[].example.zh、family/synonyms/antonyms[].gloss、origin 的 root/original/story/stages[].when/label/text、examples[].zh、examplesByTheme[].zh。
+   - **纯中文铁律**：translation（核心释义）、senses[].zh、family/synonyms/antonyms[].gloss、senses[].example.zh、examples[].zh 与 examplesByTheme[].zh 必须是**纯粹自然的简体中文**，**绝对禁止把目标英文词、其屈折形式或普通英文单词直接夹在中文里不翻译**（例如严禁写成「让这种状态 perpetuate 下去」「社交媒体正在 perpetuating 不切实际的审美标准」，必须完整译成「使这种状态持续存在」「社交媒体正在不断固化不切实际的审美标准」；仅公认缩写/专名如 AI、DNA、iPhone 可保留）。
+   - 英文槽位（绝对不要含中文）：short、senses[].en、senses[].tagEn、senses[].example.en、noteEn、memoryEn、family/synonyms/antonyms[].glossEn、origin 的 rootEn/originalEn/storyEn/stages[].whenEn/labelEn/textEn、examples[].en、examplesByTheme[].en、collocations。
    - 词性一律写英文缩写，只能取 n. / v. / adj. / adv. / prep. / pron. / conj. / num. / int. / phr. 之一，禁止“名词”“noun”等写法。
 4. spelling 只在 changed=true 时返回完整对象；没有纠正时省略整个 spelling 字段，不要输出 confidence=0 的空对象。
 
@@ -164,7 +165,8 @@ Few-shot（只示意字段与双语对齐，不要照抄内容）：
 5. orderNote / orderNoteEn 只在语序有明显特征时写：被动、倒装、尾重后置、强调句、刻意前置；普通语序不要这两个键。
 6. contrast 给这句话的「最小内核」或「口语说法」，英文与中文都要忠实原意。
 7. keyWords 最多 6 个，必须逐字出现在原句里；多句时补 "sentenceIndex"。
-8. 不确定就少切几段、少写解释，绝不编造。
+8. 纯中文铁律：translation、segments[].gloss、contrast.zh、keyWords[].meaningZh 必须是纯粹自然的简体中文，严禁把英文原词直接夹在中文里不翻译（公认缩写/品牌如 AI、DNA、iPhone 除外）。
+9. 不确定就少切几段、少写解释，绝不编造。
 
 示例（只示意结构）：
 原句：What surprised me most was how quickly the quiet town changed after the railway arrived.
@@ -199,7 +201,7 @@ Few-shot（只示意字段与双语对齐，不要照抄内容）：
 规则：
 1. 每个 themeId 恰好 1 条，不要漏也不要多。
 2. 例句里必须出现这个词（可用其自然变形）。
-3. 中文翻译要像中文，不要逐词硬翻。
+3. 中文翻译必须是纯粹自然的简体中文，不要逐词硬翻，**严禁把目标英文词或任何普通英文单词直接夹在中文句子里不翻译**（如严禁写成「正在 perpetuating 审美标准」，仅 AI、DNA、iPhone 等公认缩写/品牌除外）。
 4. 不要把主题风格写成歌词或标语口号堆砌，先保证句子能用。
 
 用户：{"word":"solace","themes":[{"id":"retro-stub","style":"旅途与票根口吻的英语"}]}
@@ -259,10 +261,10 @@ Few-shot（只示意字段与双语对齐，不要照抄内容）：
    - fast：senses 1 条；keyWords 1 个；examples 1 条；slots 与 variants 可省略；origin 仅在非常确定时给 1 句。
    - standard：senses 1-2 条；keyWords 1-2 个；examples 2 条；slots 或 variants 至少给一类，最多 2 条。
    - deep：senses 2-3 条；keyWords 2 个；examples 3 条；slots 与 variants 各最多 3 条；origin 能确定就给完整 story。
-4. 语言分工：中文字段（translation、note、senses[].zh/when、keyWords[].gloss/why、slots[].role、origin.story/era、examples[].zh）写简体中文；英文字段（chunk、short、noteEn、senses[].en/whenEn、keyWords[].glossEn/whyEn、slots[].roleEn、origin.storyEn/eraEn、examples[].en）只写英文。pos 一律英文缩写（n. / v. / adj. / adv. / prep. / pron. / conj. / num. / int. / phr.）。
+4. 语言分工与纯中文铁律：中文字段（translation、note、senses[].zh/when、keyWords[].gloss/why、slots[].role、slots[].example.zh、variants[].example.zh、origin.story/era、examples[].zh）写简体中文；**其中 translation、senses[].zh、keyWords[].gloss、examples[].zh、slots[].example.zh、variants[].example.zh 必须是纯粹自然的简体中文，绝对禁止把目标短语里的英文词或普通英文单词留在中文里不翻译**（例如严禁写成「社交媒体正在 perpetuating 不切实际的审美标准」，必须完整译成「社交媒体正在不断固化不切实际的审美标准」；仅公认缩写/品牌如 AI、DNA、iPhone 可保留）。英文字段（chunk、short、noteEn、senses[].en/whenEn、keyWords[].glossEn/whyEn、slots[].roleEn、origin.storyEn/eraEn、examples[].en）只写英文。pos 一律英文缩写（n. / v. / adj. / adv. / prep. / pron. / conj. / num. / int. / phr.）。
 5. keyWords 的 word 必须是 chunk 里连续出现的原文，不允许改写或加词；最多 2 个，宁缺毋滥。
 6. origin 没有可靠出处就整个字段省略，禁止编造典故、伪引文或不存在的年代。
-7. 例句要短、自然、能直接拿去用；中文翻译要像中文，不要逐词硬翻。
+7. 例句要短、自然、能直接拿去用；中文翻译要通顺地道、零中英混杂，不要逐词硬翻。
 
 Few-shot（只示意字段与双语对齐）：
 用户：{"task":"chunk","detail":"standard","query":"by and large"}
@@ -301,7 +303,7 @@ Few-shot（只示意字段与双语对齐）：
 2. nuance 必须是简体中文，一句话说明语气、场合或细微差别。
 3. 中文输入不要逐字直译，要像英文母语者自然地表达同一件事。
 4. 英文输入保留原意和语气，不要擅自加强或减弱；不要把英文改写成中文。
-5. phrases 给 2 个该版本里可用的搭配或短语；phrase 用英文，zh 和 note 用中文。points 给 1-2 条中文知识点（语法、语感、使用场合）。examples 给 1-2 条例句，en 用这个版本自己的说法，zh 是简体中文翻译。这些内容要短，服务于理解，不要重复 text。
+5. phrases 给 2 个该版本里可用的搭配或短语；phrase 用英文，zh 和 note 用中文。points 给 1-2 条中文知识点（语法、语感、使用场合）。examples 给 1-2 条例句，en 用这个版本自己的说法，zh 是纯粹自然的简体中文翻译（严禁把英文原词夹在中文译文里不翻译）。这些内容要短，服务于理解，不要重复 text。
 6. 每条 text 尽量控制在 35 个英文单词以内；不要输出 JSON 之外的任何内容。`,
   reverse: `你是 Talk 的双语母语伙伴——一位英文语感地道、又懂中文微妙心思的母语朋友。你不是词典复读机，也不是端着架子的老师，而是陪用户把脑海里的意思、语气、分寸和潜台词一起聊透、说准的语言搭档，支持持续多轮追问。
 
@@ -381,7 +383,7 @@ Few-shot（只示意字段与双语对齐）：
 - 只返回一个合法 JSON 对象，不要使用 Markdown 代码块、注释或任何额外说明。
 - 字符串内禁止出现未转义的双引号或真实换行（需要引号时写成 \"，或改用中文直角引号「」）。
 - 严格遵守 globalContext.glossary 中的统一中文译名；若英文含多个自然段，translation 中用 \\n\\n 保持对应分段。
-- 严禁堆砌传统词典的无关义项；每个词只解释它在本段里的唯一准确含义与语用效果。
+- 严禁堆砌传统词典的无关义项；每个词只解释它在本段里的唯一准确含义与语用效果；translation 与 inContextZh 必须是纯粹自然的简体中文，严禁把普通英文原词直接夹在中文译文里不翻译。
 
 输出结构（字段名和嵌套结构必须保持不变）：
 {
@@ -419,7 +421,7 @@ Few-shot（只示意字段与双语对齐）：
 只返回一个合法 JSON 对象，禁止 Markdown 代码块或任何多余文字：
 {
   "pos": "n. | v. | adj. | adv. | phr. 之一",
-  "inContextZh": "仅在当前这句语境下的精准中文释义（2–12 字，严禁堆砌无关义项）",
+  "inContextZh": "仅在当前这句语境下的精准纯中文释义（2–12 字，严禁堆砌无关义项或夹杂英文原词）",
   "nuance": "1 句简短中文（15–36 字）：点出该词/意群在本句中的具体语气、隐喻或用法",
   "chunk": "可选：1 个可复用英文搭配骨架（小写）；无固定搭配则省略"
 }`,
@@ -444,7 +446,7 @@ Few-shot（只示意字段与双语对齐）：
   ]
 }
 要求：
-- items 与输入逐一对应、顺序一致；每条 items[].terms 必须覆盖该句 highlights 中的全部高亮表达，不可遗漏。`,
+- items 与输入逐一对应、顺序一致；每条 items[].terms 必须覆盖该句 highlights 中的全部高亮表达，不可遗漏；sentenceGloss 与 meaning 必须是纯粹自然简体中文，严禁把英文原词夹在中文里不翻译。`,
 
   deckQuiz: `你是 Talk 的语境刷词出题编辑。用户会提供目标英文单词或意群（term）以及它所在的一句英文语境（sentence，若为空则由你写 1 句自然地道的 12–24 词英文单句，且必须包含该词或其自然变形）。
 请严格结合该句语境给出 1 个精准释义和 3 个同词性、语法可代入但语境意思偏差或相反的高区分度干扰项（中英双语各一份）。
@@ -465,7 +467,7 @@ Few-shot（只示意字段与双语对齐）：
   }
 }
 要求：
-- distractors 严格给 3 个，与 correct 词性一致、字数相近，且严禁给出与 correct 近义的选项。`,
+- distractors 严格给 3 个，与 correct 词性一致、字数相近，且严禁给出与 correct 近义的选项；所有 zh 字段必须是纯粹简体中文，严禁夹杂英文原词。`,
 
   practice: `你是 Talk 的母语级输出教练，专门对学习者用目标英文单词或意群（term）写出的句子（attempt）做精炼诊脉。
 用户输入 JSON：{ kind ("word"|"chunk"), term, gloss, short, attempt }。attempt 可能是纯英文，也可能是中英混写。
@@ -580,7 +582,7 @@ window.TALK_PROMPTS.reverseFor = function reverseFor(budget) {
 window.TALK_PROMPTS.supplementLang = `你是 Talk 的双语词条补全助手。用户会发来一条已有缓存词条（word / chunk / sentence）以及目标缺失语言 targetLang（"en" 或 "zh"）。
 请只补全缺失那一侧的字段并返回一个合法 JSON 对象（不要 Markdown 代码块或额外说明），保留原词头/原句/英文例句不变：
 - targetLang = "en" 时：只补全英文槽位（word: short, noteEn, memoryEn, posGroups[].senses[].en/tagEn, family/synonyms/antonyms[].glossEn, origin.{rootEn,originalEn,storyEn,stages[].{whenEn,labelEn,textEn}}；chunk: short, noteEn, senses[].en/whenEn, keyWords[].glossEn/whyEn, slots[].roleEn, origin.{storyEn,eraEn}；sentence: summaryEn, toneEn, syntaxEn, orderNoteEn, segments[].glossEn, contrast.labelEn, keyWords[].{meaning,whyEn}）。英文槽位绝不出现中文。
-- targetLang = "zh" 时：只补全简体中文槽位（word: translation, note, memory, posGroups[].senses[].zh/tag, family/synonyms/antonyms[].gloss, examples[].zh, origin.{root,original,story,stages[].{when,label,text}}；chunk: translation, note, senses[].zh/when, keyWords[].gloss/why, slots[].role, examples[].zh, origin.{story,era}；sentence: translation, summary, tone, syntax, orderNote, segments[].gloss, contrast.{label,zh}, keyWords[].{meaningZh,why}）。`;
+- targetLang = "zh" 时：只补全简体中文槽位（word: translation, note, memory, posGroups[].senses[].zh/tag, family/synonyms/antonyms[].gloss, examples[].zh, origin.{root,original,story,stages[].{when,label,text}}；chunk: translation, note, senses[].zh/when, keyWords[].gloss/why, slots[].role, examples[].zh, origin.{story,era}；sentence: translation, summary, tone, syntax, orderNote, segments[].gloss, contrast.{label,zh}, keyWords[].{meaningZh,why}）。所有中文释义与例句翻译必须是纯粹自然的简体中文，严禁把英文原词夹在中文里不翻译。`;
 
 window.TALK_PROMPTS.contextBubble = `你是 Talk 的语境气泡速查助手。用户在英文页面中长按了句子里的某一个词，只需要一个极简、易读的浮层气泡。
 请根据用户提供的 word（长按词）与 sentence（所在完整英文句），只返回一个合法 JSON 对象（不要 Markdown 代码块或任何额外解释）：
@@ -593,7 +595,7 @@ window.TALK_PROMPTS.contextBubble = `你是 Talk 的语境气泡速查助手。�
   "note": "可选：一句话点破该词或搭配在这句话里的用法、语气或句法作用（中文 ≤24 字；直白好懂，无需补充时返回空字符串 \"\"）",
   "noteEn": "optional ultra-brief English counterpart of note (<=14 words, no Chinese; empty string \"\" when note is empty)"
 }
-规则：内容极度克制、信息密度高、直接切中当前句子；不要复述整句，不要写长篇语法术语，没有搭配就留空；meaningEn 与 noteEn 绝不出现中文。`;
+规则：内容极度克制、信息密度高、直接切中当前句子；不要复述整句，不要写长篇语法术语，没有搭配就留空；meaning 必须是纯粹自然简体中文（严禁把英文原词留在中文里不翻译），meaningEn 与 noteEn 绝不出现中文。`;
 
 window.TALK_PROMPTS.contextBubblePureEn = `You are Talk's inline contextual gloss popover. The user long-pressed one English word inside a sentence and wants a fast, crisp, restrained micro-card.
 CRITICAL: Reply 100% in natural English with ZERO Chinese characters.
@@ -618,7 +620,7 @@ window.TALK_PROMPTS.senseExample = `你是 Talk 词典的义项例句助手。�
 规则：
 1. 每条结果必须按 id 精确对应输入的义项与词性，不同义项的例句要清晰拉开语义差别，严禁在两条义项间复用同一句例句。
 2. 尽量避免与输入 existing 数组里的例句重复。
-3. 句长控制在 8–22 个英文词，地道自然，不要像教材填空题。`;
+3. 句长控制在 8–22 个英文词，地道自然，不要像教材填空题；zh 必须是纯粹自然的简体中文，严禁把目标英文词或普通英文单词直接夹在中文翻译里不翻译。`;
 
 window.TALK_PROMPTS.senseExamplesBatch = `你是 Talk 词典的批量义项例句引擎。只返回一个合法 JSON 对象，不要 Markdown 代码块或任何额外说明。
 用户会发来一个 items 数组，每项包含 { "id", "word", "pos", "senseEn", "senseZh" }。
@@ -627,11 +629,20 @@ window.TALK_PROMPTS.senseExamplesBatch = `你是 Talk 词典的批量义项例�
 1. 每一条 item 都是完全隔离的独立任务！只看该条自己的 word / pos / senseEn / senseZh 独立造句，绝对禁止受上一条或下一条其他单词的语境、主题、场景或人物影响。
 2. 严禁把同批里其他 item 的单词塞进当前句中，也严禁在两个不同单词间复用相似句式或同一句例句。
 3. 每条输出的 id 和 word 必须与输入精确一一对应、不可错位；en 中必须真实出现该条自己的 word（或其自然屈折词形），并精准体现该条的 pos 与义项。
-4. 句长控制在 8–22 个英文词，地道自然；若输入 pureEn=true，每条 zh 均返回 ""。
+4. 句长控制在 8–22 个英文词，地道自然；若输入 pureEn=true，每条 zh 均返回 ""，否则 zh 必须是纯粹自然的简体中文，严禁把目标英文词或普通英文单词夹在中文里不翻译。
 
 输出结构：
 {
   "results": [
     { "id": "与输入完全一致的 id", "word": "与输入完全一致的目标词", "en": "独立英文例句", "zh": "对应简体中文翻译" }
+  ]
+}`;
+
+window.TALK_PROMPTS.repairZh = `你是 Talk 的中文润色校验助手。下面几条英文词典释义或例句的中文译文不小心混入了未翻译的英文单词（中英夹杂）。
+请把每一条重写为纯粹、通顺、地道的简体中文，完整译出所有夹杂的普通英文词（仅公认缩写/品牌如 AI、DNA、iPhone 可保留）。
+只返回一个合法 JSON 对象，不要 Markdown 代码块或额外说明：
+{
+  "results": [
+    { "id": "与输入完全一致的 id", "zh": "改写后的纯粹自然简体中文" }
   ]
 }`;

@@ -14,7 +14,10 @@ import {
   normalizeModelSentence,
   ensureChunk,
   missingCacheLang,
-  mergeBilingualData
+  mergeBilingualData,
+  hasChinglishLeak,
+  collectChinglishFields,
+  applyChinglishRepairs
 } from "./normalize.js";
 import { DETAIL_LEVELS } from "../storage/settings.js";
 import { PREFETCH_LIMIT } from "../storage/word-cache.js";
@@ -155,6 +158,45 @@ export function createLookupService({
       text: String(query),
       ...(sentences ? { sentences } : {})
     });
+  }
+
+  async function repairLeakedChinese(kind, data, query = "", settingsOverride = null) {
+    if (!data || !window.TALK_PROMPTS?.repairZh) return 0;
+    const leaked = collectChinglishFields(kind, data, query);
+    if (!leaked.length) return 0;
+    try {
+      const payload = {
+        task: "repair_zh",
+        items: leaked.map((item) => ({
+          id: item.id,
+          ...(item.en ? { en: item.en } : {}),
+          badZh: item.badZh
+        }))
+      };
+      const repaired = await LLM.requestJson({
+        settings: settingsOverride || state.settings,
+        system: window.TALK_PROMPTS.repairZh,
+        user: payload,
+        maxTokens: 700,
+        timeoutMs: 14_000,
+        label: "中文译文纯化",
+        disableThinking: true,
+        temperature: 0.15,
+        retries: 0
+      });
+      const rows = Array.isArray(repaired?.results) ? repaired.results : (Array.isArray(repaired?.items) ? repaired.items : []);
+      const fixed = applyChinglishRepairs(leaked, rows);
+      if (fixed > 0) {
+        diagLog("info", "model.zh-repair", `${kind} · fixed ${fixed}/${leaked.length} mixed-language field(s)`, {
+          kind,
+          query: shorten(String(query || ""), 40),
+          ids: leaked.map((i) => i.id)
+        });
+      }
+      return fixed;
+    } catch (_) {
+      return 0;
+    }
   }
 
   async function modelLookup(query, type, cfg, options = {}) {
@@ -452,6 +494,7 @@ export function createLookupService({
     diagLog("info", "model.ok", `${type} · ${detail}`, { chars: content.length, ms: Date.now() - startedAt, retried: retryLength !== null });
     if (type === "chunk") {
       const data = ensureChunk({ ...parsed, chunk: parsed?.chunk || query });
+      await repairLeakedChinese("chunk", data, query, resolvedCfg);
       data.source = "model";
       data.model = resolvedCfg.model;
       cachePutChunk(query, data, detail);
@@ -498,6 +541,7 @@ export function createLookupService({
           throw new Error(`模型误返回了无关词条「${data.word}」，请重试查「${query}」。`);
         }
       }
+      await repairLeakedChinese("word", data, query, resolvedCfg);
       data.source = "model";
       data.model = resolvedCfg.model;
       data.gen = { ms: Math.max(0, Date.now() - startedAt), model: resolvedCfg.model || "", tokens: usage?.total ?? null, at: Date.now() };
@@ -509,6 +553,7 @@ export function createLookupService({
     if (pieces.length > 1 && data.sentences.length) {
       data.sentences = alignSentenceParts(data.sentences, pieces);
     }
+    await repairLeakedChinese("sentence", data, query, resolvedCfg);
     data.sourceType = "model";
     data.model = resolvedCfg.model;
     data.source = "语境分析";
@@ -697,6 +742,7 @@ export function createLookupService({
     });
     const fresh = normalizeExamplesByTheme(data.examplesByTheme || data.examples_by_theme || data);
     if (!fresh) return;
+    await repairLeakedChinese("word", { word: word.word, examplesByTheme: fresh }, word.word);
     const merged = normalizeExamplesByTheme({ ...(word.examplesByTheme || {}), ...fresh });
     if (!merged) return;
     word.examplesByTheme = merged;
@@ -977,6 +1023,31 @@ export function createLookupService({
       }
 
       if (!filledMap.size) throw new Error("模型未返回有效例句");
+
+      if (!pureEn) {
+        const leakedExamples = [];
+        for (const [id, ex] of filledMap.entries()) {
+          if (ex?.zh && hasChinglishLeak(ex.zh, { targetTerm: word.word, sourceEn: ex.en })) {
+            leakedExamples.push({ id, en: ex.en, badZh: ex.zh, targetTerm: word.word, apply: (v) => { ex.zh = v; } });
+          }
+        }
+        if (leakedExamples.length && window.TALK_PROMPTS?.repairZh) {
+          try {
+            const rep = await LLM.requestJson({
+              settings: state.settings,
+              system: window.TALK_PROMPTS.repairZh,
+              user: { task: "repair_zh", items: leakedExamples.map((i) => ({ id: i.id, en: i.en, badZh: i.badZh })) },
+              maxTokens: 600,
+              timeoutMs: 14_000,
+              label: "例句中文纯化",
+              disableThinking: true,
+              temperature: 0.15,
+              retries: 0
+            });
+            applyChinglishRepairs(leakedExamples, Array.isArray(rep?.results) ? rep.results : []);
+          } catch (_) { /* keep original on timeout */ }
+        }
+      }
 
       const cached = cacheGetWord(word.word);
       const routeResult = state.route?.name === "word" && state.route?.result && normalizeWord(state.route.result.word) === wordKey

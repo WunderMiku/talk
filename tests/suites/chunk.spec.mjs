@@ -94,4 +94,57 @@ suite("dictionary · sense group", { timeout: 45_000 }, (s) => {
     await page.waitForSelector("#search-input");
     t.expect(page.errors).toEqual([]);
   });
+
+  s.test("silently repairs mixed-language Chinglish translations in chunk examples and core gloss before caching", async (state, t) => {
+    state.env.server.mock.on({ task: "chunk" }, {
+      content: {
+        kind: "chunk",
+        chunk: "perpetuating unattainable beauty standards",
+        form: "collocation",
+        translation: "不断 perpetuate 不切实际的审美标准",
+        short: "Keeping unrealistic ideals of beauty alive.",
+        senses: [{ zh: "使不切实际的审美标准持续存在", en: "Reinforcing impossible beauty ideals.", when: "讨论媒体影响或社会压力时" }],
+        keyWords: [
+          { word: "perpetuating", pos: "v.", gloss: "使持续；使永存", why: "强调让不良现象一直延续" },
+          { word: "unattainable", pos: "adj.", gloss: "无法达到的；难以企及的", why: "强调目标高不可攀" }
+        ],
+        examples: [
+          {
+            en: "Critics argue that social media is perpetuating unattainable beauty standards.",
+            zh: "批评人士认为，社交媒体正在 perpetuating 不切实际的审美标准。"
+          },
+          {
+            en: "The campaign aims to stop perpetuating unattainable beauty standards by showcasing diverse body types.",
+            zh: "该活动旨在通过展示多样化的体型来停止 perpetuating 不切实际的审美标准。"
+          }
+        ]
+      }
+    });
+    state.env.server.mock.on({ task: "repair_zh" }, {
+      content: {
+        results: [
+          { id: "translation", zh: "固化不切实际的审美标准" },
+          { id: "ex0", zh: "批评人士认为，社交媒体正在不断固化不切实际的审美标准。" },
+          { id: "ex1", zh: "该活动旨在通过展示多样化的体型，打破并停止延续不切实际的审美标准。" }
+        ]
+      }
+    });
+
+    const page = await state.env.newPage();
+    await page.open("/");
+    await page.fill("#search-input", "perpetuating unattainable beauty standards");
+    await page.keyboard.press("Enter");
+    await page.waitForPage("chunk");
+
+    const rendered = await page.evaluate(() => ({
+      gloss: document.querySelector(".word-gloss")?.textContent?.trim() || "",
+      examplesZh: [...document.querySelectorAll(".chunk-example .chunk-example-zh")].map((el) => el.textContent?.trim() || "")
+    }));
+    t.expect(state.env.server.mock.requestsOf("repair_zh").length).toBe(1);
+    t.expect(rendered.gloss).toBe("固化不切实际的审美标准");
+    t.expect(rendered.examplesZh[0]).toBe("批评人士认为，社交媒体正在不断固化不切实际的审美标准。");
+    t.expect(rendered.examplesZh[1]).toBe("该活动旨在通过展示多样化的体型，打破并停止延续不切实际的审美标准。");
+    t.expect(rendered.examplesZh.some((s) => /perpetuat/i.test(s))).toBe(false);
+    t.expect(page.errors).toEqual([]);
+  });
 });
