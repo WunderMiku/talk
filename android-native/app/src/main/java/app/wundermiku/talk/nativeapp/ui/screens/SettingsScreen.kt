@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import java.net.URLEncoder
 import app.wundermiku.talk.nativeapp.data.model.ColorSchemeMode
+import app.wundermiku.talk.nativeapp.data.model.DEFAULT_TALK_CLOUD_URL
 import app.wundermiku.talk.nativeapp.data.model.LlmProvider
 import app.wundermiku.talk.nativeapp.data.model.TalkSettings
 import app.wundermiku.talk.nativeapp.data.model.ThemeId
@@ -62,6 +63,7 @@ fun SettingsScreen(
     onClose: () -> Unit
 ) {
     val palette = LocalTalkPalette.current
+    val context = LocalContext.current
     var activeTab by remember { mutableIntStateOf(0) }
     var apiKey by remember(settings.apiKey) { mutableStateOf(settings.apiKey) }
     var baseUrl by remember(settings.baseUrl) { mutableStateOf(settings.baseUrl) }
@@ -216,10 +218,20 @@ fun SettingsScreen(
                         value = cloudUrl,
                         onValueChange = { cloudUrl = it },
                         label = { Text("Talk Cloud 地址（Cloudflare Workers）") },
-                        placeholder = { Text("https://talk-cloud.xxx.workers.dev") },
+                        placeholder = { Text(DEFAULT_TALK_CLOUD_URL) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
+                    ActionButton("Google 一键登录（90 天免重登）") {
+                        val base = cloudUrl.trim().trimEnd('/').ifBlank { DEFAULT_TALK_CLOUD_URL }
+                        cloudUrl = base
+                        onUpdate { it.copy(cloudRunUrl = base) }
+                        val encodedReturn = URLEncoder.encode("talknative://oauth-callback", "UTF-8")
+                        val startUrl = "$base/api/v1/auth/google/start?drive=1&return_to=$encodedReturn"
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(startUrl)))
+                        }
+                    }
                     OutlinedTextField(
                         value = cloudToken,
                         onValueChange = { cloudToken = it },

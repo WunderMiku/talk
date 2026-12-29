@@ -169,13 +169,15 @@ data class CloudVaultProfile(
     val hasKey: Boolean = true
 )
 
+const val DEFAULT_TALK_CLOUD_URL = "https://talk-cloud.mikuwunder.workers.dev"
+
 @Immutable
 data class TalkSettings(
     val provider: LlmProvider = LlmProvider.OPENAI,
     val baseUrl: String = LlmProvider.OPENAI.defaultBaseUrl,
     val model: String = LlmProvider.OPENAI.defaultModel,
     val apiKey: String = "",
-    val cloudRunUrl: String = "",
+    val cloudRunUrl: String = DEFAULT_TALK_CLOUD_URL,
     val cloudRunToken: String = "",
     val cloudRunEtag: String = "",
     val cloudVaultProfileId: String = "",

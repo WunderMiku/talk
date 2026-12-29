@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.wundermiku.talk.nativeapp.data.model.ColorSchemeMode
+import app.wundermiku.talk.nativeapp.data.model.DEFAULT_TALK_CLOUD_URL
 import app.wundermiku.talk.nativeapp.data.model.LlmProvider
 import app.wundermiku.talk.nativeapp.data.model.TalkSettings
 import app.wundermiku.talk.nativeapp.data.model.ThemeId
@@ -43,7 +44,7 @@ class SettingsStore(private val context: Context) {
             baseUrl = p[Keys.BASE_URL] ?: provider.defaultBaseUrl,
             model = p[Keys.MODEL] ?: provider.defaultModel,
             apiKey = p[Keys.API_KEY] ?: "",
-            cloudRunUrl = p[Keys.CLOUD_RUN_URL] ?: "",
+            cloudRunUrl = p[Keys.CLOUD_RUN_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_TALK_CLOUD_URL,
             cloudRunToken = p[Keys.CLOUD_RUN_TOKEN] ?: "",
             cloudRunEtag = p[Keys.CLOUD_RUN_ETAG] ?: "",
             cloudVaultProfileId = p[Keys.CLOUD_VAULT_PROFILE_ID] ?: "",
@@ -64,7 +65,7 @@ class SettingsStore(private val context: Context) {
                 baseUrl = p[Keys.BASE_URL] ?: currentProvider.defaultBaseUrl,
                 model = p[Keys.MODEL] ?: currentProvider.defaultModel,
                 apiKey = p[Keys.API_KEY] ?: "",
-                cloudRunUrl = p[Keys.CLOUD_RUN_URL] ?: "",
+                cloudRunUrl = p[Keys.CLOUD_RUN_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_TALK_CLOUD_URL,
                 cloudRunToken = p[Keys.CLOUD_RUN_TOKEN] ?: "",
                 cloudRunEtag = p[Keys.CLOUD_RUN_ETAG] ?: "",
                 cloudVaultProfileId = p[Keys.CLOUD_VAULT_PROFILE_ID] ?: "",

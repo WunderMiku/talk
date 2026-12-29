@@ -38,7 +38,7 @@ jobs:
 
   deploy-cloudflare:
     needs: test-cloud
-    if: secrets.CLOUDFLARE_API_TOKEN != '' && vars.CLOUDFLARE_ACCOUNT_ID != '' && vars.CF_D1_DATABASE_ID != ''
+    if: vars.CLOUDFLARE_ACCOUNT_ID != '' && vars.CF_D1_DATABASE_ID != ''
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -52,15 +52,23 @@ jobs:
       TALK_SESSION_TTL_DAYS: ${{ vars.TALK_SESSION_TTL_DAYS }}
       OAUTH_RETURN_ORIGINS: ${{ vars.OAUTH_RETURN_ORIGINS }}
     steps:
+      - name: Skip deploy if CLOUDFLARE_API_TOKEN secret is not set
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        run: echo "CLOUDFLARE_API_TOKEN secret is not configured; skipping Cloudflare deploy."
       - uses: actions/checkout@v4
+        if: env.CLOUDFLARE_API_TOKEN != ''
       - uses: actions/setup-node@v4
+        if: env.CLOUDFLARE_API_TOKEN != ''
         with:
           node-version: "22"
       - name: Install cloud backend deps
+        if: env.CLOUDFLARE_API_TOKEN != ''
         run: npm --prefix cloud install --no-audit --no-fund
       - name: Stage static web bundle + _headers
+        if: env.CLOUDFLARE_API_TOKEN != ''
         run: node cloud/scripts/prepare-cf-assets.mjs
       - name: Generate wrangler.deploy.jsonc from repo variables
+        if: env.CLOUDFLARE_API_TOKEN != ''
         run: |
           node -e '
             const fs = require("fs");
@@ -68,6 +76,10 @@ jobs:
               name: process.env.CF_WORKER_NAME,
               main: "src/worker.ts",
               compatibility_date: "2026-12-01",
+              observability: {
+                enabled: true,
+                traces: { enabled: true }
+              },
               assets: {
                 directory: "./public",
                 binding: "ASSETS",
@@ -93,6 +105,8 @@ jobs:
             fs.writeFileSync("cloud/wrangler.deploy.jsonc", JSON.stringify(cfg, null, 2) + "\n", "utf8");
           '
       - name: Apply D1 schema migration
+        if: env.CLOUDFLARE_API_TOKEN != ''
         run: npx --yes wrangler@4 d1 execute "$CF_D1_DB_NAME" --remote --file=cloud/schema.sql -c cloud/wrangler.deploy.jsonc
       - name: Deploy to Cloudflare Workers (Free Tier)
+        if: env.CLOUDFLARE_API_TOKEN != ''
         run: npx --yes wrangler@4 deploy -c cloud/wrangler.deploy.jsonc

@@ -9,7 +9,7 @@ on:
       - ".github/workflows/android-native-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-native-${{ github.ref }}
@@ -37,17 +37,53 @@ jobs:
           restore-keys: |
             gradle-native-
 
+      - name: Resolve build metadata
+        run: |
+          BUILD=$(grep -oE 'APP_BUILD = "[0-9]+"' js/app.js | head -1 | grep -oE '[0-9]+')
+          BUILD="${BUILD:-dev}"
+          {
+            echo "TALK_BUILD=${BUILD}"
+            echo "TALK_NATIVE_RELEASE_APK=talk-native-${BUILD}-release.apk"
+            echo "TALK_NATIVE_DEBUG_APK=talk-native-${BUILD}-debug.apk"
+          } >> "$GITHUB_ENV"
+
       - name: Run unit tests and assemble Debug + R8 Release APKs
         working-directory: android-native
         run: |
           chmod +x gradlew
           ./gradlew testDebugUnitTest assembleDebug assembleRelease --no-daemon
 
+      - name: Prepare named APK outputs
+        run: |
+          cp android-native/app/build/outputs/apk/release/app-release.apk "${TALK_NATIVE_RELEASE_APK}"
+          cp android-native/app/build/outputs/apk/debug/app-debug.apk "${TALK_NATIVE_DEBUG_APK}"
+
+      - name: Publish Native Android APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="apk-native-latest"
+          TITLE="talk. Native Android APK (latest)"
+          NOTES="Built from ${GITHUB_SHA:0:7} · build ${TALK_BUILD} · Kotlin/Compose native APK · $(date -u +%FT%TZ)"
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "${GITHUB_SHA}" --prerelease --title "$TITLE" --notes "$NOTES"
+          fi
+
+          gh release upload "$TAG" "${TALK_NATIVE_RELEASE_APK}" --clobber
+
+          gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r asset; do
+            if [ "$asset" != "${TALK_NATIVE_RELEASE_APK}" ]; then
+              gh release delete-asset "$TAG" "$asset" -y || true
+            fi
+          done
+
+          gh release edit "$TAG" --prerelease --title "$TITLE" --notes "$NOTES"
+
       - name: Upload Native Android APKs
         uses: actions/upload-artifact@v4
         with:
           name: talk-native-android-apks
           path: |
-            android-native/app/build/outputs/apk/debug/*.apk
-            android-native/app/build/outputs/apk/release/*.apk
+            talk-native-*.apk
           if-no-files-found: error
