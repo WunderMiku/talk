@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">talk.</string>
+    <string name="widget_daily_label">talk. 每日一词</string>
+    <string name="widget_daily_desc">每天一个非贬义精选单词与东西方节日彩蛋</string>
+</resources>

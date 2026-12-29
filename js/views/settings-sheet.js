@@ -937,6 +937,8 @@ export function createSettingsSheet({
     const ghGist = $("#sync-github-gist-id", root);
     const gdClient = $("#sync-gdrive-client-id", root);
     const gdToken = $("#sync-gdrive-token", root);
+    const crUrl = $("#sync-cloudrun-url", root);
+    const crToken = $("#sync-cloudrun-token", root);
     const devName = $("#sync-device-name", root);
     const incReader = $("#sync-include-reader", root);
     const next = normalizeCloudSyncConfig({
@@ -945,6 +947,8 @@ export function createSettingsSheet({
       githubGistId: ghGist ? ghGist.value.trim() : base.githubGistId,
       gdriveClientId: gdClient ? gdClient.value.trim() : base.gdriveClientId,
       gdriveAccessToken: gdToken ? gdToken.value.trim() : base.gdriveAccessToken,
+      cloudRunUrl: crUrl ? crUrl.value.trim() : base.cloudRunUrl,
+      cloudRunToken: crToken ? crToken.value.trim() : base.cloudRunToken,
       deviceName: devName ? (devName.value.trim() || base.deviceName) : base.deviceName,
       includeReader: incReader ? Boolean(incReader.checked) : base.includeReader
     });
@@ -956,9 +960,11 @@ export function createSettingsSheet({
   function cloudSyncCardHtml(draft) {
     const cfg = normalizeCloudSyncConfig(draft?.cloudSync || state.settings?.cloudSync);
     const isGithub = cfg.provider === "github";
+    const isCloudRun = cfg.provider === "cloudrun";
+    const isGdrive = cfg.provider === "gdrive";
     const configured = isCloudSyncConfigured(cfg);
     const showWizard = !configured || syncEditing;
-    const providerLabel = isGithub ? "GitHub" : "Google Drive";
+    const providerLabel = isCloudRun ? "Talk Cloud (GCP)" : isGithub ? "GitHub" : "Google Drive";
     const gdriveClientId = effectiveGdriveClientId(cfg);
     const hasBuiltinGoogle = Boolean(gdriveClientId) && !cfg.gdriveClientId;
     const lastText = cfg.lastSyncAt
@@ -983,7 +989,7 @@ export function createSettingsSheet({
         </div>`;
 
     if (!showWizard) {
-      const tokenExpired = !isGithub && !isGdriveTokenFresh(cfg);
+      const tokenExpired = isGdrive && !isGdriveTokenFresh(cfg);
       return `
       <section class="settings-card cloud-sync-card" id="cloud-sync-card">
         <div class="settings-card-head">
@@ -1018,12 +1024,42 @@ export function createSettingsSheet({
         <div class="sync-cloud-head">
           <strong>在线云同步</strong>
           <div class="level-row compact" role="group" aria-label="云同步渠道">
-            <button class="level-chip${!isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="gdrive" aria-pressed="${!isGithub}">Google Drive</button>
+            <button class="level-chip${isGdrive ? " active" : ""}" type="button" data-action="sync-provider" data-provider="gdrive" aria-pressed="${isGdrive}">Google Drive</button>
             <button class="level-chip${isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="github" aria-pressed="${isGithub}">GitHub</button>
+            <button class="level-chip${isCloudRun ? " active" : ""}" type="button" data-action="sync-provider" data-provider="cloudrun" aria-pressed="${isCloudRun}">Talk Cloud</button>
           </div>
         </div>
 
-        ${isGithub ? `
+        ${isCloudRun ? `
+          <ol class="sync-wizard">
+            <li class="sync-step">
+              <span class="sync-step-num">1</span>
+              <div class="sync-step-body">
+                <strong>填写 Google Cloud Run 服务地址</strong>
+                <input id="sync-cloudrun-url" type="url" autocomplete="off" placeholder="https://talk-cloud-xxx.run.app" value="${attr(cfg.cloudRunUrl)}" />
+              </div>
+            </li>
+            <li class="sync-step">
+              <span class="sync-step-num">2</span>
+              <div class="sync-step-body">
+                <strong>设置你的跨端空间口令（≥ 8 位）</strong>
+                <input id="sync-cloudrun-token" type="password" autocomplete="off" placeholder="与原生 Android / 其他设备保持一致…" value="${attr(cfg.cloudRunToken)}" />
+              </div>
+            </li>
+          </ol>
+          <div class="cache-actions sync-actions-row">
+            <button class="btn btn-primary cache-action-btn" type="button" data-action="cloud-sync-test" ${syncBusy ? "disabled" : ""}>${syncBusy ? "连接中…" : "连接云同步"}</button>
+          </div>
+          <details class="sync-more">
+            <summary>更多选项</summary>
+            <div class="sync-fields">
+              <label class="sync-field">
+                <span>设备名称</span>
+                <input id="sync-device-name" type="text" autocomplete="off" value="${attr(cfg.deviceName)}" />
+              </label>
+            </div>
+          </details>
+        ` : isGithub ? `
           <ol class="sync-wizard">
             <li class="sync-step">
               <span class="sync-step-num">1</span>
@@ -2100,7 +2136,8 @@ export function createSettingsSheet({
     },
     "sync-provider"({ event, target }) {
       event.preventDefault();
-      const nextProvider = target.dataset.provider === "gdrive" ? "gdrive" : "github";
+      const raw = target.dataset.provider;
+      const nextProvider = raw === "gdrive" ? "gdrive" : raw === "cloudrun" ? "cloudrun" : "github";
       const cfg = readCloudSyncDraft();
       if (cfg.provider === nextProvider) return;
       cfg.provider = nextProvider;

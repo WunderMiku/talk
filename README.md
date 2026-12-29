@@ -190,6 +190,13 @@ python3 -m http.server 8080
   npm run android:sync      # 前端改动后同步到 Android 工程
   ```
 
+### 现代原生 Android 与 Google Cloud Run / Firestore（`feat/modern-android-cloud`）
+
+- **`android-native/`**：全新 **Kotlin 2.0 + Jetpack Compose Material 3 + Room SQLite (WAL) + OkHttp HTTP/2 + Glance Widget + R8 全量优化** 原生工程链，内置 120Hz `graphicsLayer` 逐字活版动效（单词与意群共用）与非线性物理滑卡。
+- **`cloud/` + `Dockerfile`**：面向 **Google Cloud 免费层** 的 **Cloud Run (Hono + TypeScript) + Cloud Firestore Native** 后端，支持分片快照无损合并、`ETag 304` 极省读额度、增量 `rev` 同步、OpenAI/Claude/Gemini SSE 代理、SSRF 安全 RSS 全文抓取与静态前端托管。
+- **Web 同步集成**：**设置 → 数据 → 在线云同步** 新增 **Talk Cloud**（`cloudrun`）渠道，Token 同样经 AES-256-GCM 封存。
+- 完整架构图与一键部署步骤请见 [**docs/CLOUD_AND_NATIVE_ANDROID.md**](docs/CLOUD_AND_NATIVE_ANDROID.md)。
+
 ---
 
 ## 项目结构

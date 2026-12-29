@@ -1,0 +1,73 @@
+name: Deploy Talk Cloud (Google Cloud Run)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/modern-android-cloud]
+    paths:
+      - "cloud/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "index.html"
+      - "css/**"
+      - "js/**"
+      - "fonts/**"
+      - "vendor/**"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  test-cloud:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify web shell & docs sync
+        run: npm run check:shell
+      - name: Install cloud backend deps
+        run: npm --prefix cloud install --no-audit --no-fund
+      - name: Test & compile Cloud Run backend
+        run: |
+          npm --prefix cloud test
+          npm --prefix cloud run build
+
+  deploy-cloud-run:
+    needs: test-cloud
+    if: vars.GCP_PROJECT_ID != '' && secrets.GCP_WIF_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (Keyless WIF)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Cloud Run
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'talk-cloud' }}
+        run: |
+          gcloud run deploy "$CLOUD_RUN_SERVICE" \
+            --source . \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --platform managed \
+            --allow-unauthenticated \
+            --memory 256Mi \
+            --cpu 1 \
+            --min-instances 0 \
+            --max-instances 3 \
+            --concurrency 80 \
+            --cpu-boost \
+            --port 8080 \
+            --set-env-vars "NODE_ENV=production,STORAGE_BACKEND=firestore,GOOGLE_CLOUD_PROJECT=${GCP_PROJECT_ID}"

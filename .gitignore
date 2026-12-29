@@ -14,3 +14,12 @@ secrets/
 /android/
 
 .local-keys/
+
+# Modern Native Android & Google Cloud Run backend build outputs
+android-native/.gradle/
+android-native/build/
+android-native/app/build/
+android-native/local.properties
+cloud/dist/
+cloud/node_modules/
+cloud/.data/

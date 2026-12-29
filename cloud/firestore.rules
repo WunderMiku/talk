@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// All Firestore access goes through the Cloud Run backend service account
+// (which validates bearer space tokens and isolates users/{uid}/* namespaces).
+// Direct untrusted browser/client access to Firestore is denied by default.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

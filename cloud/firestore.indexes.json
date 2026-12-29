@@ -1,0 +1,12 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "words",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "rev", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

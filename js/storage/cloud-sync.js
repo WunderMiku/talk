@@ -1437,6 +1437,9 @@ export function isGdriveTokenFresh(cfg, now = Date.now()) {
 
 export function isCloudSyncConfigured(cfg) {
   const norm = normalizeCloudSyncConfig(cfg);
+  if (norm.provider === "cloudrun") {
+    return Boolean(norm.cloudRunUrl.trim() && norm.cloudRunToken.trim().length >= 8);
+  }
   return norm.provider === "gdrive"
     ? Boolean(norm.gdriveAccessToken.trim() || norm.gdriveAuthorized)
     : Boolean(norm.githubToken.trim());
@@ -1450,6 +1453,12 @@ export function isCloudSyncConfigured(cfg) {
  */
 export function cloudSyncBadgeState(cfg, now = Date.now()) {
   const norm = normalizeCloudSyncConfig(cfg);
+  if (norm.provider === "cloudrun") {
+    if (!norm.cloudRunUrl.trim() || norm.cloudRunToken.trim().length < 8) {
+      return { visible: false, status: "none", provider: "cloudrun", label: "" };
+    }
+    return { visible: true, status: "active", provider: "cloudrun", label: "云同步在线 · Talk Cloud" };
+  }
   if (norm.provider === "github") {
     if (!norm.githubToken.trim()) return { visible: false, status: "none", provider: "github", label: "" };
     return { visible: true, status: "active", provider: "github", label: "云同步就绪 · GitHub" };
@@ -1464,20 +1473,44 @@ export function cloudSyncBadgeState(cfg, now = Date.now()) {
   return { visible: true, status: "expired", provider: "gdrive", label: "云同步已暂停 · 点此 1 秒续期" };
 }
 
+export function defaultCloudRunUrl() {
+  if (typeof window === "undefined" || !window.location) return "";
+  const { protocol, hostname, origin } = window.location;
+  if ((protocol === "https:" || protocol === "http:") && hostname && !/github\.io$/i.test(hostname) && hostname !== "localhost" && hostname !== "127.0.0.1") {
+    return origin;
+  }
+  return "";
+}
+
+function cleanCloudRunBaseUrl(raw) {
+  const cleaned = String(raw || "").trim().replace(/\/+$/, "");
+  if (!cleaned) return "";
+  if (!/^https?:\/\//i.test(cleaned)) return "";
+  return cleaned;
+}
+
 export function normalizeCloudSyncConfig(raw) {
   const base = raw && typeof raw === "object" ? raw : {};
   const rawClientId = String(base.gdriveClientId || "").trim();
   const gdriveClientId = (BUILTIN_GDRIVE_CLIENT_ID && (!isValidGdriveClientId(rawClientId) || rawClientId === BUILTIN_GDRIVE_CLIENT_ID))
     ? ""
     : rawClientId;
+  const provider = base.provider === "gdrive"
+    ? "gdrive"
+    : base.provider === "cloudrun"
+      ? "cloudrun"
+      : "github";
   return {
-    provider: base.provider === "gdrive" ? "gdrive" : "github",
+    provider,
     githubToken: String(base.githubToken || ""),
     githubGistId: String(base.githubGistId || ""),
     gdriveClientId,
     gdriveAccessToken: String(base.gdriveAccessToken || ""),
     gdriveTokenExpiresAt: Number(base.gdriveTokenExpiresAt) || 0,
     gdriveAuthorized: Boolean(base.gdriveAuthorized || base.gdriveAccessToken),
+    cloudRunUrl: cleanCloudRunBaseUrl(base.cloudRunUrl || defaultCloudRunUrl()),
+    cloudRunToken: String(base.cloudRunToken || ""),
+    cloudRunEtag: String(base.cloudRunEtag || ""),
     deviceName: String(base.deviceName || "").trim() || detectDefaultDeviceName(),
     includeReader: base.includeReader !== false,
     lastSyncAt: Number(base.lastSyncAt) || 0,
@@ -1485,17 +1518,95 @@ export function normalizeCloudSyncConfig(raw) {
   };
 }
 
+function cloudRunHeaders(token, extra = {}) {
+  return {
+    authorization: `Bearer ${String(token || "").trim()}`,
+    "content-type": "application/json",
+    ...extra
+  };
+}
+
+export async function cloudRunTestConnection(cfg) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  if (!norm.cloudRunUrl) throw new Error("请先填写 Talk Cloud 服务地址（https://...）");
+  if (norm.cloudRunToken.trim().length < 8) throw new Error("空间口令至少需要 8 个字符");
+  const res = await fetch(`${norm.cloudRunUrl}/api/v1/ping`, {
+    method: "GET",
+    headers: cloudRunHeaders(norm.cloudRunToken)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || `Talk Cloud HTTP ${res.status}`);
+  }
+  return {
+    account: `Talk Cloud · ${data.backend || "firestore"}`,
+    etag: data.etag || "",
+    rev: Number(data.rev) || 0,
+    remoteMeta: data.updatedAt ? { exportedAt: data.updatedAt, deviceName: "Talk Cloud", wordCount: 0, cacheCount: 0 } : null
+  };
+}
+
+export async function cloudRunPullSnapshot(cfg) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  if (!norm.cloudRunUrl) throw new Error("请先填写 Talk Cloud 服务地址");
+  if (norm.cloudRunToken.trim().length < 8) throw new Error("空间口令至少需要 8 个字符");
+  const extraHeaders = norm.cloudRunEtag ? { "If-None-Match": norm.cloudRunEtag } : {};
+  const res = await fetch(`${norm.cloudRunUrl}/api/v1/sync/snapshot`, {
+    method: "GET",
+    headers: cloudRunHeaders(norm.cloudRunToken, extraHeaders)
+  });
+  if (res.status === 304) {
+    return { notModified: true, etag: res.headers.get("etag") || norm.cloudRunEtag, snapshot: null };
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || `Talk Cloud 拉取失败（HTTP ${res.status}）`);
+  }
+  return {
+    notModified: false,
+    etag: res.headers.get("etag") || data.etag || "",
+    rev: Number(data.rev) || 0,
+    snapshot: data.snapshot || null
+  };
+}
+
+export async function cloudRunPushSnapshot(cfg, snapshot) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  if (!norm.cloudRunUrl) throw new Error("请先填写 Talk Cloud 服务地址");
+  if (norm.cloudRunToken.trim().length < 8) throw new Error("空间口令至少需要 8 个字符");
+  const res = await fetch(`${norm.cloudRunUrl}/api/v1/sync/snapshot`, {
+    method: "PUT",
+    headers: cloudRunHeaders(norm.cloudRunToken),
+    body: JSON.stringify({
+      deviceName: norm.deviceName,
+      snapshot
+    })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || `Talk Cloud 推送失败（HTTP ${res.status}）`);
+  }
+  return {
+    etag: res.headers.get("etag") || data.etag || "",
+    rev: Number(data.rev) || 0,
+    updatedAt: Number(data.updatedAt) || Date.now()
+  };
+}
+
 export async function testCloudConnection(cfg) {
   const norm = normalizeCloudSyncConfig(cfg);
+  if (norm.provider === "cloudrun") return cloudRunTestConnection(norm);
   return norm.provider === "gdrive" ? gdriveTestConnection(norm) : githubTestConnection(norm);
 }
 
 export async function pullCloudSnapshot(cfg) {
   const norm = normalizeCloudSyncConfig(cfg);
+  if (norm.provider === "cloudrun") return cloudRunPullSnapshot(norm);
   return norm.provider === "gdrive" ? gdrivePullSnapshot(norm) : githubPullSnapshot(norm);
 }
 
 export async function pushCloudSnapshot(cfg, snapshot) {
   const norm = normalizeCloudSyncConfig(cfg);
+  if (norm.provider === "cloudrun") return cloudRunPushSnapshot(norm, snapshot);
   return norm.provider === "gdrive" ? gdrivePushSnapshot(norm, snapshot) : githubPushSnapshot(norm, snapshot);
 }

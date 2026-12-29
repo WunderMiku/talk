@@ -101,6 +101,7 @@ export async function unlockSettingsKeys(settings, activeProfileFn) {
   if (settings.cloudSync && typeof settings.cloudSync === "object") {
     settings.cloudSync.githubToken = await unsealText(settings.cloudSync.githubToken);
     settings.cloudSync.gdriveAccessToken = await unsealText(settings.cloudSync.gdriveAccessToken);
+    settings.cloudSync.cloudRunToken = await unsealText(settings.cloudSync.cloudRunToken);
   }
   const active = typeof activeProfileFn === "function" ? activeProfileFn(settings) : null;
   if (active) settings.apiKey = active.apiKey || "";

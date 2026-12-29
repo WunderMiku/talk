@@ -1,0 +1,161 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { computeWeakEtag, SYNC_SCHEMA_VERSION, type SyncSnapshot } from "../services/sync-merge.js";
+import type { DeltaWordRecord, SnapshotMeta, StoredSnapshot, TalkRepository } from "./repository.js";
+
+interface PersistedSpace {
+  rev: number;
+  etag: string;
+  updatedAt: number;
+  deviceName: string;
+  snapshot: SyncSnapshot | null;
+  words: Record<string, DeltaWordRecord>;
+}
+
+/**
+ * Local development & unit test repository matching FirestoreRepository semantics.
+ * Uses atomic temp-file rename in "file" mode to prevent truncated JSON on crash.
+ */
+export class LocalRepository implements TalkRepository {
+  readonly kind: "file" | "memory";
+  private readonly spaces = new Map<string, PersistedSpace>();
+  private writeChain: Promise<void> = Promise.resolve();
+
+  constructor(
+    mode: "file" | "memory",
+    private readonly dataDir = ""
+  ) {
+    this.kind = mode;
+  }
+
+  private spaceFile(uid: string): string {
+    const safe = uid.replace(/[^a-zA-Z0-9_-]/g, "_");
+    return path.join(this.dataDir, `${safe}.json`);
+  }
+
+  private async loadSpace(uid: string): Promise<PersistedSpace> {
+    const cached = this.spaces.get(uid);
+    if (cached) return cached;
+    if (this.kind === "file" && this.dataDir) {
+      try {
+        const raw = await fs.readFile(this.spaceFile(uid), "utf8");
+        const parsed = JSON.parse(raw) as PersistedSpace;
+        if (parsed && typeof parsed === "object") {
+          const normalized: PersistedSpace = {
+            rev: Number(parsed.rev) || 0,
+            etag: String(parsed.etag || computeWeakEtag({ empty: true, uid })),
+            updatedAt: Number(parsed.updatedAt) || 0,
+            deviceName: String(parsed.deviceName || ""),
+            snapshot: parsed.snapshot || null,
+            words: parsed.words && typeof parsed.words === "object" ? parsed.words : {}
+          };
+          this.spaces.set(uid, normalized);
+          return normalized;
+        }
+      } catch {
+        // Missing or unreadable file -> initialize empty space
+      }
+    }
+    const fresh: PersistedSpace = {
+      rev: 0,
+      etag: computeWeakEtag({ empty: true, rev: 0 }),
+      updatedAt: 0,
+      deviceName: "",
+      snapshot: null,
+      words: {}
+    };
+    this.spaces.set(uid, fresh);
+    return fresh;
+  }
+
+  private async persistSpace(uid: string, space: PersistedSpace): Promise<void> {
+    this.spaces.set(uid, space);
+    if (this.kind !== "file" || !this.dataDir) return;
+    this.writeChain = this.writeChain.then(async () => {
+      await fs.mkdir(this.dataDir, { recursive: true });
+      const target = this.spaceFile(uid);
+      const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+      await fs.writeFile(tmp, JSON.stringify(space), "utf8");
+      await fs.rename(tmp, target);
+    });
+    await this.writeChain;
+  }
+
+  async getSnapshotMeta(uid: string): Promise<SnapshotMeta> {
+    const space = await this.loadSpace(uid);
+    return {
+      rev: space.rev,
+      etag: space.etag,
+      updatedAt: space.updatedAt,
+      deviceName: space.deviceName
+    };
+  }
+
+  async getSnapshot(uid: string): Promise<StoredSnapshot> {
+    const space = await this.loadSpace(uid);
+    return {
+      rev: space.rev,
+      etag: space.etag,
+      updatedAt: space.updatedAt,
+      deviceName: space.deviceName,
+      snapshot: space.snapshot
+    };
+  }
+
+  async putSnapshot(uid: string, snapshot: SyncSnapshot, deviceName = ""): Promise<SnapshotMeta> {
+    const space = await this.loadSpace(uid);
+    const rev = space.rev + 1;
+    const updatedAt = Date.now();
+    const normalized: SyncSnapshot = {
+      ...snapshot,
+      version: SYNC_SCHEMA_VERSION,
+      updatedAt,
+      deviceName: deviceName || snapshot.deviceName || space.deviceName || "talk-client"
+    };
+    const etag = computeWeakEtag({ rev, snapshot: normalized });
+    const next: PersistedSpace = {
+      ...space,
+      rev,
+      etag,
+      updatedAt,
+      deviceName: normalized.deviceName || "",
+      snapshot: normalized
+    };
+    await this.persistSpace(uid, next);
+    return { rev, etag, updatedAt, deviceName: next.deviceName };
+  }
+
+  async upsertWords(
+    uid: string,
+    words: Array<{ key: string; deleted?: boolean; updatedAt?: number; data: Record<string, unknown> }>
+  ): Promise<{ rev: number; count: number }> {
+    const space = await this.loadSpace(uid);
+    let rev = space.rev;
+    const nextWords = { ...space.words };
+    let count = 0;
+    for (const item of words) {
+      const cleanKey = String(item.key || "").trim().toLowerCase();
+      if (!cleanKey) continue;
+      rev += 1;
+      nextWords[cleanKey] = {
+        key: cleanKey,
+        rev,
+        updatedAt: Number(item.updatedAt) || Date.now(),
+        deleted: Boolean(item.deleted),
+        data: item.data || {}
+      };
+      count += 1;
+    }
+    await this.persistSpace(uid, { ...space, rev, words: nextWords, updatedAt: Date.now() });
+    return { rev, count };
+  }
+
+  async getWordsSince(uid: string, sinceRev: number, limit = 200): Promise<{ rev: number; items: DeltaWordRecord[] }> {
+    const space = await this.loadSpace(uid);
+    const items = Object.values(space.words)
+      .filter((w) => w.rev > sinceRev)
+      .sort((a, b) => a.rev - b.rev)
+      .slice(0, Math.max(1, Math.min(500, limit)));
+    return { rev: space.rev, items };
+  }
+}

@@ -301,4 +301,51 @@ suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_0
     t.expect(merged.readPos.b).toBe(2);
     t.expect(mergeDocExtras({ docHash: "d" }, {}, {}).marks).toBe(undefined);
   });
+
+  s.test("Talk Cloud (GCP) sync provider normalizes config, shows badge, and supports ETag 304 pull/push", async (_state, t) => {
+    const mod = await import("../../js/storage/cloud-sync.js");
+    const cfg = mod.normalizeCloudSyncConfig({
+      provider: "cloudrun",
+      cloudRunUrl: "https://talk-cloud.example.run.app///",
+      cloudRunToken: "space-secret-token-99",
+      cloudRunEtag: 'W/"abc123"'
+    });
+    t.expect(cfg.provider).toBe("cloudrun");
+    t.expect(cfg.cloudRunUrl).toBe("https://talk-cloud.example.run.app");
+    t.expect(mod.isCloudSyncConfigured(cfg)).toBe(true);
+    t.expect(mod.cloudSyncBadgeState(cfg)).toEqual({
+      visible: true,
+      status: "active",
+      provider: "cloudrun",
+      label: "云同步在线 · Talk Cloud"
+    });
+
+    const prevFetch = globalThis.fetch;
+    const calls = [];
+    globalThis.fetch = async (url, init = {}) => {
+      calls.push({ url: String(url), method: init.method || "GET", headers: init.headers || {} });
+      if (String(url).endsWith("/api/v1/ping")) {
+        return new Response(JSON.stringify({ ok: true, backend: "firestore", rev: 2, etag: 'W/"r2"', updatedAt: 123 }), { status: 200 });
+      }
+      if (init.method === "PUT") {
+        return new Response(JSON.stringify({ ok: true, rev: 3, etag: 'W/"r3"', updatedAt: 456 }), { status: 200 });
+      }
+      if (init.headers?.["If-None-Match"] === 'W/"abc123"') {
+        return new Response(null, { status: 304, headers: { etag: 'W/"abc123"' } });
+      }
+      return new Response(JSON.stringify({ ok: true, rev: 3, etag: 'W/"r3"', snapshot: { version: 1 } }), { status: 200 });
+    };
+    try {
+      const ping = await mod.testCloudConnection(cfg);
+      t.expect(ping.account).toContain("Talk Cloud");
+      const pull304 = await mod.pullCloudSnapshot(cfg);
+      t.expect(pull304.notModified).toBe(true);
+      const pushed = await mod.pushCloudSnapshot(cfg, { version: 1 });
+      t.expect(pushed.rev).toBe(3);
+      t.expect(calls[1].headers["If-None-Match"]).toBe('W/"abc123"');
+      t.expect(calls[2].headers.authorization).toBe("Bearer space-secret-token-99");
+    } finally {
+      globalThis.fetch = prevFetch;
+    }
+  });
 });
