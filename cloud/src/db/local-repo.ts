@@ -4,6 +4,8 @@ import { computeWeakEtag, SYNC_SCHEMA_VERSION, type SyncSnapshot } from "../serv
 import type {
   DeltaWordRecord,
   SnapshotMeta,
+  StoredOAuthToken,
+  StoredSession,
   StoredSnapshot,
   StoredVaultProfile,
   TalkRepository
@@ -25,6 +27,8 @@ interface PersistedSpace {
 export class LocalRepository implements TalkRepository {
   readonly kind: "file" | "memory";
   private readonly spaces = new Map<string, PersistedSpace>();
+  private readonly sessions = new Map<string, StoredSession>();
+  private readonly oauthTokens = new Map<string, StoredOAuthToken>();
   private writeChain: Promise<void> = Promise.resolve();
 
   constructor(
@@ -191,5 +195,49 @@ export class LocalRepository implements TalkRepository {
     delete nextProfiles[id];
     await this.persistSpace(uid, { ...space, vaultProfiles: nextProfiles });
     return true;
+  }
+
+  async createSession(session: StoredSession): Promise<void> {
+    this.sessions.set(session.tokenHash, { ...session });
+  }
+
+  async getSession(tokenHash: string): Promise<StoredSession | null> {
+    const s = this.sessions.get(tokenHash);
+    return s ? { ...s } : null;
+  }
+
+  async touchSession(tokenHash: string, lastUsedAt: number, expiresAt: number): Promise<void> {
+    const s = this.sessions.get(tokenHash);
+    if (s) {
+      this.sessions.set(tokenHash, { ...s, lastUsedAt, expiresAt });
+    }
+  }
+
+  async deleteSession(tokenHash: string): Promise<boolean> {
+    return this.sessions.delete(tokenHash);
+  }
+
+  async deleteUserSessions(uid: string): Promise<number> {
+    let removed = 0;
+    for (const [k, v] of this.sessions.entries()) {
+      if (v.uid === uid) {
+        this.sessions.delete(k);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
+  async getOAuthToken(uid: string): Promise<StoredOAuthToken | null> {
+    const t = this.oauthTokens.get(uid);
+    return t ? { ...t } : null;
+  }
+
+  async upsertOAuthToken(token: StoredOAuthToken): Promise<void> {
+    this.oauthTokens.set(token.uid, { ...token });
+  }
+
+  async deleteOAuthToken(uid: string): Promise<boolean> {
+    return this.oauthTokens.delete(uid);
   }
 }

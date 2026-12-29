@@ -53,7 +53,15 @@
     const sync = cfg?.cloudSync && typeof cfg.cloudSync === "object" ? cfg.cloudSync : null;
     const profileId = String(cfg?.cloudVaultProfileId || sync?.cloudRunVaultProfileId || "").trim();
     const url = String(cfg?.cloudRunUrl || sync?.cloudRunUrl || "").trim().replace(/\/+$/, "");
-    const bearer = String(cfg?.cloudRunIdToken || sync?.cloudRunIdToken || cfg?.cloudRunToken || sync?.cloudRunToken || "").trim();
+    const bearer = String(
+      cfg?.cloudRunSessionToken ||
+      sync?.cloudRunSessionToken ||
+      cfg?.cloudRunIdToken ||
+      sync?.cloudRunIdToken ||
+      cfg?.cloudRunToken ||
+      sync?.cloudRunToken ||
+      ""
+    ).trim();
     if (!profileId || !/^https?:\/\//i.test(url) || bearer.length < 8) return null;
     return { profileId, url, bearer };
   }

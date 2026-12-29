@@ -81,21 +81,35 @@ echo "==> 4/5 Applying D1 schema & deploying Worker + Static Assets..."
 npx --yes wrangler@4 d1 execute "$DB_NAME" --remote --file="$SCRIPT_DIR/schema.sql" -c "$DEPLOY_CFG"
 npx --yes wrangler@4 deploy -c "$DEPLOY_CFG"
 
-echo "==> 5/5 Ensuring TALK_VAULT_MASTER_KEY exists in Cloudflare Workers Secrets..."
+echo "==> 5/5 Ensuring TALK_VAULT_MASTER_KEY & GOOGLE_OAUTH_CLIENT_SECRET in Cloudflare Workers Secrets..."
 SECRET_LIST="$(npx --yes wrangler@4 secret list -c "$DEPLOY_CFG" 2>/dev/null || echo '[]')"
-HAS_VAULT_KEY="$(node -e '
-  const raw = process.argv[1] || "[]";
-  try {
-    const arr = JSON.parse(raw);
-    console.log(arr.some((s) => s.name === "TALK_VAULT_MASTER_KEY") ? "yes" : "no");
-  } catch { console.log("no"); }
-' "$SECRET_LIST")"
+has_secret() {
+  node -e '
+    const raw = process.argv[1] || "[]";
+    const name = process.argv[2];
+    try {
+      const arr = JSON.parse(raw);
+      console.log(arr.some((s) => s.name === name) ? "yes" : "no");
+    } catch { console.log("no"); }
+  ' "$SECRET_LIST" "$1"
+}
 
-if [[ "$HAS_VAULT_KEY" != "yes" ]]; then
+if [[ "$(has_secret TALK_VAULT_MASTER_KEY)" != "yes" ]]; then
   echo "    Generating random 256-bit TALK_VAULT_MASTER_KEY directly into Cloudflare Workers Secrets..."
   openssl rand -hex 32 | tr -d '\n' | npx --yes wrangler@4 secret put TALK_VAULT_MASTER_KEY -c "$DEPLOY_CFG"
 else
   echo "    TALK_VAULT_MASTER_KEY already exists in Workers Secrets (preserving existing key)."
+fi
+
+if [[ -n "${GOOGLE_OAUTH_CLIENT_SECRET:-}" ]]; then
+  echo "    Uploading GOOGLE_OAUTH_CLIENT_SECRET into Cloudflare Workers Secrets..."
+  printf '%s' "$GOOGLE_OAUTH_CLIENT_SECRET" | npx --yes wrangler@4 secret put GOOGLE_OAUTH_CLIENT_SECRET -c "$DEPLOY_CFG"
+elif [[ "$(has_secret GOOGLE_OAUTH_CLIENT_SECRET)" != "yes" ]]; then
+  echo "    Note: GOOGLE_OAUTH_CLIENT_SECRET not set yet."
+  echo "          To enable zero-expiry Google Drive auto-renewal, run:"
+  echo "            npx --yes wrangler@4 secret put GOOGLE_OAUTH_CLIENT_SECRET -c cloud/wrangler.deploy.jsonc"
+else
+  echo "    GOOGLE_OAUTH_CLIENT_SECRET already exists in Workers Secrets."
 fi
 
 echo ""
@@ -108,5 +122,7 @@ if [[ -n "$OWNER_EMAILS" ]]; then
   echo "    Variables: ALLOWED_GOOGLE_EMAILS=$OWNER_EMAILS"
 fi
 echo "    Secrets:   CLOUDFLARE_API_TOKEN=<Workers Scripts Edit + D1 Edit token>"
-echo "  Then add your *.workers.dev URL to Google OAuth Authorized JS Origins."
+echo "  In Google OAuth Client settings, add:"
+echo "    Authorized JS Origin:    https://<worker>.<subdomain>.workers.dev"
+echo "    Authorized Redirect URI: https://<worker>.<subdomain>.workers.dev/api/v1/auth/google/callback"
 echo "====================================================================="

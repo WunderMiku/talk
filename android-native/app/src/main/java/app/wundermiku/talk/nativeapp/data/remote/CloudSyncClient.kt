@@ -33,6 +33,14 @@ class CloudSyncClient(
 
     private fun cleanBase(url: String): String = url.trim().trimEnd('/')
 
+    fun buildGoogleAuthStartUrl(baseUrl: String, returnTo: String = "talknative://oauth-callback", wantDrive: Boolean = true): String {
+        val clean = cleanBase(baseUrl)
+        require(clean.startsWith("http://") || clean.startsWith("https://")) { "请输入合法的 Talk Cloud 地址（https://...）" }
+        val encodedReturn = URLEncoder.encode(returnTo, "UTF-8")
+        val driveFlag = if (wantDrive) "1" else "0"
+        return "$clean/api/v1/auth/google/start?drive=$driveFlag&return_to=$encodedReturn"
+    }
+
     suspend fun ping(baseUrl: String, token: String): CloudPingResult = withContext(Dispatchers.IO) {
         val clean = cleanBase(baseUrl)
         require(clean.startsWith("http://") || clean.startsWith("https://")) { "请输入合法的 Talk Cloud 地址（https://...）" }

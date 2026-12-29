@@ -49,6 +49,8 @@ jobs:
       ALLOWED_GOOGLE_EMAILS: ${{ vars.ALLOWED_GOOGLE_EMAILS }}
       GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID || '452409388184-5dd7n8uaqdn3jsrdofsevftp2ihgtq3u.apps.googleusercontent.com' }}
       ALLOW_SPACE_TOKEN_FALLBACK: ${{ vars.ALLOW_SPACE_TOKEN_FALLBACK }}
+      TALK_SESSION_TTL_DAYS: ${{ vars.TALK_SESSION_TTL_DAYS }}
+      OAUTH_RETURN_ORIGINS: ${{ vars.OAUTH_RETURN_ORIGINS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -86,6 +88,8 @@ jobs:
             };
             if (process.env.ALLOWED_GOOGLE_EMAILS) cfg.vars.ALLOWED_GOOGLE_EMAILS = process.env.ALLOWED_GOOGLE_EMAILS;
             if (process.env.ALLOW_SPACE_TOKEN_FALLBACK) cfg.vars.ALLOW_SPACE_TOKEN_FALLBACK = process.env.ALLOW_SPACE_TOKEN_FALLBACK;
+            if (process.env.TALK_SESSION_TTL_DAYS) cfg.vars.TALK_SESSION_TTL_DAYS = process.env.TALK_SESSION_TTL_DAYS;
+            if (process.env.OAUTH_RETURN_ORIGINS) cfg.vars.OAUTH_RETURN_ORIGINS = process.env.OAUTH_RETURN_ORIGINS;
             fs.writeFileSync("cloud/wrangler.deploy.jsonc", JSON.stringify(cfg, null, 2) + "\n", "utf8");
           '
       - name: Apply D1 schema migration

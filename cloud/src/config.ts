@@ -17,8 +17,11 @@ export interface AppConfig {
   rateLimitPerMinute: number;
   allowPrivateUpstream: boolean;
   googleOauthClientIds: string[];
+  googleOauthClientSecret: string;
   allowedGoogleEmails: string[];
   allowSpaceTokenFallback: boolean;
+  sessionTtlDays: number;
+  oauthReturnOrigins: string[];
   vaultMasterKey: string;
   defaultLlmProvider: "openai" | "anthropic" | "google";
   defaultLlmBaseUrl: string;
@@ -89,8 +92,11 @@ export function loadConfigFromRecord(env: Record<string, string | undefined>): A
     rateLimitPerMinute: parseIntEnv(env.RATE_LIMIT_PER_MINUTE, 120, 1),
     allowPrivateUpstream: parseBoolEnv(env.ALLOW_PRIVATE_UPSTREAM, false),
     googleOauthClientIds,
+    googleOauthClientSecret: (env.GOOGLE_OAUTH_CLIENT_SECRET || "").trim(),
     allowedGoogleEmails,
     allowSpaceTokenFallback,
+    sessionTtlDays: Math.min(365, parseIntEnv(env.TALK_SESSION_TTL_DAYS, 90, 1)),
+    oauthReturnOrigins: parseCsvEnv(env.OAUTH_RETURN_ORIGINS),
     vaultMasterKey: (env.TALK_VAULT_MASTER_KEY || "").trim(),
     defaultLlmProvider,
     defaultLlmBaseUrl: (env.TALK_DEFAULT_LLM_BASE_URL || "").trim(),

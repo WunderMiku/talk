@@ -427,7 +427,9 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
       ...(normalized.profiles || []).map((profile) => profile.apiKey),
       cloudSyncRaw?.githubToken,
       cloudSyncRaw?.gdriveAccessToken,
-      cloudSyncRaw?.cloudRunToken
+      cloudSyncRaw?.cloudRunToken,
+      cloudSyncRaw?.cloudRunIdToken,
+      cloudSyncRaw?.cloudRunSessionToken
     ];
     storedKeysPlain = activeKeys.some(
       (value) => typeof value === "string" && value.trim() && !value.startsWith(SEAL_PREFIX)
@@ -500,6 +502,7 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
       snapshot.cloudSync.gdriveAccessToken = await sealKey(snapshot.cloudSync.gdriveAccessToken);
       snapshot.cloudSync.cloudRunToken = await sealKey(snapshot.cloudSync.cloudRunToken);
       snapshot.cloudSync.cloudRunIdToken = await sealKey(snapshot.cloudSync.cloudRunIdToken);
+      snapshot.cloudSync.cloudRunSessionToken = await sealKey(snapshot.cloudSync.cloudRunSessionToken);
     }
     return snapshot;
   }

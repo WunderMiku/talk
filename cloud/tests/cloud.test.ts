@@ -574,6 +574,7 @@ describe("talk-cloud backend", () => {
       "db/d1-repo.ts",
       "middleware/auth.ts",
       "services/google-auth.ts",
+      "services/google-oauth.ts",
       "services/llm-proxy.ts",
       "services/rss-proxy.ts",
       "services/ssrf.ts",
@@ -636,5 +637,218 @@ describe("talk-cloud backend", () => {
       env
     );
     assert.equal(notMod.status, 304);
+  });
+
+  it("Google OAuth Code Flow mints 90-day revocable session, seals refresh_token in D1, and silently renews Drive access_token", async () => {
+    const { jwk, signJwt } = createTestRsaKeypair();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const clientId = "oauth-test-client.apps.googleusercontent.com";
+    const ownerJwt = signJwt({
+      iss: "https://accounts.google.com",
+      aud: clientId,
+      sub: "777888999",
+      email: "owner@gmail.com",
+      email_verified: true,
+      name: "Talk Owner",
+      exp: nowSec + 3600
+    });
+    const strangerJwt = signJwt({
+      iss: "https://accounts.google.com",
+      aud: clientId,
+      sub: "111222333",
+      email: "stranger@gmail.com",
+      email_verified: true,
+      name: "Stranger",
+      exp: nowSec + 3600
+    });
+
+    let refreshHits = 0;
+    let forceInvalidGrant = false;
+    const mockGoogleServer = http.createServer((req, res) => {
+      if (req.url === "/token" && req.method === "POST") {
+        let body = "";
+        req.on("data", (chunk) => (body += chunk));
+        req.on("end", () => {
+          const params = new URLSearchParams(body);
+          const grantType = params.get("grant_type");
+          assert.equal(params.get("client_secret"), "GOCSPX-test-secret-123");
+          if (grantType === "authorization_code") {
+            const code = params.get("code");
+            const idToken = code === "stranger-code" ? strangerJwt : ownerJwt;
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(
+              JSON.stringify({
+                id_token: idToken,
+                access_token: "ya29.initial-drive-token",
+                refresh_token: "1//0g-super-secret-refresh-token",
+                expires_in: 3599,
+                scope: "openid email profile https://www.googleapis.com/auth/drive.appdata"
+              })
+            );
+            return;
+          }
+          if (grantType === "refresh_token") {
+            refreshHits += 1;
+            assert.equal(params.get("refresh_token"), "1//0g-super-secret-refresh-token");
+            if (forceInvalidGrant) {
+              res.writeHead(400, { "content-type": "application/json" });
+              res.end(JSON.stringify({ error: "invalid_grant", error_description: "Token has been expired or revoked." }));
+              return;
+            }
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(
+              JSON.stringify({
+                access_token: `ya29.renewed-token-${refreshHits}`,
+                expires_in: 3599,
+                scope: "https://www.googleapis.com/auth/drive.appdata"
+              })
+            );
+            return;
+          }
+          res.writeHead(400);
+          res.end("{}");
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    const tokenUrl = await new Promise<string>((resolve) => {
+      mockGoogleServer.listen(0, "127.0.0.1", () => {
+        const addr = mockGoogleServer.address();
+        const port = typeof addr === "object" && addr ? addr.port : 0;
+        resolve(`http://127.0.0.1:${port}/token`);
+      });
+    });
+    cleanups.push(() => new Promise((r) => mockGoogleServer.close(() => r())));
+
+    const schemaPath = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../schema.sql");
+    const sqlite = new DatabaseSync(":memory:");
+    cleanups.push(async () => sqlite.close());
+    sqlite.exec(await fs.readFile(schemaPath, "utf8"));
+
+    const config = loadConfig({
+      NODE_ENV: "production",
+      STORAGE_BACKEND: "d1",
+      GOOGLE_OAUTH_CLIENT_ID: clientId,
+      GOOGLE_OAUTH_CLIENT_SECRET: "GOCSPX-test-secret-123",
+      ALLOWED_GOOGLE_EMAILS: "owner@gmail.com",
+      TALK_VAULT_MASTER_KEY: "super-strong-cf-workers-secret-key-2026",
+      TALK_SESSION_TTL_DAYS: "90",
+      RATE_LIMIT_PER_MINUTE: "500"
+    });
+    const repo = new D1Repository(createSqliteD1Adapter(sqlite));
+    const app = createTalkCloudApp({
+      config,
+      repo,
+      googleVerifyOpts: { jwksOverride: [jwk], nowSec },
+      googleOAuthEndpoints: { tokenUrl }
+    });
+
+    const health = await app.request("https://talk.workers.dev/healthz");
+    const healthJson = (await health.json()) as { auth: { oauthCodeFlow: boolean; sessionTtlDays: number } };
+    assert.equal(healthJson.auth.oauthCodeFlow, true);
+    assert.equal(healthJson.auth.sessionTtlDays, 90);
+
+    // 1. Start OAuth Code Flow -> redirects to Google with signed state + drive.appdata scope
+    const startRes = await app.request(
+      "https://talk.workers.dev/api/v1/auth/google/start?drive=1&return_to=https%3A%2F%2Fwundermiku.github.io%2Ftalk%2F"
+    );
+    assert.equal(startRes.status, 302);
+    const googleUrl = new URL(startRes.headers.get("location") || "");
+    assert.equal(googleUrl.hostname, "accounts.google.com");
+    assert.equal(googleUrl.searchParams.get("access_type"), "offline");
+    assert.ok((googleUrl.searchParams.get("scope") || "").includes("drive.appdata"));
+    const state = googleUrl.searchParams.get("state") || "";
+    assert.ok(state.includes("."));
+
+    // 2. Non-allowlisted Google user is blocked during callback (no session or refresh token saved!)
+    const strangerCb = await app.request(
+      `https://talk.workers.dev/api/v1/auth/google/callback?code=stranger-code&state=${encodeURIComponent(state)}`
+    );
+    assert.equal(strangerCb.status, 302);
+    assert.ok((strangerCb.headers.get("location") || "").includes("talk_auth_error="));
+    const strangerRows = sqlite.prepare("SELECT COUNT(*) as c FROM oauth_tokens").get() as { c: number };
+    assert.equal(strangerRows.c, 0);
+
+    // 3. Owner callback succeeds -> redirects back with #talk_session=tks_... & stores ONLY ciphertext + token hash in D1
+    const ownerCb = await app.request(
+      `https://talk.workers.dev/api/v1/auth/google/callback?code=owner-code&state=${encodeURIComponent(state)}`
+    );
+    assert.equal(ownerCb.status, 302);
+    const returnLoc = new URL(ownerCb.headers.get("location") || "");
+    assert.equal(returnLoc.origin, "https://wundermiku.github.io");
+    const frag = new URLSearchParams(returnLoc.hash.replace(/^#/, ""));
+    const sessionToken = frag.get("talk_session") || "";
+    assert.ok(sessionToken.startsWith("tks_"));
+    assert.equal(frag.get("talk_email"), "owner@gmail.com");
+    assert.equal(frag.get("talk_drive"), "1");
+    assert.equal(frag.get("talk_access_token"), "ya29.initial-drive-token");
+
+    // Verify D1 never stores plaintext session token or plaintext refresh_token
+    const rawSessionRow = sqlite.prepare("SELECT token_hash FROM auth_sessions").get() as { token_hash: string };
+    assert.ok(rawSessionRow.token_hash !== sessionToken && rawSessionRow.token_hash.length === 64);
+    const rawOAuthRow = sqlite.prepare("SELECT encrypted_refresh_token FROM oauth_tokens").get() as { encrypted_refresh_token: string };
+    assert.ok(rawOAuthRow.encrypted_refresh_token.startsWith("enc:v1:"));
+    assert.ok(!rawOAuthRow.encrypted_refresh_token.includes("1//0g-super-secret"));
+
+    // 4. Use 90-day session token for /auth/me and /auth/gdrive-token (hits isolate cache on 2nd call)
+    const sessionHeaders = { authorization: `Bearer ${sessionToken}`, "content-type": "application/json" };
+    const meRes = await app.request("https://talk.workers.dev/api/v1/auth/me", { headers: sessionHeaders });
+    assert.equal(meRes.status, 200);
+    const meJson = (await meRes.json()) as { authType: string; hasDriveRefresh: boolean; sessionExpiresAt: number };
+    assert.equal(meJson.authType, "session");
+    assert.equal(meJson.hasDriveRefresh, true);
+    assert.ok(meJson.sessionExpiresAt > Date.now() + 80 * 24 * 60 * 60 * 1000);
+
+    const drive1 = await app.request("https://talk.workers.dev/api/v1/auth/gdrive-token", { method: "POST", headers: sessionHeaders });
+    assert.equal(drive1.status, 200);
+    assert.equal(drive1.headers.get("x-talk-cache"), "MISS");
+    assert.equal(((await drive1.json()) as { accessToken: string }).accessToken, "ya29.renewed-token-1");
+
+    const drive2 = await app.request("https://talk.workers.dev/api/v1/auth/gdrive-token", { method: "POST", headers: sessionHeaders });
+    assert.equal(drive2.status, 200);
+    assert.equal(drive2.headers.get("x-talk-cache"), "HIT");
+    assert.equal(refreshHits, 1);
+
+    // 5. Exchange Google ID Token via POST /api/v1/auth/session -> mints another 90-day session
+    const exchRes = await app.request("https://talk.workers.dev/api/v1/auth/session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idToken: ownerJwt })
+    });
+    assert.equal(exchRes.status, 200);
+    const exchJson = (await exchRes.json()) as { sessionToken: string; hasDriveRefresh: boolean };
+    assert.ok(exchJson.sessionToken.startsWith("tks_"));
+    assert.equal(exchJson.hasDriveRefresh, true);
+
+    // 6. Logout revokes session immediately -> subsequent calls with revoked token get 401
+    const logoutRes = await app.request("https://talk.workers.dev/api/v1/auth/logout", {
+      method: "POST",
+      headers: sessionHeaders,
+      body: JSON.stringify({})
+    });
+    assert.equal(logoutRes.status, 200);
+    const afterLogout = await app.request("https://talk.workers.dev/api/v1/auth/me", { headers: sessionHeaders });
+    assert.equal(afterLogout.status, 401);
+
+    // 7. When Google returns invalid_grant on refresh, server purges stale refresh_token and returns 401 reauth_required
+    forceInvalidGrant = true;
+    const freshApp = createTalkCloudApp({
+      config,
+      repo,
+      googleVerifyOpts: { jwksOverride: [jwk], nowSec },
+      googleOAuthEndpoints: { tokenUrl }
+    });
+    const revokedDrive = await freshApp.request("https://talk.workers.dev/api/v1/auth/gdrive-token", {
+      method: "POST",
+      headers: { authorization: `Bearer ${exchJson.sessionToken}` }
+    });
+    assert.equal(revokedDrive.status, 401);
+    const revokedJson = (await revokedDrive.json()) as { code: string };
+    assert.equal(revokedJson.code, "reauth_required");
+    const afterPurge = sqlite.prepare("SELECT COUNT(*) as c FROM oauth_tokens").get() as { c: number };
+    assert.equal(afterPurge.c, 0);
   });
 });

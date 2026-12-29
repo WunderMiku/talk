@@ -60,6 +60,10 @@ import {
 import {
   captureGdriveTokenFromHash,
   parseGdriveOAuthUrl,
+  captureTalkCloudSessionFromHash,
+  parseTalkCloudAuthUrl,
+  hasTalkCloudDriveRefresh,
+  renewGdriveTokenViaTalkCloud,
   buildApkReturnIntentUrl,
   buildApkReturnSchemeUrl,
   normalizeCloudSyncConfig,
@@ -112,7 +116,7 @@ import { applyInputMode, createHomeView } from "./views/home.js";
   const CONTENT = window.TALK_CONTENT;
   const LLM = window.TALK_LLM;
   const APP_VERSION = "1.0"; // display version
-  const APP_BUILD = "412"; // cache-busting build, kept in step with ?v= and sw.js
+  const APP_BUILD = "413"; // cache-busting build, kept in step with ?v= and sw.js
   const actions = createActionRegistry();
 
   const app = document.getElementById("app");
@@ -3711,7 +3715,51 @@ import { applyInputMode, createHomeView } from "./views/home.js";
     }
   }
 
+  function applyTalkCloudAuthResult(authRes) {
+    if (!authRes) return false;
+    if (authRes.error && !authRes.sessionToken) {
+      toast(`Google 登录未完成：${String(authRes.error).slice(0, 120)}`);
+      return true;
+    }
+    if (!authRes.sessionToken) return false;
+    const nextSync = normalizeCloudSyncConfig(state.settings.cloudSync);
+    let targetProvider = "";
+    try {
+      targetProvider = sessionStorage.getItem("talk.oauth.targetProvider") || "";
+      sessionStorage.removeItem("talk.oauth.targetProvider");
+    } catch (_) { /* no-op */ }
+    if (targetProvider === "gdrive" || targetProvider === "cloudrun") {
+      nextSync.provider = targetProvider;
+    } else if (nextSync.provider !== "gdrive") {
+      nextSync.provider = "cloudrun";
+    }
+    if (authRes.cloudRunUrl && !nextSync.cloudRunUrl) {
+      nextSync.cloudRunUrl = authRes.cloudRunUrl;
+    }
+    nextSync.cloudRunSessionToken = authRes.sessionToken;
+    nextSync.cloudRunSessionExpiresAt = authRes.expiresAt || 0;
+    nextSync.cloudRunHasDriveRefresh = Boolean(authRes.hasDriveRefresh);
+    if (authRes.email) nextSync.cloudRunGoogleEmail = authRes.email;
+    if (authRes.accessToken) {
+      nextSync.gdriveAccessToken = authRes.accessToken;
+      nextSync.gdriveTokenExpiresAt = authRes.accessExpiresAt || 0;
+      nextSync.gdriveAuthorized = true;
+    }
+    state.settings.cloudSync = nextSync;
+    if (state.draft) state.draft.cloudSync = { ...nextSync };
+    persistSettings(state.settings);
+    updateCloudCorner();
+    settingsSheetRef?.refreshCloudSyncCard?.();
+    const msg = authRes.hasDriveRefresh
+      ? "Google 已登录 · 已启用 90 天会话与云盘自动续期"
+      : "Google 已登录 · 已启用 90 天长期会话";
+    window.setTimeout(() => toast(msg), 350);
+    return true;
+  }
+
   function handleNativeOAuthCallbackUrl(rawUrl) {
+    const talkAuth = parseTalkCloudAuthUrl(rawUrl);
+    if (talkAuth) return applyTalkCloudAuthResult(talkAuth);
     const parsed = parseGdriveOAuthUrl(rawUrl);
     if (!parsed) return false;
     return applyGdriveOAuthResult(parsed);
@@ -3719,8 +3767,11 @@ import { applyInputMode, createHomeView } from "./views/home.js";
 
   async function init() {
     await unlockStoredKeys();
-    const gdriveOAuth = window.__TALK_APK_OAUTH_BRIDGE_HANDLED__ ? null : captureGdriveTokenFromHash();
-    if (gdriveOAuth?.apkBridge) {
+    const talkAuth = captureTalkCloudSessionFromHash();
+    const gdriveOAuth = (!talkAuth && !window.__TALK_APK_OAUTH_BRIDGE_HANDLED__) ? captureGdriveTokenFromHash() : null;
+    if (talkAuth) {
+      applyTalkCloudAuthResult(talkAuth);
+    } else if (gdriveOAuth?.apkBridge) {
       showApkOAuthBridgeOverlay(gdriveOAuth);
     } else if (gdriveOAuth?.accessToken || gdriveOAuth?.error) {
       applyGdriveOAuthResult(gdriveOAuth);

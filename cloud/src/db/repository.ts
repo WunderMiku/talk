@@ -60,6 +60,24 @@ export function toPublicVaultProfile(p: StoredVaultProfile): PublicVaultProfile 
   };
 }
 
+export interface StoredSession {
+  tokenHash: string;
+  uid: string;
+  email: string;
+  name: string;
+  createdAt: number;
+  expiresAt: number;
+  lastUsedAt: number;
+}
+
+export interface StoredOAuthToken {
+  uid: string;
+  email: string;
+  encryptedRefreshToken: string;
+  scopes: string;
+  updatedAt: number;
+}
+
 export interface TalkRepository {
   readonly kind: "d1" | "file" | "memory";
   getSnapshotMeta(uid: string): Promise<SnapshotMeta>;
@@ -71,4 +89,12 @@ export interface TalkRepository {
   getVaultProfile(uid: string, id: string): Promise<StoredVaultProfile | null>;
   upsertVaultProfile(uid: string, profile: StoredVaultProfile): Promise<StoredVaultProfile>;
   deleteVaultProfile(uid: string, id: string): Promise<boolean>;
+  createSession(session: StoredSession): Promise<void>;
+  getSession(tokenHash: string): Promise<StoredSession | null>;
+  touchSession(tokenHash: string, lastUsedAt: number, expiresAt: number): Promise<void>;
+  deleteSession(tokenHash: string): Promise<boolean>;
+  deleteUserSessions(uid: string): Promise<number>;
+  getOAuthToken(uid: string): Promise<StoredOAuthToken | null>;
+  upsertOAuthToken(token: StoredOAuthToken): Promise<void>;
+  deleteOAuthToken(uid: string): Promise<boolean>;
 }

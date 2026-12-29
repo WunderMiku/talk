@@ -1435,33 +1435,62 @@ export function isGdriveTokenFresh(cfg, now = Date.now()) {
   return now < norm.gdriveTokenExpiresAt - 60_000;
 }
 
-export function effectiveCloudRunBearer(cfg) {
+export function isTalkCloudSessionFresh(cfg, now = Date.now()) {
   const norm = cfg && typeof cfg === "object" ? cfg : {};
+  const tok = String(norm.cloudRunSessionToken || "").trim();
+  if (!tok) return false;
+  const exp = Number(norm.cloudRunSessionExpiresAt) || 0;
+  if (!exp) return true;
+  return now < exp - 60_000;
+}
+
+export function effectiveCloudRunBearer(cfg, now = Date.now()) {
+  const norm = cfg && typeof cfg === "object" ? cfg : {};
+  const sess = String(norm.cloudRunSessionToken || "").trim();
+  if (sess && isTalkCloudSessionFresh(norm, now)) return sess;
   const idTok = String(norm.cloudRunIdToken || "").trim();
   if (idTok) return idTok;
   return String(norm.cloudRunToken || "").trim();
 }
 
+export function hasTalkCloudDriveRefresh(cfg, now = Date.now()) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  return Boolean(
+    norm.cloudRunUrl.trim() &&
+    norm.cloudRunHasDriveRefresh &&
+    effectiveCloudRunBearer(norm, now).length >= 8
+  );
+}
+
 export function isCloudSyncConfigured(cfg) {
   const norm = normalizeCloudSyncConfig(cfg);
   if (norm.provider === "cloudrun") {
-    return Boolean(norm.cloudRunUrl.trim() && effectiveCloudRunBearer(norm).length >= 8);
+    return Boolean(
+      norm.cloudRunUrl.trim() &&
+      (effectiveCloudRunBearer(norm).length >= 8 || Boolean(norm.cloudRunSessionToken.trim()))
+    );
   }
   return norm.provider === "gdrive"
-    ? Boolean(norm.gdriveAccessToken.trim() || norm.gdriveAuthorized)
+    ? Boolean(norm.gdriveAccessToken.trim() || norm.gdriveAuthorized || hasTalkCloudDriveRefresh(norm))
     : Boolean(norm.githubToken.trim());
 }
 
 /**
  * Computes corner cloud indicator state:
  * - "none": sync never connected (hide corner icon)
- * - "active": green dot — ready / token valid
- * - "expired": grey dot — Google Drive token expired; 1-tap GIS silent renewal (`prompt: ""`)
+ * - "active": green dot — ready / token valid (or Talk Cloud auto-refresh active)
+ * - "expired": grey dot — session or Drive token expired; 1-tap renewal
  */
 export function cloudSyncBadgeState(cfg, now = Date.now()) {
   const norm = normalizeCloudSyncConfig(cfg);
   if (norm.provider === "cloudrun") {
-    if (!norm.cloudRunUrl.trim() || effectiveCloudRunBearer(norm).length < 8) {
+    if (!norm.cloudRunUrl.trim()) {
+      return { visible: false, status: "none", provider: "cloudrun", label: "" };
+    }
+    if (effectiveCloudRunBearer(norm, now).length < 8) {
+      if (norm.cloudRunSessionToken.trim()) {
+        return { visible: true, status: "expired", provider: "cloudrun", label: "Talk Cloud 会话已过期 · 点此重登" };
+      }
       return { visible: false, status: "none", provider: "cloudrun", label: "" };
     }
     const label = norm.cloudRunGoogleEmail
@@ -1474,8 +1503,12 @@ export function cloudSyncBadgeState(cfg, now = Date.now()) {
     return { visible: true, status: "active", provider: "github", label: "云同步就绪 · GitHub" };
   }
   const hasToken = Boolean(norm.gdriveAccessToken.trim());
-  if (!hasToken && !norm.gdriveAuthorized) {
+  const autoRefresh = hasTalkCloudDriveRefresh(norm, now);
+  if (!hasToken && !norm.gdriveAuthorized && !autoRefresh) {
     return { visible: false, status: "none", provider: "gdrive", label: "" };
+  }
+  if (autoRefresh) {
+    return { visible: true, status: "active", provider: "gdrive", label: "云同步在线 · Google Drive（自动续期）" };
   }
   if (hasToken && isGdriveTokenFresh(norm, now)) {
     return { visible: true, status: "active", provider: "gdrive", label: "云同步在线 · Google Drive" };
@@ -1517,10 +1550,13 @@ export function normalizeCloudSyncConfig(raw) {
     gdriveClientId,
     gdriveAccessToken: String(base.gdriveAccessToken || ""),
     gdriveTokenExpiresAt: Number(base.gdriveTokenExpiresAt) || 0,
-    gdriveAuthorized: Boolean(base.gdriveAuthorized || base.gdriveAccessToken),
+    gdriveAuthorized: Boolean(base.gdriveAuthorized || base.gdriveAccessToken || base.cloudRunHasDriveRefresh),
     cloudRunUrl: cleanCloudRunBaseUrl(base.cloudRunUrl || defaultCloudRunUrl()),
     cloudRunToken: String(base.cloudRunToken || ""),
     cloudRunIdToken: String(base.cloudRunIdToken || ""),
+    cloudRunSessionToken: String(base.cloudRunSessionToken || ""),
+    cloudRunSessionExpiresAt: Number(base.cloudRunSessionExpiresAt) || 0,
+    cloudRunHasDriveRefresh: Boolean(base.cloudRunHasDriveRefresh),
     cloudRunGoogleEmail: String(base.cloudRunGoogleEmail || ""),
     cloudRunVaultProfileId: String(base.cloudRunVaultProfileId || ""),
     cloudRunEtag: String(base.cloudRunEtag || ""),
@@ -1537,6 +1573,131 @@ function cloudRunHeaders(token, extra = {}) {
     "content-type": "application/json",
     ...extra
   };
+}
+
+export function buildTalkCloudGoogleAuthUrl(cloudRunUrl, { returnTo = "", wantDrive = true } = {}) {
+  const base = cleanCloudRunBaseUrl(cloudRunUrl);
+  if (!base) throw new Error("请先填写 Talk Cloud 服务地址（https://...）");
+  const targetReturn = String(returnTo || currentRedirectUri() || `${base}/`).trim();
+  const params = new URLSearchParams({
+    drive: wantDrive ? "1" : "0",
+    return_to: targetReturn
+  });
+  return `${base}/api/v1/auth/google/start?${params.toString()}`;
+}
+
+export function parseTalkCloudAuthUrl(rawUrl, now = Date.now()) {
+  const str = String(rawUrl || "").trim();
+  if (!str) return null;
+  const hashIdx = str.indexOf("#");
+  const fragment = hashIdx >= 0 ? str.slice(hashIdx + 1) : "";
+  if (!fragment || (!fragment.includes("talk_session=") && !fragment.includes("talk_auth_error="))) {
+    return null;
+  }
+  const params = new URLSearchParams(fragment);
+  const error = String(params.get("talk_auth_error") || "").trim();
+  const sessionToken = String(params.get("talk_session") || "").trim();
+  if (!error && !sessionToken) return null;
+  const expiresAt = Number(params.get("talk_expires_at")) || 0;
+  const email = String(params.get("talk_email") || "").trim();
+  const hasDriveRefresh = params.get("talk_drive") === "1";
+  const cloudRunUrl = cleanCloudRunBaseUrl(params.get("talk_cloud_url") || "");
+  const accessToken = String(params.get("talk_access_token") || "").trim();
+  const accessExpiresIn = Number(params.get("talk_access_expires_in")) || 3500;
+  return {
+    sessionToken,
+    expiresAt,
+    email,
+    hasDriveRefresh,
+    cloudRunUrl,
+    accessToken,
+    accessExpiresAt: accessToken ? now + Math.max(60, accessExpiresIn - 60) * 1000 : 0,
+    error
+  };
+}
+
+export function captureTalkCloudSessionFromHash() {
+  if (typeof window === "undefined") return null;
+  const parsed = parseTalkCloudAuthUrl(window.location.href);
+  if (!parsed) return null;
+  try {
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+  } catch (_) { /* no-op */ }
+  return parsed;
+}
+
+export async function cloudRunCheckOAuthCapabilities(cloudRunUrl) {
+  const base = cleanCloudRunBaseUrl(cloudRunUrl);
+  if (!base) return { ok: false, oauthCodeFlow: false, sessionTtlDays: 90 };
+  try {
+    const res = await fetch(`${base}/healthz`, { method: "GET" });
+    const data = await res.json().catch(() => ({}));
+    return {
+      ok: Boolean(res.ok && data?.ok),
+      oauthCodeFlow: Boolean(data?.auth?.oauthCodeFlow),
+      sessionTtlDays: Number(data?.auth?.sessionTtlDays) || 90
+    };
+  } catch (_) {
+    return { ok: false, oauthCodeFlow: false, sessionTtlDays: 90 };
+  }
+}
+
+export async function cloudRunExchangeIdTokenForSession(cfg, idToken) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  if (!norm.cloudRunUrl) throw new Error("请先填写 Talk Cloud 服务地址（https://...）");
+  const tok = String(idToken || "").trim();
+  if (!tok) throw new Error("缺少 Google ID Token");
+  const res = await fetch(`${norm.cloudRunUrl}/api/v1/auth/session`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ idToken: tok })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok || !data?.sessionToken) {
+    throw new Error(data?.error || `创建长期会话失败（HTTP ${res.status}）`);
+  }
+  return {
+    sessionToken: String(data.sessionToken),
+    expiresAt: Number(data.expiresAt) || 0,
+    email: String(data.email || ""),
+    hasDriveRefresh: Boolean(data.hasDriveRefresh)
+  };
+}
+
+export async function renewGdriveTokenViaTalkCloud(cfg) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  const bearer = effectiveCloudRunBearer(norm);
+  if (!norm.cloudRunUrl || bearer.length < 8) {
+    throw new Error("请先连接 Talk Cloud");
+  }
+  const res = await fetch(`${norm.cloudRunUrl}/api/v1/auth/gdrive-token`, {
+    method: "POST",
+    headers: cloudRunHeaders(bearer)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok || !data?.accessToken) {
+    const err = new Error(data?.error || `Google 云盘自动续期失败（HTTP ${res.status}）`);
+    err.code = data?.code || (res.status === 401 ? "reauth_required" : "refresh_failed");
+    throw err;
+  }
+  return {
+    accessToken: String(data.accessToken),
+    expiresIn: Number(data.expiresIn) || 3500,
+    expiresAt: Number(data.expiresAt) || (Date.now() + 3400 * 1000),
+    scope: String(data.scope || "")
+  };
+}
+
+export async function cloudRunLogout(cfg, { revokeAll = false, disconnectDrive = false } = {}) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  const bearer = effectiveCloudRunBearer(norm);
+  if (!norm.cloudRunUrl || bearer.length < 8) return { ok: true, revokedSessions: 0 };
+  const res = await fetch(`${norm.cloudRunUrl}/api/v1/auth/logout`, {
+    method: "POST",
+    headers: cloudRunHeaders(bearer),
+    body: JSON.stringify({ revokeAll, disconnectDrive })
+  });
+  return res.json().catch(() => ({ ok: res.ok }));
 }
 
 export async function requestGoogleIdTokenViaGis(clientId = BUILTIN_GDRIVE_CLIENT_ID) {
@@ -1586,6 +1747,8 @@ export async function cloudRunTestConnection(cfg) {
   return {
     account: data.email ? `Talk Cloud · ${data.email}` : `Talk Cloud · ${data.backend || "d1"}`,
     email: String(data.email || ""),
+    hasDriveRefresh: Boolean(data.hasDriveRefresh),
+    sessionExpiresAt: Number(data.sessionExpiresAt) || 0,
     etag: data.etag || "",
     rev: Number(data.rev) || 0,
     remoteMeta: data.updatedAt ? { exportedAt: data.updatedAt, deviceName: "Talk Cloud", wordCount: 0, cacheCount: 0 } : null

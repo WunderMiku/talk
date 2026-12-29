@@ -292,6 +292,36 @@ class TalkViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repo.settingsStore.update(transform) }
     }
 
+    fun applyOAuthSession(
+        sessionToken: String,
+        cloudUrl: String,
+        email: String,
+        hasDriveRefresh: Boolean,
+        error: String
+    ) {
+        if (error.isNotBlank() && sessionToken.isBlank()) {
+            _ui.update { it.copy(cloudStatus = "Google 登录失败：$error", toastMessage = "登录失败：$error") }
+            return
+        }
+        if (sessionToken.isBlank()) return
+        viewModelScope.launch {
+            repo.settingsStore.update { cur ->
+                cur.copy(
+                    cloudRunUrl = cloudUrl.trim().trimEnd('/').ifBlank { cur.cloudRunUrl },
+                    cloudRunToken = sessionToken.trim()
+                )
+            }
+            val detail = buildString {
+                append("已登录")
+                if (email.isNotBlank()) append(" · $email")
+                append("（90 天会话")
+                if (hasDriveRefresh) append(" + 云盘自动续期")
+                append("）")
+            }
+            _ui.update { it.copy(cloudStatus = detail, toastMessage = detail) }
+        }
+    }
+
     fun testCloud(url: String, token: String) {
         _ui.update { it.copy(isSyncingCloud = true, cloudStatus = "正在连接 Talk Cloud…") }
         viewModelScope.launch {

@@ -22,6 +22,8 @@
   }
   // Secrets (NEVER commit plaintext!):
   //   wrangler secret put TALK_VAULT_MASTER_KEY
-  // Optional owner lock (recommended — set via wrangler.local.jsonc or GitHub Actions vars):
+  //   wrangler secret put GOOGLE_OAUTH_CLIENT_SECRET   # enables 1-click Google OAuth + silent Google Drive auto-renewal
+  // Optional owner lock / session tuning (set via wrangler.deploy.jsonc or GitHub Actions vars):
   //   "ALLOWED_GOOGLE_EMAILS": "you@gmail.com"
+  //   "TALK_SESSION_TTL_DAYS": "90"
 }

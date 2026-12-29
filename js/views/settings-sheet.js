@@ -22,6 +22,8 @@ import {
   normalizeCloudSyncConfig,
   isCloudSyncConfigured,
   isGdriveTokenFresh,
+  isTalkCloudSessionFresh,
+  hasTalkCloudDriveRefresh,
   effectiveGdriveClientId,
   buildLocalSyncBundle,
   parseLocalSyncBundle,
@@ -30,9 +32,15 @@ import {
   pullCloudSnapshot,
   pushCloudSnapshot,
   buildGdriveAuthUrl,
+  buildTalkCloudGoogleAuthUrl,
+  cloudRunCheckOAuthCapabilities,
+  cloudRunExchangeIdTokenForSession,
+  renewGdriveTokenViaTalkCloud,
+  cloudRunLogout,
   requestGdriveTokenViaGis,
   requestGoogleIdTokenViaGis,
   isNativeApp,
+  getNativeAppScheme,
   currentRedirectUri,
   GITHUB_TOKEN_CREATE_URL,
   GDRIVE_ENABLE_API_URL,
@@ -992,7 +1000,15 @@ export function createSettingsSheet({
         </div>`;
 
     if (!showWizard) {
-      const tokenExpired = isGdrive && !isGdriveTokenFresh(cfg);
+      const autoDriveRefresh = isGdrive && hasTalkCloudDriveRefresh(cfg);
+      const sessionExpired = isCloudRun && Boolean(cfg.cloudRunSessionToken) && !isTalkCloudSessionFresh(cfg);
+      const tokenExpired = (isGdrive && !autoDriveRefresh && !isGdriveTokenFresh(cfg)) || sessionExpired;
+      const connectedLabel = autoDriveRefresh
+        ? "已连接 · Google Drive · 自动续期"
+        : (isCloudRun && isTalkCloudSessionFresh(cfg))
+          ? `已连接 · ${cfg.cloudRunGoogleEmail || providerLabel}`
+          : `已连接 · ${providerLabel}`;
+      const hasActiveSession = Boolean(cfg.cloudRunUrl && isTalkCloudSessionFresh(cfg));
       return `
       <section class="settings-card cloud-sync-card" id="cloud-sync-card">
         <div class="settings-card-head">
@@ -1002,10 +1018,12 @@ export function createSettingsSheet({
         ${bundleBlock}
         <div class="settings-card-divider"></div>
         <div class="sync-connected-bar">
-          <span class="sync-connected-pill${tokenExpired ? " is-expired" : ""}"><i aria-hidden="true"></i>${tokenExpired ? "令牌已过期" : `已连接 · ${esc(providerLabel)}`}</span>
+          <span class="sync-connected-pill${tokenExpired ? " is-expired" : ""}"><i aria-hidden="true"></i>${tokenExpired ? (sessionExpired ? "会话已过期" : "令牌已过期") : esc(connectedLabel)}</span>
           ${tokenExpired
-            ? `<button class="link-btn" type="button" data-action="sync-gdrive-auth" ${syncBusy ? "disabled" : ""}>1 秒续期</button>`
-            : `<span class="mono">${esc(cfg.deviceName)}</span>`}
+            ? `<button class="link-btn" type="button" data-action="${sessionExpired ? "sync-cloudrun-google-auth" : "sync-gdrive-auth"}" ${syncBusy ? "disabled" : ""}>${sessionExpired ? "重新登录" : "1 秒续期"}</button>`
+            : hasActiveSession
+              ? `<button class="link-btn" type="button" data-action="sync-cloudrun-logout" ${syncBusy ? "disabled" : ""}>退出会话</button>`
+              : `<span class="mono">${esc(cfg.deviceName)}</span>`}
         </div>
         <div class="cache-actions sync-actions-row">
           <button class="btn btn-primary cache-action-btn" type="button" data-action="cloud-sync-prepare" data-direction="push" ${syncBusy ? "disabled" : ""}>推到云端 ↑</button>
@@ -1107,6 +1125,19 @@ export function createSettingsSheet({
           <div class="cache-actions sync-actions-row">
             <button class="btn btn-primary cache-action-btn" type="button" data-action="sync-gdrive-auth" ${syncBusy ? "disabled" : ""}>${icon("external")} 使用 Google 账号登录</button>
           </div>
+          <details class="sync-more">
+            <summary>免 1 小时过期 & 云端密钥库（选填 Cloudflare Workers）</summary>
+            <div class="sync-fields">
+              <label class="sync-field">
+                <span>Talk Cloud 地址（启用 90 天会话 + 云盘后台自动续期）</span>
+                <input id="sync-cloudrun-url" type="url" autocomplete="off" placeholder="https://talk-cloud.xxx.workers.dev" value="${attr(cfg.cloudRunUrl)}" />
+              </label>
+              <label class="sync-field">
+                <span>云端托管密钥 Profile ID（选填，端侧零 Key 代理）</span>
+                <input id="sync-cloudrun-vault-profile" type="text" autocomplete="off" placeholder="如 vp_main（留空则走本地渠道）" value="${attr(cfg.cloudRunVaultProfileId)}" />
+              </label>
+            </div>
+          </details>
         ` : `
           <ol class="sync-wizard">
             <li class="sync-step">

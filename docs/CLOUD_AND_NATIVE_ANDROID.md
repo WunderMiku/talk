@@ -88,10 +88,17 @@ ALLOWED_GOOGLE_EMAILS=<你的Gmail邮箱> ./cloud/deploy-cloudflare.sh
      - `CLOUDFLARE_API_TOKEN`（刚才创建的 Token）
 3. 此后每次推送到 `feat/modern-android-cloud`，[`.github/workflows/deploy-cloudflare.yml`](../.github/workflows/deploy-cloudflare.yml) 都会自动跑测试、迁移 schema 并部署。
 
-### 第 4 步：放行 Google 登录来源（免绑卡、免费）
-拿到 `https://talk-cloud.<你的子域>.workers.dev` 地址后，去 Google Cloud Console → API 和服务 → 凭据 → 打开仓库对应的 OAuth 2.0 客户端 ID，把该网址加到「**已获授权的 JavaScript 来源**」即可。
+### 第 4 步：放行 Google 登录来源与回调地址（免绑卡、免费）
+拿到 `https://talk-cloud.<你的子域>.workers.dev` 地址后，去 Google Cloud Console → **API 和服务 → 凭据** → 打开仓库对应的 OAuth 2.0 客户端 ID：
+1. 在 **「已获授权的 JavaScript 来源」** 添加：`https://talk-cloud.<你的子域>.workers.dev`
+2. 在 **「已获授权的重定向 URI」** 添加：`https://talk-cloud.<你的子域>.workers.dev/api/v1/auth/google/callback`
+3. 复制右侧的 **客户端密钥（Client Secret，`GOCSPX-...`）**，执行一行命令加密存入 Cloudflare Workers Secrets（不进仓库）：
+   ```bash
+   npx --yes wrangler@4 secret put GOOGLE_OAUTH_CLIENT_SECRET -c cloud/wrangler.deploy.jsonc
+   ```
+4. 确认 OAuth 同意屏幕发布状态为 **「生产环境 (In production)」**（测试模式会导致 Google `refresh_token` 每 7 天失效；生产环境下长期有效且 `drive.appdata` 属非敏感权限，个人自用免费免审计）。
 
-> **如果你连 Google OAuth 控制台都不想开**：也可以在 `ALLOWED_GOOGLE_EMAILS` 留空并设置环境变量 `ALLOW_SPACE_TOKEN_FALLBACK=true`，客户端填入自设长口令（≥ 8 位）即可使用，但安全性与跨端绑定不如 Google 邮箱白名单锁。
+> **如果连 Google OAuth 控制台都不想开**：也可以在 `ALLOWED_GOOGLE_EMAILS` 留空并设置环境变量 `ALLOW_SPACE_TOKEN_FALLBACK=true`，客户端填入自设长口令（≥ 8 位）即可使用，但安全性与跨端绑定不如 Google 邮箱白名单锁。
 
 ---
 
@@ -101,7 +108,7 @@ ALLOWED_GOOGLE_EMAILS=<你的Gmail邮箱> ./cloud/deploy-cloudflare.sh
 
 ```bash
 npm --prefix cloud install
-npm --prefix cloud test          # 8 组全量测试：Web Crypto / SSRF / RS256 / 真实 SQLite D1 / worker.ts / 零 node:* 校验
+npm --prefix cloud test          # 9 组全量测试：Web Crypto / SSRF / RS256 / OAuth Code Flow / 90 天会话 / Drive 自动续期 / 真实 SQLite D1 / 零 node:* 校验
 npm --prefix cloud run build     # 编译 TypeScript 至 cloud/dist/
 npm --prefix cloud run cf:assets # 打包静态资源至 cloud/public/ 并生成 _headers
 ```
@@ -121,8 +128,9 @@ cd android-native
 
 ---
 
-## 5. 安全机制说明（端侧零明文 API Key）
+## 5. 安全机制说明（端侧零明文 API Key · 告别 1 小时重登）
 
-- **Google 账号绑定与邮箱白名单锁死**：后端采用纯 **Web Crypto RS256** 校验 Google Sign-In ID Token（`https://www.googleapis.com/oauth2/v3/certs`）；一旦配置了 `ALLOWED_GOOGLE_EMAILS`，默认同时关闭空间口令旁路（除非显式设置 `ALLOW_SPACE_TOKEN_FALLBACK=true`），非白名单账号返回 `403`。
+- **Google 账号绑定 + 90 天可吊销会话**：后端通过 Web Crypto RS256 校验 Google ID Token + `ALLOWED_GOOGLE_EMAILS` 邮箱白名单锁死后，签发 256-bit 随机长期会话（`tks_...`，默认 90 天滑动续期，D1 `auth_sessions` 仅存 SHA-256 哈希，支持一键退出吊销）。
+- **Google Drive 后台静默自动续期（`/api/v1/auth/gdrive-token`）**：走标准 Authorization Code Flow 获取的 `refresh_token` 以用户 `uid` 为 AAD、经 AES-256-GCM 加密存进 D1 `oauth_tokens`；前端与原生 Android 同步 Google Drive 时后台自动换取新的 1 小时 `access_token`，不再弹窗重登，且**原有 Google Drive 词册与缓存无需迁移**。
 - **服务端 AES-256-GCM 密钥库（`/api/v1/vault/profiles`）**：所有 LLM API Key 以用户 `uid` 作为 AAD、用 **Workers Secrets** 托管的 `TALK_VAULT_MASTER_KEY` 加密存进 D1，密文格式 `enc:v1:<iv>.<tag>.<ct>`；接口仅返回脱敏尾号（如 `sk-••••4f9a`），**明文永不下发回 Web 或 Android 客户端**。
-- **鉴权 LLM 代理（`/api/v1/llm/chat` · `/models` · `/ping`）**：Web（`js/llm-client.js`）与原生 Android（`LlmClient.kt`）只需传 `profileId` + Google Bearer ID Token，后端解密后实时零缓冲透传 SSE 流。
+- **鉴权 LLM 代理（`/api/v1/llm/chat` · `/models` · `/ping`）**：Web（`js/llm-client.js`）与原生 Android（`LlmClient.kt`）只需传 `profileId` + 90 天会话令牌，后端解密后实时零缓冲透传 SSE 流。

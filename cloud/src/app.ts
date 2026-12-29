@@ -7,6 +7,16 @@ import { LruCache } from "./cache/lru.js";
 import { toPublicVaultProfile, type TalkRepository } from "./db/repository.js";
 import { rateLimitMiddleware, talkAuthMiddleware, type AuthContextVariables } from "./middleware/auth.js";
 import type { VerifyGoogleTokenOptions } from "./services/google-auth.js";
+import { GoogleAuthError, verifyGoogleIdToken } from "./services/google-auth.js";
+import {
+  buildGoogleCodeAuthUrl,
+  completeGoogleCodeCallback,
+  mintFreshGoogleDriveToken,
+  mintUserSession,
+  resolveSafeReturnTo,
+  type GoogleOAuthEndpoints,
+  type RefreshedDriveToken
+} from "./services/google-oauth.js";
 import { encryptSecret, isVaultMasterKeyConfigured, maskApiKey } from "./services/vault-crypto.js";
 import { mergeSnapshots, type SyncSnapshot } from "./services/sync-merge.js";
 import { llmChatSchema, llmTargetSchema, proxyLlmChat, proxyLlmModels, proxyLlmPing } from "./services/llm-proxy.js";
@@ -66,13 +76,15 @@ export interface AppCaches {
   llm: LruCache<{ status: number; contentType: string; body: string }>;
   rssXml: LruCache<string>;
   articles: LruCache<ExtractedArticle>;
+  driveTokens: LruCache<RefreshedDriveToken>;
 }
 
 export function createAppCaches(config: Pick<AppConfig, "cacheMaxEntries" | "cacheTtlMs" | "rssCacheTtlMs" | "articleCacheTtlMs">): AppCaches {
   return {
     llm: new LruCache<{ status: number; contentType: string; body: string }>(config.cacheMaxEntries, config.cacheTtlMs),
     rssXml: new LruCache<string>(200, config.rssCacheTtlMs),
-    articles: new LruCache<ExtractedArticle>(300, config.articleCacheTtlMs)
+    articles: new LruCache<ExtractedArticle>(300, config.articleCacheTtlMs),
+    driveTokens: new LruCache<RefreshedDriveToken>(200, 30 * 60 * 1000)
   };
 }
 
@@ -81,6 +93,7 @@ export interface CreateAppOptions {
   repo: TalkRepository;
   startedAt?: number;
   googleVerifyOpts?: VerifyGoogleTokenOptions;
+  googleOAuthEndpoints?: GoogleOAuthEndpoints;
   /** Disable Hono JS compression on platforms like Cloudflare Workers that compress at the edge. */
   enableCompression?: boolean;
   /** Optional shared per-isolate LRU cache bundle. */
@@ -98,13 +111,14 @@ export function createTalkCloudApp({
   repo,
   startedAt = Date.now(),
   googleVerifyOpts,
+  googleOAuthEndpoints,
   enableCompression = true,
   caches,
   staticFallback
 }: CreateAppOptions) {
   const app = new Hono<{ Variables: AuthContextVariables }>();
   const resolvedCaches = caches ?? createAppCaches(config);
-  const { llm: llmCache, rssXml: rssXmlCache, articles: articleCache } = resolvedCaches;
+  const { llm: llmCache, rssXml: rssXmlCache, articles: articleCache, driveTokens: driveTokenCache } = resolvedCaches;
 
   app.use("*", async (c, next) => {
     const t0 = performance.now();
@@ -146,6 +160,8 @@ export function createTalkCloudApp({
       backend: repo.kind,
       auth: {
         googleSignIn: config.googleOauthClientIds.length > 0,
+        oauthCodeFlow: Boolean(config.googleOauthClientSecret),
+        sessionTtlDays: config.sessionTtlDays,
         ownerLocked: config.allowedGoogleEmails.length > 0,
         spaceTokenFallback: config.allowSpaceTokenFallback,
         vaultMasterKeyReady: isVaultMasterKeyConfigured(config.vaultMasterKey) || config.nodeEnv !== "production"
@@ -159,18 +175,153 @@ export function createTalkCloudApp({
     });
   });
 
-  const requireAuth = talkAuthMiddleware(config, googleVerifyOpts);
+  const requireAuth = talkAuthMiddleware(config, repo, googleVerifyOpts);
+
+  // Full Google OAuth Authorization Code Flow (1-click sign-in + encrypted Google Drive refresh_token + 90-day session)
+  app.get("/api/v1/auth/google/start", async (c) => {
+    const workerOrigin = new URL(c.req.url).origin;
+    const returnTo = c.req.query("return_to") || `${workerOrigin}/`;
+    const wantDrive = c.req.query("drive") !== "0";
+    try {
+      const authUrl = await buildGoogleCodeAuthUrl(workerOrigin, returnTo, wantDrive, config);
+      return c.redirect(authUrl, 302);
+    } catch (err) {
+      return c.json(
+        { ok: false, error: err instanceof Error ? err.message : "OAuth start failed" },
+        config.googleOauthClientSecret ? 400 : 501
+      );
+    }
+  });
+
+  app.get("/api/v1/auth/google/callback", async (c) => {
+    const workerOrigin = new URL(c.req.url).origin;
+    const errorParam = c.req.query("error");
+    const code = c.req.query("code") || "";
+    const state = c.req.query("state") || "";
+    const fallbackUrl = resolveSafeReturnTo(undefined, workerOrigin, config);
+
+    if (errorParam) {
+      const frag = new URLSearchParams({ talk_auth_error: errorParam }).toString();
+      return c.redirect(`${fallbackUrl}#${frag}`, 302);
+    }
+    if (!code || !state) {
+      const frag = new URLSearchParams({ talk_auth_error: "Missing OAuth code or state" }).toString();
+      return c.redirect(`${fallbackUrl}#${frag}`, 302);
+    }
+
+    try {
+      const res = await completeGoogleCodeCallback(
+        code,
+        state,
+        workerOrigin,
+        repo,
+        config,
+        googleVerifyOpts,
+        googleOAuthEndpoints
+      );
+      const fragParams = new URLSearchParams({
+        talk_session: res.session.sessionToken,
+        talk_expires_at: String(res.session.expiresAt),
+        talk_email: res.identity.email,
+        talk_drive: res.hasDriveRefresh ? "1" : "0",
+        talk_cloud_url: workerOrigin
+      });
+      if (res.accessToken) {
+        fragParams.set("talk_access_token", res.accessToken);
+        fragParams.set("talk_access_expires_in", String(res.accessExpiresIn));
+      }
+      return c.redirect(`${res.returnTo}#${fragParams.toString()}`, 302);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "OAuth callback failed";
+      const frag = new URLSearchParams({ talk_auth_error: msg }).toString();
+      return c.redirect(`${fallbackUrl}#${frag}`, 302);
+    }
+  });
+
+  // Exchange a short-lived Google Sign-In ID Token for a 90-day revocable Talk session (`tks_...`)
+  app.post("/api/v1/auth/session", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { idToken?: string };
+    const authHeader = c.req.header("authorization") || "";
+    const bearer = /^bearer\s+/i.test(authHeader) ? authHeader.replace(/^bearer\s+/i, "").trim() : "";
+    const idToken = String(body?.idToken || bearer || "").trim();
+    if (!idToken) {
+      return c.json({ ok: false, error: "Missing Google ID Token" }, 400);
+    }
+    try {
+      const identity = await verifyGoogleIdToken(idToken, config, googleVerifyOpts);
+      const session = await mintUserSession(identity, repo, config);
+      const oauth = await repo.getOAuthToken(identity.uid);
+      return c.json({
+        ok: true,
+        sessionToken: session.sessionToken,
+        expiresAt: session.expiresAt,
+        uid: identity.uid,
+        email: identity.email,
+        name: identity.name,
+        hasDriveRefresh: Boolean(oauth?.encryptedRefreshToken)
+      });
+    } catch (err) {
+      if (err instanceof GoogleAuthError) {
+        return c.json({ ok: false, error: err.message }, err.status);
+      }
+      return c.json({ ok: false, error: "Unable to create session" }, 401);
+    }
+  });
+
+  // Silently mint a fresh 1-hour Google Drive access_token using the encrypted server-side refresh_token
+  app.post("/api/v1/auth/gdrive-token", requireAuth, async (c) => {
+    const uid = c.get("uid");
+    try {
+      const token = await mintFreshGoogleDriveToken(uid, repo, config, driveTokenCache, googleOAuthEndpoints);
+      c.header("X-Talk-Cache", token.cached ? "HIT" : "MISS");
+      return c.json({
+        ok: true,
+        accessToken: token.accessToken,
+        expiresIn: token.expiresIn,
+        expiresAt: token.expiresAt,
+        scope: token.scope
+      });
+    } catch (err) {
+      const typed = err as Error & { code?: string };
+      const code = typed?.code || "refresh_failed";
+      const status = code === "reauth_required" ? 401 : config.googleOauthClientSecret ? 502 : 501;
+      return c.json({ ok: false, code, error: typed?.message || "Failed to refresh Google Drive token" }, status);
+    }
+  });
+
+  app.post("/api/v1/auth/logout", requireAuth, async (c) => {
+    const uid = c.get("uid");
+    const tokenHash = c.get("sessionTokenHash");
+    const body = (await c.req.json().catch(() => ({}))) as { revokeAll?: boolean; disconnectDrive?: boolean };
+    let revokedSessions = 0;
+    if (body?.revokeAll) {
+      revokedSessions = await repo.deleteUserSessions(uid);
+    } else if (tokenHash) {
+      revokedSessions = (await repo.deleteSession(tokenHash)) ? 1 : 0;
+    }
+    let driveDisconnected = false;
+    if (body?.disconnectDrive) {
+      driveDisconnected = await repo.deleteOAuthToken(uid);
+      driveTokenCache.delete(`gdrive:${uid}`);
+    }
+    return c.json({ ok: true, revokedSessions, driveDisconnected });
+  });
 
   // Identity introspection
   app.get("/api/v1/auth/me", requireAuth, async (c) => {
     const uid = c.get("uid");
-    const profiles = await repo.listVaultProfiles(uid);
+    const [profiles, oauth] = await Promise.all([
+      repo.listVaultProfiles(uid),
+      repo.getOAuthToken(uid)
+    ]);
     return c.json({
       ok: true,
       uid,
       authType: c.get("authType"),
       email: c.get("email"),
       name: c.get("name"),
+      sessionExpiresAt: c.get("sessionExpiresAt"),
+      hasDriveRefresh: Boolean(oauth?.encryptedRefreshToken),
       vaultProfileCount: profiles.length,
       ownerLocked: config.allowedGoogleEmails.length > 0
     });
@@ -178,12 +329,17 @@ export function createTalkCloudApp({
 
   app.get("/api/v1/ping", requireAuth, async (c) => {
     const uid = c.get("uid");
-    const meta = await repo.getSnapshotMeta(uid);
+    const [meta, oauth] = await Promise.all([
+      repo.getSnapshotMeta(uid),
+      repo.getOAuthToken(uid)
+    ]);
     return c.json({
       ok: true,
       uid,
       authType: c.get("authType"),
       email: c.get("email"),
+      sessionExpiresAt: c.get("sessionExpiresAt"),
+      hasDriveRefresh: Boolean(oauth?.encryptedRefreshToken),
       backend: repo.kind,
       rev: meta.rev,
       etag: meta.etag,

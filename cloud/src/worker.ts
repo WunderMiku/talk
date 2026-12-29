@@ -14,8 +14,12 @@ export interface TalkWorkerEnv {
   CORS_ORIGIN?: string;
   GOOGLE_OAUTH_CLIENT_ID?: string;
   GOOGLE_OAUTH_CLIENT_IDS?: string;
+  /** Stored as a Cloudflare Workers Secret (`wrangler secret put GOOGLE_OAUTH_CLIENT_SECRET`). */
+  GOOGLE_OAUTH_CLIENT_SECRET?: string;
   ALLOWED_GOOGLE_EMAILS?: string;
   ALLOW_SPACE_TOKEN_FALLBACK?: string;
+  TALK_SESSION_TTL_DAYS?: string;
+  OAUTH_RETURN_ORIGINS?: string;
   /** Stored as a Cloudflare Workers Secret (`wrangler secret put TALK_VAULT_MASTER_KEY`). */
   TALK_VAULT_MASTER_KEY?: string;
   RATE_LIMIT_PER_MINUTE?: string;
@@ -42,8 +46,11 @@ function envSignature(env: TalkWorkerEnv): string {
     env.CORS_ORIGIN || "",
     env.GOOGLE_OAUTH_CLIENT_ID || "",
     env.GOOGLE_OAUTH_CLIENT_IDS || "",
+    env.GOOGLE_OAUTH_CLIENT_SECRET ? `cs:${env.GOOGLE_OAUTH_CLIENT_SECRET.length}` : "cs:0",
     env.ALLOWED_GOOGLE_EMAILS || "",
     env.ALLOW_SPACE_TOKEN_FALLBACK || "",
+    env.TALK_SESSION_TTL_DAYS || "",
+    env.OAUTH_RETURN_ORIGINS || "",
     env.TALK_VAULT_MASTER_KEY ? `k:${env.TALK_VAULT_MASTER_KEY.length}` : "k:0",
     env.RATE_LIMIT_PER_MINUTE || "",
     env.ALLOW_PRIVATE_UPSTREAM || "",
@@ -66,8 +73,11 @@ function getOrCreateApp(env: TalkWorkerEnv) {
     CORS_ORIGIN: env.CORS_ORIGIN,
     GOOGLE_OAUTH_CLIENT_ID: env.GOOGLE_OAUTH_CLIENT_ID,
     GOOGLE_OAUTH_CLIENT_IDS: env.GOOGLE_OAUTH_CLIENT_IDS,
+    GOOGLE_OAUTH_CLIENT_SECRET: env.GOOGLE_OAUTH_CLIENT_SECRET,
     ALLOWED_GOOGLE_EMAILS: env.ALLOWED_GOOGLE_EMAILS,
     ALLOW_SPACE_TOKEN_FALLBACK: env.ALLOW_SPACE_TOKEN_FALLBACK,
+    TALK_SESSION_TTL_DAYS: env.TALK_SESSION_TTL_DAYS,
+    OAUTH_RETURN_ORIGINS: env.OAUTH_RETURN_ORIGINS,
     TALK_VAULT_MASTER_KEY: env.TALK_VAULT_MASTER_KEY,
     RATE_LIMIT_PER_MINUTE: env.RATE_LIMIT_PER_MINUTE,
     CACHE_MAX_ENTRIES: env.CACHE_MAX_ENTRIES,

@@ -1,17 +1,23 @@
 import type { MiddlewareHandler } from "hono";
 import type { AppConfig } from "../config.js";
+import type { TalkRepository } from "../db/repository.js";
 import {
   GoogleAuthError,
   looksLikeJwt,
   verifyGoogleIdToken,
   type VerifyGoogleTokenOptions
 } from "../services/google-auth.js";
+import { hashSessionToken, isSessionToken } from "../services/google-oauth.js";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface AuthContextVariables {
   uid: string;
-  authType: "google" | "space";
+  authType: "session" | "google" | "space";
   email: string;
   name: string;
+  sessionTokenHash: string;
+  sessionExpiresAt: number;
 }
 
 const encoder = new TextEncoder();
@@ -36,6 +42,7 @@ export function extractSpaceToken(authHeader: string | undefined, spaceHeader: s
 
 export function talkAuthMiddleware(
   config: AppConfig,
+  repo: TalkRepository,
   googleVerifyOpts?: VerifyGoogleTokenOptions
 ): MiddlewareHandler<{ Variables: AuthContextVariables }> {
   return async (c, next) => {
@@ -44,10 +51,41 @@ export function talkAuthMiddleware(
       return c.json(
         {
           ok: false,
-          error: "Missing credentials. Sign in with Google (Bearer ID Token) or provide a space token."
+          error: "Missing credentials. Sign in with Google or provide a valid session token."
         },
         401
       );
+    }
+
+    if (isSessionToken(token)) {
+      const tokenHash = await hashSessionToken(token);
+      const session = await repo.getSession(tokenHash);
+      const now = Date.now();
+      if (!session || session.expiresAt <= now) {
+        if (session) {
+          await repo.deleteSession(tokenHash).catch(() => {});
+        }
+        return c.json({ ok: false, code: "session_expired", error: "Session expired or revoked; please sign in again." }, 401);
+      }
+      if (config.allowedGoogleEmails.length > 0) {
+        const email = session.email.trim().toLowerCase();
+        if (!email || !config.allowedGoogleEmails.includes(email)) {
+          return c.json({ ok: false, error: "This Google account is not in ALLOWED_GOOGLE_EMAILS" }, 403);
+        }
+      }
+      let nextExpires = session.expiresAt;
+      if (now - session.lastUsedAt > DAY_MS) {
+        nextExpires = now + Math.max(1, config.sessionTtlDays) * DAY_MS;
+        await repo.touchSession(tokenHash, now, nextExpires).catch(() => {});
+      }
+      c.set("uid", session.uid);
+      c.set("authType", "session");
+      c.set("email", session.email);
+      c.set("name", session.name);
+      c.set("sessionTokenHash", tokenHash);
+      c.set("sessionExpiresAt", nextExpires);
+      await next();
+      return;
     }
 
     if (looksLikeJwt(token)) {
@@ -57,6 +95,8 @@ export function talkAuthMiddleware(
         c.set("authType", "google");
         c.set("email", identity.email);
         c.set("name", identity.name);
+        c.set("sessionTokenHash", "");
+        c.set("sessionExpiresAt", 0);
         await next();
         return;
       } catch (err) {
@@ -88,6 +128,8 @@ export function talkAuthMiddleware(
     c.set("authType", "space");
     c.set("email", "");
     c.set("name", "Space Token");
+    c.set("sessionTokenHash", "");
+    c.set("sessionExpiresAt", 0);
     await next();
   };
 }

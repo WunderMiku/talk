@@ -302,7 +302,7 @@
   function handleIncomingAppUrl(rawUrl) {
     const url = String(rawUrl || "").trim();
     if (!url) return;
-    if (url.includes("oauth-callback") || url.includes("access_token=") || url.includes("state=talk-gdrive-sync")) {
+    if (url.includes("oauth-callback") || url.includes("access_token=") || url.includes("talk_session=") || url.includes("state=talk-gdrive-sync")) {
       window.__TALK_PENDING_OAUTH_URL__ = url;
       window.dispatchEvent(new CustomEvent("talk:oauth-callback", { detail: { url } }));
       return;

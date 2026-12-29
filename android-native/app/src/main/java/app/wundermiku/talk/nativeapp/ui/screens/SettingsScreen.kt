@@ -32,11 +32,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import java.net.URLEncoder
 import app.wundermiku.talk.nativeapp.data.model.ColorSchemeMode
 import app.wundermiku.talk.nativeapp.data.model.LlmProvider
 import app.wundermiku.talk.nativeapp.data.model.TalkSettings

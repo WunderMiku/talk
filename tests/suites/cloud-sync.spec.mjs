@@ -348,4 +348,65 @@ suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_0
       globalThis.fetch = prevFetch;
     }
   });
+
+  s.test("Talk Cloud 90-day session keeps Google Drive badge active across 1h expiry and silently renews access_token", async (_state, t) => {
+    const mod = await import("../../js/storage/cloud-sync.js");
+    const futureExp = Date.now() + 80 * 24 * 60 * 60 * 1000;
+    const parsed = mod.parseTalkCloudAuthUrl(
+      `https://wundermiku.github.io/talk/#talk_session=tks_abcdef0123456789abcdef0123456789&talk_expires_at=${futureExp}&talk_email=owner%40gmail.com&talk_drive=1&talk_access_token=ya29.init&talk_access_expires_in=3599&talk_cloud_url=https%3A%2F%2Ftalk-cloud.example.workers.dev`
+    );
+    t.expect(parsed.sessionToken).toBe("tks_abcdef0123456789abcdef0123456789");
+    t.expect(parsed.email).toBe("owner@gmail.com");
+    t.expect(parsed.hasDriveRefresh).toBe(true);
+    t.expect(parsed.accessToken).toBe("ya29.init");
+    t.expect(parsed.cloudRunUrl).toBe("https://talk-cloud.example.workers.dev");
+
+    // Simulate expired 1h gdriveAccessToken while 90-day Talk Cloud session + Drive refresh are active
+    const cfg = mod.normalizeCloudSyncConfig({
+      provider: "gdrive",
+      gdriveAccessToken: "ya29.expired",
+      gdriveTokenExpiresAt: Date.now() - 3600_000,
+      gdriveAuthorized: true,
+      cloudRunUrl: parsed.cloudRunUrl,
+      cloudRunSessionToken: parsed.sessionToken,
+      cloudRunSessionExpiresAt: parsed.expiresAt,
+      cloudRunHasDriveRefresh: true,
+      cloudRunGoogleEmail: parsed.email
+    });
+    t.expect(mod.isGdriveTokenFresh(cfg)).toBe(false);
+    t.expect(mod.hasTalkCloudDriveRefresh(cfg)).toBe(true);
+    t.expect(mod.cloudSyncBadgeState(cfg)).toEqual({
+      visible: true,
+      status: "active",
+      provider: "gdrive",
+      label: "云同步在线 · Google Drive（自动续期）"
+    });
+
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url).endsWith("/api/v1/auth/gdrive-token")) {
+        t.expect(init.headers?.authorization).toBe(`Bearer ${parsed.sessionToken}`);
+        return new Response(
+          JSON.stringify({ ok: true, accessToken: "ya29.fresh-from-worker", expiresIn: 3599, expiresAt: Date.now() + 3500_000 }),
+          { status: 200 }
+        );
+      }
+      if (String(url).endsWith("/api/v1/auth/session")) {
+        return new Response(
+          JSON.stringify({ ok: true, sessionToken: "tks_exchanged_90d_token_0123456789", expiresAt: futureExp, email: "owner@gmail.com", hasDriveRefresh: true }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 404 });
+    };
+    try {
+      const renewed = await mod.renewGdriveTokenViaTalkCloud(cfg);
+      t.expect(renewed.accessToken).toBe("ya29.fresh-from-worker");
+      const exchanged = await mod.cloudRunExchangeIdTokenForSession(cfg, "fake.jwt.token");
+      t.expect(exchanged.sessionToken).toBe("tks_exchanged_90d_token_0123456789");
+      t.expect(exchanged.hasDriveRefresh).toBe(true);
+    } finally {
+      globalThis.fetch = prevFetch;
+    }
+  });
 });

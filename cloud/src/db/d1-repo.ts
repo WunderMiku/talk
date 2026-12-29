@@ -2,6 +2,8 @@ import { computeWeakEtag, SYNC_SCHEMA_VERSION, type SyncSnapshot } from "../serv
 import type {
   DeltaWordRecord,
   SnapshotMeta,
+  StoredOAuthToken,
+  StoredSession,
   StoredSnapshot,
   StoredVaultProfile,
   TalkRepository
@@ -361,6 +363,116 @@ export class D1Repository implements TalkRepository {
     const res = await this.db
       .prepare("DELETE FROM vault_profiles WHERE uid = ? AND id = ?")
       .bind(uid, id)
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  async createSession(session: StoredSession): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO auth_sessions (token_hash, uid, email, name, created_at, expires_at, last_used_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(token_hash) DO UPDATE SET
+           uid = excluded.uid,
+           email = excluded.email,
+           name = excluded.name,
+           expires_at = excluded.expires_at,
+           last_used_at = excluded.last_used_at`
+      )
+      .bind(
+        session.tokenHash,
+        session.uid,
+        session.email,
+        session.name,
+        session.createdAt,
+        session.expiresAt,
+        session.lastUsedAt
+      )
+      .run();
+  }
+
+  async getSession(tokenHash: string): Promise<StoredSession | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT token_hash, uid, email, name, created_at, expires_at, last_used_at
+         FROM auth_sessions
+         WHERE token_hash = ?`
+      )
+      .bind(tokenHash)
+      .first<Record<string, unknown>>();
+    if (!row) return null;
+    return {
+      tokenHash: String(row.token_hash || ""),
+      uid: String(row.uid || ""),
+      email: String(row.email || ""),
+      name: String(row.name || ""),
+      createdAt: Number(row.created_at) || 0,
+      expiresAt: Number(row.expires_at) || 0,
+      lastUsedAt: Number(row.last_used_at) || 0
+    };
+  }
+
+  async touchSession(tokenHash: string, lastUsedAt: number, expiresAt: number): Promise<void> {
+    await this.db
+      .prepare("UPDATE auth_sessions SET last_used_at = ?, expires_at = ? WHERE token_hash = ?")
+      .bind(lastUsedAt, expiresAt, tokenHash)
+      .run();
+  }
+
+  async deleteSession(tokenHash: string): Promise<boolean> {
+    const res = await this.db
+      .prepare("DELETE FROM auth_sessions WHERE token_hash = ?")
+      .bind(tokenHash)
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  async deleteUserSessions(uid: string): Promise<number> {
+    const res = await this.db
+      .prepare("DELETE FROM auth_sessions WHERE uid = ?")
+      .bind(uid)
+      .run();
+    return Number(res.meta?.changes) || 0;
+  }
+
+  async getOAuthToken(uid: string): Promise<StoredOAuthToken | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT uid, email, encrypted_refresh_token, scopes, updated_at
+         FROM oauth_tokens
+         WHERE uid = ?`
+      )
+      .bind(uid)
+      .first<Record<string, unknown>>();
+    if (!row) return null;
+    return {
+      uid: String(row.uid || ""),
+      email: String(row.email || ""),
+      encryptedRefreshToken: String(row.encrypted_refresh_token || ""),
+      scopes: String(row.scopes || ""),
+      updatedAt: Number(row.updated_at) || 0
+    };
+  }
+
+  async upsertOAuthToken(token: StoredOAuthToken): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO oauth_tokens (uid, email, encrypted_refresh_token, scopes, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(uid) DO UPDATE SET
+           email = excluded.email,
+           encrypted_refresh_token = excluded.encrypted_refresh_token,
+           scopes = excluded.scopes,
+           updated_at = excluded.updated_at`
+      )
+      .bind(token.uid, token.email, token.encryptedRefreshToken, token.scopes, token.updatedAt)
+      .run();
+  }
+
+  async deleteOAuthToken(uid: string): Promise<boolean> {
+    const res = await this.db
+      .prepare("DELETE FROM oauth_tokens WHERE uid = ?")
+      .bind(uid)
       .run();
     return (res.meta?.changes ?? 0) > 0;
   }

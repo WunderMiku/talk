@@ -37,6 +37,9 @@
                 <data
                     android:host="open"
                     android:scheme="talknative" />
+                <data
+                    android:host="oauth-callback"
+                    android:scheme="talknative" />
             </intent-filter>
         </activity>
 
