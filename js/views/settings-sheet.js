@@ -1038,7 +1038,7 @@ export function createSettingsSheet({
             <li class="sync-step">
               <span class="sync-step-num">1</span>
               <div class="sync-step-body">
-                <strong>填写 Talk Cloud 服务地址（Cloudflare Workers / Cloud Run）</strong>
+                <strong>填写 Talk Cloud 服务地址（Cloudflare Workers）</strong>
                 <input id="sync-cloudrun-url" type="url" autocomplete="off" placeholder="https://talk-cloud.xxx.workers.dev" value="${attr(cfg.cloudRunUrl)}" />
               </div>
             </li>

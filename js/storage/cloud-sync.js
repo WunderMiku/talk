@@ -1584,7 +1584,7 @@ export async function cloudRunTestConnection(cfg) {
     throw new Error(data?.error || `Talk Cloud HTTP ${res.status}`);
   }
   return {
-    account: data.email ? `Talk Cloud · ${data.email}` : `Talk Cloud · ${data.backend || "firestore"}`,
+    account: data.email ? `Talk Cloud · ${data.email}` : `Talk Cloud · ${data.backend || "d1"}`,
     email: String(data.email || ""),
     etag: data.etag || "",
     rev: Number(data.rev) || 0,

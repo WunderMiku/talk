@@ -34,7 +34,7 @@ function matchesEtag(ifNoneMatch: string | undefined, etag: string): boolean {
 }
 
 /**
- * Node.js filesystem static asset fallback used by Cloud Run / Docker / local dev.
+ * Node.js filesystem static asset fallback used for local dev and unit tests.
  * Cloudflare Workers bypasses this entirely via Workers Static Assets (`env.ASSETS`).
  */
 export function createNodeStaticFallback(rawStaticDir: string) {

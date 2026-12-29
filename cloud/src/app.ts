@@ -91,7 +91,7 @@ export interface CreateAppOptions {
 
 /**
  * Runtime-neutral Hono application factory (zero `node:*` imports).
- * Runs unchanged on Cloudflare Workers + D1 and Node.js / Google Cloud Run + Firestore.
+ * Runs unchanged on Cloudflare Workers + D1 and local Node.js dev/tests.
  */
 export function createTalkCloudApp({
   config,
@@ -402,7 +402,7 @@ export function createTalkCloudApp({
     }
   });
 
-  // Static web host fallback (Node filesystem on Cloud Run, env.ASSETS on Cloudflare Workers)
+  // Static web host fallback (env.ASSETS on Cloudflare Workers, Node filesystem in local dev/tests)
   app.get("*", async (c) => {
     if (c.req.path.startsWith("/api/")) {
       return c.json({ ok: false, error: "API route not found" }, 404);

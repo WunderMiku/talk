@@ -34,7 +34,7 @@ import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 /**
- * 3-tier cache repository: L1 memory LRU -> L2 Room SQLite (WAL) -> L3 LLM / Google Cloud Run.
+ * 3-tier cache repository: L1 memory LRU -> L2 Room SQLite (WAL) -> L3 LLM / Talk Cloud (Workers + D1).
  */
 class TalkRepository(context: Context) {
     private val json = Json {

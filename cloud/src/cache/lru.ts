@@ -25,7 +25,7 @@ function estimateBytes(value: unknown): number {
 
 /**
  * Bounded O(1) Map-backed LRU cache with TTL and single-flight request deduplication.
- * Keeps memory predictable inside 256 MiB Cloud Run free-tier instances while slashing Firestore/RSS reads.
+ * Keeps memory predictable inside Cloudflare Workers isolates while slashing D1/RSS reads.
  */
 export class LruCache<T> {
   private readonly store = new Map<string, CacheEntry<T>>();

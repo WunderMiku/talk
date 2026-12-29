@@ -26,7 +26,7 @@ async function resolveMasterCryptoKey(masterKeyRaw: string, nodeEnv: string): Pr
     secretText = trimmed;
   } else if (nodeEnv === "production") {
     throw new Error(
-      "TALK_VAULT_MASTER_KEY is required in production (set it in Cloudflare Workers Secrets or GCP Secret Manager)."
+      "TALK_VAULT_MASTER_KEY is required in production (set it via Cloudflare Workers Secrets: wrangler secret put TALK_VAULT_MASTER_KEY)."
     );
   } else {
     // Deterministic per-process dev key so local tests/dev work smoothly without setup.
@@ -52,7 +52,7 @@ export function maskApiKey(rawKey: string): string {
 /**
  * Server-side AES-256-GCM encryption via Web Crypto API, bound to the authenticated user's UID as AAD
  * (so ciphertext cannot be transplanted across user namespaces).
- * Wire format stays byte-for-byte compatible across Node.js, Cloud Run, and Cloudflare Workers:
+ * Wire format stays byte-for-byte compatible across Cloudflare Workers and local Node.js tests:
  *   enc:v1:<iv_b64url>.<tag_b64url>.<ciphertext_b64url>
  */
 export async function encryptSecret(

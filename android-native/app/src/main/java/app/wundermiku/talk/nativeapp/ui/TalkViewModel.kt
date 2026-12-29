@@ -241,7 +241,7 @@ class TalkViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshRss() {
         val s = settings.value
         if (s.cloudRunUrl.isBlank()) {
-            _ui.update { it.copy(rssError = "请先在「设置 → 云端」填写 Cloud Run 地址以开启 SSRF 安全 RSS 与全文正文抓取") }
+            _ui.update { it.copy(rssError = "请先在「设置 → 云端」填写 Talk Cloud 地址以开启 SSRF 安全 RSS 与全文正文抓取") }
             return
         }
         _ui.update { it.copy(isLoadingRss = true, rssError = null) }
@@ -293,7 +293,7 @@ class TalkViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun testCloud(url: String, token: String) {
-        _ui.update { it.copy(isSyncingCloud = true, cloudStatus = "正在连接 Cloud Run…") }
+        _ui.update { it.copy(isSyncingCloud = true, cloudStatus = "正在连接 Talk Cloud…") }
         viewModelScope.launch {
             runCatching { repo.testCloudConnection(url, token) }
                 .onSuccess { msg ->

@@ -23,7 +23,7 @@ data class CloudPingResult(val ok: Boolean, val backend: String, val rev: Int, v
 data class CloudMergeResult(val rev: Int, val etag: String, val snapshot: SyncSnapshotPayload)
 
 /**
- * Client for the Google Cloud Run + Firestore Native backend (talk-cloud).
+ * Client for the Cloudflare Workers + D1 backend (talk-cloud).
  */
 class CloudSyncClient(
     private val http: OkHttpClient,
@@ -35,7 +35,7 @@ class CloudSyncClient(
 
     suspend fun ping(baseUrl: String, token: String): CloudPingResult = withContext(Dispatchers.IO) {
         val clean = cleanBase(baseUrl)
-        require(clean.startsWith("http://") || clean.startsWith("https://")) { "请输入合法的 Cloud Run 地址（https://...）" }
+        require(clean.startsWith("http://") || clean.startsWith("https://")) { "请输入合法的 Talk Cloud 地址（https://...）" }
         require(token.trim().length >= 8) { "空间口令至少需要 8 位字符" }
 
         val req = Request.Builder()
@@ -46,11 +46,11 @@ class CloudSyncClient(
 
         http.newCall(req).execute().use { resp ->
             val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw IllegalStateException("Cloud Run HTTP ${resp.code}: ${raw.take(180)}")
+            if (!resp.isSuccessful) throw IllegalStateException("Talk Cloud HTTP ${resp.code}: ${raw.take(180)}")
             val obj = json.parseToJsonElement(raw).jsonObject
             CloudPingResult(
                 ok = obj["ok"]?.jsonPrimitive?.contentOrNull == "true",
-                backend = obj["backend"]?.jsonPrimitive?.contentOrNull ?: "firestore",
+                backend = obj["backend"]?.jsonPrimitive?.contentOrNull ?: "d1",
                 rev = obj["rev"]?.jsonPrimitive?.intOrNull ?: 0,
                 etag = obj["etag"]?.jsonPrimitive?.contentOrNull.orEmpty()
             )

@@ -211,7 +211,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = cloudUrl,
                         onValueChange = { cloudUrl = it },
-                        label = { Text("Talk Cloud 地址（Workers / Cloud Run）") },
+                        label = { Text("Talk Cloud 地址（Cloudflare Workers）") },
                         placeholder = { Text("https://talk-cloud.xxx.workers.dev") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true

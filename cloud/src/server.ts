@@ -3,20 +3,15 @@ import { serve } from "@hono/node-server";
 import { loadConfig } from "./config.js";
 import { createTalkCloudApp } from "./app.js";
 import { createNodeStaticFallback } from "./node-static.js";
-import { FirestoreRepository } from "./db/firestore-repo.js";
 import { LocalRepository } from "./db/local-repo.js";
 import type { TalkRepository } from "./db/repository.js";
 
 const config = loadConfig();
 
-let repo: TalkRepository;
-if (config.storageBackend === "firestore") {
-  repo = new FirestoreRepository(config.gcpProjectId, config.firestoreDatabaseId);
-} else if (config.storageBackend === "memory") {
-  repo = new LocalRepository("memory");
-} else {
-  repo = new LocalRepository("file", path.resolve(config.dataDir));
-}
+const repo: TalkRepository =
+  config.storageBackend === "memory"
+    ? new LocalRepository("memory")
+    : new LocalRepository("file", path.resolve(config.dataDir));
 
 const staticFallback = config.staticDir ? createNodeStaticFallback(config.staticDir) : undefined;
 const app = createTalkCloudApp({ config, repo, enableCompression: true, staticFallback });

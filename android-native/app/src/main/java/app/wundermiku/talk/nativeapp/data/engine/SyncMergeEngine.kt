@@ -7,7 +7,7 @@ import app.wundermiku.talk.nativeapp.data.model.Wordbook
 import app.wundermiku.talk.nativeapp.data.model.WordbookItem
 
 /**
- * Lossless complementary merge engine aligned with Cloud Run sync-merge.ts & Web cloud-sync.js.
+ * Lossless complementary merge engine aligned with Talk Cloud sync-merge.ts & Web cloud-sync.js.
  */
 object SyncMergeEngine {
     const val DEFAULT_BOOK_ID = "dense-stacks"

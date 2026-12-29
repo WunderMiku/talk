@@ -252,7 +252,7 @@ flowchart LR
 #### (b) 语境寻词线程（`talk.kv.v1`，`talk.reverse.threads.v1`）与云同步信封（`SYNC_SCHEMA_VERSION = 1`）
 
 - **寻词线程**：每条线程保存 `{ id, title, subject, kind, turns: [{ role, content, followups[], webSearch?, sources[], at }], updatedAt }`；`>>>` 追问尾标在落盘前已剥离进独立 `followups[]` 数组，保证历史上下文与复制正文永远干净。
-- **云同步合并策略（`js/storage/cloud-sync.js`）**：同步清单采用 `schemaVersion: 1`，支持 **GitHub Private Gist / Google Drive `appDataFolder` / Talk Cloud（Cloudflare Workers + D1 免绑卡免费层，或 Google Cloud Run + Firestore Native，支持 `ETag 304` 与增量 `rev` 同步）** 三种通道，拉取与合并覆盖**词册 + 句本（`sentence-vault`）并集、已分类优先于密集书库、词条/意群深度升级与 `examplesByTheme` 主题并集、句子分析缓存（`sentenceCache`）双语合并、可选精读文档同步（含 `marks` 划线批注、`readPos` 位置与 `markDigest` 文末精解合并）以及跨设备「有词无缓存」自动互补填充**；兼容不含 `sentenceCache` 的旧版云端快照；另支持离线 `.talksync.json`（`format: "talk.sync-bundle"`）免账号合并包互传；推/拉全量覆盖前必须经过干跑差异预检（Dry-Run Plan）与二次确认门禁，并先写 `talk.cloudSync.preOverwriteBackup` 本机快照。现代原生 Android（`android-native/`）与双运行时 `cloud/` 后端详情见 [CLOUD_AND_NATIVE_ANDROID.md](CLOUD_AND_NATIVE_ANDROID.md)。
+- **云同步合并策略（`js/storage/cloud-sync.js`）**：同步清单采用 `schemaVersion: 1`，支持 **GitHub Private Gist / Google Drive `appDataFolder` / Talk Cloud（Cloudflare Workers + D1 免绑卡免费层，支持 `ETag 304` 与增量 `rev` 同步）** 三种通道，拉取与合并覆盖**词册 + 句本（`sentence-vault`）并集、已分类优先于密集书库、词条/意群深度升级与 `examplesByTheme` 主题并集、句子分析缓存（`sentenceCache`）双语合并、可选精读文档同步（含 `marks` 划线批注、`readPos` 位置与 `markDigest` 文末精解合并）以及跨设备「有词无缓存」自动互补填充**；兼容不含 `sentenceCache` 的旧版云端快照；另支持离线 `.talksync.json`（`format: "talk.sync-bundle"`）免账号合并包互传；推/拉全量覆盖前必须经过干跑差异预检（Dry-Run Plan）与二次确认门禁，并先写 `talk.cloudSync.preOverwriteBackup` 本机快照。现代原生 Android（`android-native/`）与 Cloudflare Workers + D1 后端（`cloud/`）详情见 [CLOUD_AND_NATIVE_ANDROID.md](CLOUD_AND_NATIVE_ANDROID.md)。
 
 ### 4. 性能与备份保障
 

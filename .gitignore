@@ -15,7 +15,7 @@ secrets/
 
 .local-keys/
 
-# Modern Native Android & Cloud backends (Cloudflare Workers/D1 + Cloud Run/Firestore) build outputs
+# Modern Native Android & Cloudflare Workers/D1 backend build outputs
 android-native/.gradle/
 android-native/.kotlin/
 android-native/build/

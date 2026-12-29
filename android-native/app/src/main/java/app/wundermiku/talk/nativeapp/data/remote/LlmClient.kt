@@ -28,7 +28,7 @@ import java.net.URLEncoder
 
 /**
  * Multi-protocol OkHttp HTTP/2 LLM client supporting OpenAI-compatible, Anthropic Messages API,
- * and Google Gemini (plus optional Talk Cloud Run proxy routing).
+ * and Google Gemini (plus optional Talk Cloud proxy routing).
  */
 class LlmClient(
     private val http: OkHttpClient,

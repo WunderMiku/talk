@@ -302,7 +302,7 @@ suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_0
     t.expect(mergeDocExtras({ docHash: "d" }, {}, {}).marks).toBe(undefined);
   });
 
-  s.test("Talk Cloud (GCP) sync provider normalizes config, shows badge, and supports ETag 304 pull/push", async (_state, t) => {
+  s.test("Talk Cloud (Cloudflare Workers + D1) sync provider normalizes config, shows badge, and supports ETag 304 pull/push", async (_state, t) => {
     const mod = await import("../../js/storage/cloud-sync.js");
     const cfg = mod.normalizeCloudSyncConfig({
       provider: "cloudrun",
@@ -325,7 +325,7 @@ suite("cloud sync · merge, hydration & dry-run planner (unit)", { timeout: 10_0
     globalThis.fetch = async (url, init = {}) => {
       calls.push({ url: String(url), method: init.method || "GET", headers: init.headers || {} });
       if (String(url).endsWith("/api/v1/ping")) {
-        return new Response(JSON.stringify({ ok: true, backend: "firestore", rev: 2, etag: 'W/"r2"', updatedAt: 123 }), { status: 200 });
+        return new Response(JSON.stringify({ ok: true, backend: "d1", rev: 2, etag: 'W/"r2"', updatedAt: 123 }), { status: 200 });
       }
       if (init.method === "PUT") {
         return new Response(JSON.stringify({ ok: true, rev: 3, etag: 'W/"r3"', updatedAt: 456 }), { status: 200 });

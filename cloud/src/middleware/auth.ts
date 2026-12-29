@@ -93,7 +93,7 @@ export function talkAuthMiddleware(
 }
 
 /**
- * Lightweight bounded per-IP sliding-window rate limiter to protect Cloud Run free-tier quotas.
+ * Lightweight bounded per-IP sliding-window rate limiter to protect Cloudflare Workers free-tier quotas.
  */
 export function rateLimitMiddleware(limitPerMinute: number): MiddlewareHandler {
   const buckets = new Map<string, number[]>();

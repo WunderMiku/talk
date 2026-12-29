@@ -20,7 +20,7 @@ interface PersistedSpace {
 }
 
 /**
- * Local development & unit test repository matching FirestoreRepository semantics.
+ * Local development & unit test repository matching D1Repository semantics.
  */
 export class LocalRepository implements TalkRepository {
   readonly kind: "file" | "memory";

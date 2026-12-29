@@ -61,7 +61,7 @@ export function toPublicVaultProfile(p: StoredVaultProfile): PublicVaultProfile 
 }
 
 export interface TalkRepository {
-  readonly kind: "firestore" | "d1" | "file" | "memory";
+  readonly kind: "d1" | "file" | "memory";
   getSnapshotMeta(uid: string): Promise<SnapshotMeta>;
   getSnapshot(uid: string): Promise<StoredSnapshot>;
   putSnapshot(uid: string, snapshot: SyncSnapshot, deviceName?: string): Promise<SnapshotMeta>;

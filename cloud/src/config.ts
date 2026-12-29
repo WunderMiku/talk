@@ -1,4 +1,4 @@
-export type StorageBackend = "firestore" | "d1" | "file" | "memory";
+export type StorageBackend = "d1" | "file" | "memory";
 
 export const DEFAULT_GOOGLE_OAUTH_CLIENT_ID =
   "452409388184-5dd7n8uaqdn3jsrdofsevftp2ihgtq3u.apps.googleusercontent.com";
@@ -7,8 +7,6 @@ export interface AppConfig {
   port: number;
   nodeEnv: string;
   storageBackend: StorageBackend;
-  gcpProjectId: string;
-  firestoreDatabaseId: string;
   dataDir: string;
   staticDir: string;
   corsOrigin: string;
@@ -49,24 +47,14 @@ function parseCsvEnv(raw: string | undefined, lowercase = false): string[] {
 }
 
 /**
- * Runtime-neutral config loader shared by Cloudflare Workers (`env`) and Node.js (`process.env`).
+ * Runtime-neutral config loader shared by Cloudflare Workers (`env`) and local Node.js dev/tests.
  */
 export function loadConfigFromRecord(env: Record<string, string | undefined>): AppConfig {
-  const gcpProjectId = (env.GOOGLE_CLOUD_PROJECT || env.GCLOUD_PROJECT || "").trim();
   const explicitBackend = (env.STORAGE_BACKEND || "").trim().toLowerCase();
-  let storageBackend: StorageBackend;
-  if (
-    explicitBackend === "firestore" ||
-    explicitBackend === "d1" ||
-    explicitBackend === "file" ||
-    explicitBackend === "memory"
-  ) {
-    storageBackend = explicitBackend;
-  } else if (gcpProjectId || env.K_SERVICE) {
-    storageBackend = "firestore";
-  } else {
-    storageBackend = "file";
-  }
+  const storageBackend: StorageBackend =
+    explicitBackend === "d1" || explicitBackend === "file" || explicitBackend === "memory"
+      ? explicitBackend
+      : "file";
 
   const rawProvider = (env.TALK_DEFAULT_LLM_PROVIDER || "openai").trim().toLowerCase();
   const defaultLlmProvider =
@@ -91,8 +79,6 @@ export function loadConfigFromRecord(env: Record<string, string | undefined>): A
     port: parseIntEnv(env.PORT, 8080, 1),
     nodeEnv: (env.NODE_ENV || "development").trim(),
     storageBackend,
-    gcpProjectId,
-    firestoreDatabaseId: (env.FIRESTORE_DATABASE_ID || "(default)").trim(),
     dataDir: (env.TALK_DATA_DIR || "./.data").trim(),
     staticDir: (env.STATIC_DIR || "").trim(),
     corsOrigin: (env.CORS_ORIGIN || "*").trim(),

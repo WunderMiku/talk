@@ -99,7 +99,7 @@ fun ReaderScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("订阅文章（经 Cloud Run 正文抓取）", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                    Text("订阅文章（经 Talk Cloud 正文抓取）", style = MaterialTheme.typography.labelMedium, color = palette.accent)
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
