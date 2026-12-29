@@ -39,6 +39,9 @@ import {
   cloudRunLogout,
   requestGdriveTokenViaGis,
   requestGoogleIdTokenViaGis,
+  cloudRunListVaultProfiles,
+  cloudRunSaveVaultProfile,
+  cloudRunDeleteVaultProfile,
   isNativeApp,
   getNativeAppScheme,
   currentRedirectUri,
@@ -453,8 +456,158 @@ export function createSettingsSheet({
       <p class="tts-error" id="tts-error" hidden></p>`;
   }
 
+  let vaultProfiles = [];
+  let vaultLoaded = false;
+  let vaultBusy = false;
+  let vaultError = "";
+  let vaultOpen = false;
+
+  function currentSyncCfg(draft = state.draft) {
+    return normalizeCloudSyncConfig(draft?.cloudSync || state.settings?.cloudSync);
+  }
+
+  function isVaultConnected(syncCfg = currentSyncCfg()) {
+    const bearer = isTalkCloudSessionFresh(syncCfg)
+      ? syncCfg.cloudRunSessionToken
+      : (syncCfg.cloudRunIdToken || syncCfg.cloudRunToken || "");
+    return Boolean(syncCfg.cloudRunUrl && String(bearer).trim().length >= 8);
+  }
+
+  function activeVaultLabel(syncCfg = currentSyncCfg()) {
+    const id = String(syncCfg.cloudRunVaultProfileId || "").trim();
+    if (!id) return "";
+    const hit = vaultProfiles.find((item) => item.id === id);
+    return hit ? `${hit.model} · ${hit.name}` : id;
+  }
+
+  function mapVaultProvider(profile) {
+    const p = String(profile?.protocol || profile?.provider || "").toLowerCase();
+    if (p === "anthropic" || p.includes("claude")) return "anthropic";
+    if (p === "google" || p.includes("gemini")) return "google";
+    return "openai";
+  }
+
+  function vaultCardHtml(draft) {
+    const syncCfg = currentSyncCfg(draft);
+    const connected = isVaultConnected(syncCfg);
+    const activeId = String(syncCfg.cloudRunVaultProfileId || "").trim();
+    const current = activeProfile(draft);
+    const canUpload = Boolean(current && String(current.apiKey || "").trim() && String(current.model || "").trim());
+    const hint = !connected
+      ? "未连接"
+      : activeId
+        ? "已启用"
+        : vaultLoaded
+          ? `${vaultProfiles.length} 份`
+          : "AES-256";
+    const body = !connected
+      ? `
+        <p class="api-note" style="margin-top:0;padding-top:0;border-top:0">登录 Talk Cloud 后，可将模型 Key 加密托管在 Cloudflare，换设备免填。</p>
+        <div class="cache-actions">
+          <button class="btn btn-primary settings-compact-btn" type="button" data-action="vault-go-login">前往登录</button>
+        </div>`
+      : `
+        <div class="settings-card-head" style="margin-bottom:8px">
+          <span class="mono">${vaultBusy ? "同步中…" : vaultError ? esc(shorten(vaultError, 60)) : "AES-256-GCM 加密 · 不返回明文"}</span>
+          <button class="link-btn" style="font-size:12px" type="button" data-action="vault-refresh" ${vaultBusy ? "disabled" : ""}>刷新</button>
+        </div>
+        ${canUpload ? `
+        <div class="cache-actions" style="margin-bottom:10px">
+          <button class="btn btn-primary cache-action-btn" type="button" data-action="vault-upload-current" ${vaultBusy ? "disabled" : ""}>${icon("shield")} 托管当前模型到云端</button>
+        </div>` : ""}
+        ${vaultProfiles.length ? `
+        <div class="provider-list" role="list" aria-label="云端密钥库">
+          ${vaultProfiles.map((vp) => {
+            const isActive = vp.id === activeId;
+            return `
+            <div class="provider-row ${isActive ? "is-active" : ""}" role="listitem">
+              <button class="provider-select" type="button" data-action="vault-use" data-vault-id="${attr(vp.id)}" aria-pressed="${isActive}" ${vaultBusy ? "disabled" : ""}>
+                <span class="provider-row-copy">
+                  <span class="provider-row-title">
+                    <strong>${esc(vp.model || "未选模型")}</strong>
+                    <span class="provider-proto-pill">${esc(protocolBadge(vp.provider || "openai"))}</span>
+                  </span>
+                  <small class="mono">${esc(vp.name || vp.id)} · ${esc(vp.keyMask || "已加密")}</small>
+                </span>
+                ${isActive ? '<i class="provider-dot" aria-hidden="true"></i>' : ""}
+              </button>
+              <button class="provider-edit" type="button" data-action="vault-use" data-vault-id="${attr(vp.id)}" ${vaultBusy ? "disabled" : ""}>${isActive ? "停用" : "选用"}</button>
+              <button class="provider-edit" type="button" data-action="vault-delete" data-vault-id="${attr(vp.id)}" ${vaultBusy ? "disabled" : ""}>删除</button>
+            </div>`;
+          }).join("")}
+        </div>` : `<p class="provider-empty">${vaultBusy ? "正在读取云端密钥…" : vaultLoaded ? "云端暂无托管密钥。" : "展开后自动读取云端密钥。"}</p>`}
+        ${activeId ? `<p class="api-note">已启用云端密钥 <code>${esc(activeId)}</code>；查词时由 Worker 代理转发，本机无需保存明文 Key。</p>` : ""}`;
+    return `
+      <details class="settings-card settings-disclosure" id="cloud-vault-card"${vaultOpen ? " open" : ""}>
+        <summary class="settings-disclosure-head" data-action="vault-toggle">
+          <span class="settings-subhead">云端密钥库</span>
+          <span class="settings-disclosure-hint">${esc(hint)}</span>
+        </summary>
+        <div class="settings-disclosure-body">
+          ${body}
+        </div>
+      </details>`;
+  }
+
+  function refreshVaultCard() {
+    const card = $("#cloud-vault-card", overlayRoot || document);
+    if (!card || !state.draft) return;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = vaultCardHtml(state.draft).trim();
+    const next = tpl.content.firstElementChild;
+    if (next) {
+      card.replaceWith(next);
+      if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(next);
+    }
+    const status = $("#api-test-status", overlayRoot || document);
+    const testBtn = $('[data-action="test-connection"]', overlayRoot || document);
+    const syncCfg = currentSyncCfg(state.draft);
+    const vaultReady = Boolean(syncCfg.cloudRunVaultProfileId && isVaultConnected(syncCfg));
+    if (status) {
+      const configured = hasModelConfig(state.draft);
+      status.className = `key-status ${configured ? "" : "off"}`;
+      if (vaultReady) {
+        status.innerHTML = `${icon("shield")} <span>已配置 · 云端 · ${esc(activeVaultLabel(syncCfg))}</span>`;
+      } else if (configured) {
+        const cur = activeProfile(state.draft);
+        status.innerHTML = `${icon("shield")} <span>已配置 · ${esc(cur?.name || state.draft.model || "自定义")}</span>`;
+      } else {
+        status.innerHTML = "<span>演示模式</span>";
+      }
+      if (window.TALK_I18N?.isEnglish) window.TALK_I18N.apply(status);
+    }
+    if (testBtn) testBtn.disabled = !(state.draft.profiles.length || vaultReady);
+  }
+
+  async function loadVaultProfiles({ silent = false } = {}) {
+    const syncCfg = currentSyncCfg();
+    if (!isVaultConnected(syncCfg)) {
+      vaultProfiles = [];
+      vaultLoaded = false;
+      vaultError = "";
+      refreshVaultCard();
+      return;
+    }
+    vaultBusy = true;
+    vaultError = "";
+    refreshVaultCard();
+    try {
+      vaultProfiles = await cloudRunListVaultProfiles(syncCfg);
+      vaultLoaded = true;
+    } catch (error) {
+      vaultError = String(error?.message || error).slice(0, 100);
+      if (!silent) toast(`读取云端密钥失败：${vaultError}`);
+    } finally {
+      vaultBusy = false;
+      refreshVaultCard();
+    }
+  }
+
   function modelSettingsHtml(draft) {
     const current = activeProfile(draft);
+    const syncCfg = currentSyncCfg(draft);
+    const vaultReady = Boolean(syncCfg.cloudRunVaultProfileId && isVaultConnected(syncCfg));
+    const configured = hasModelConfig(draft);
     return `
       <section class="settings-card">
         <div class="settings-card-head">
@@ -486,10 +639,14 @@ export function createSettingsSheet({
           <span class="settings-subhead">连接与安全</span>
         </div>
         <div class="settings-status-row">
-          <div class="key-status ${hasModelConfig(draft) ? "" : "off"}" id="api-test-status">
-            ${hasModelConfig(draft) ? `${icon("shield")} <span>已配置 · ${esc(current?.name || draft.model || "自定义")}</span>` : "<span>演示模式</span>"}
+          <div class="key-status ${configured ? "" : "off"}" id="api-test-status">
+            ${vaultReady
+              ? `${icon("shield")} <span>已配置 · 云端 · ${esc(activeVaultLabel(syncCfg))}</span>`
+              : configured
+                ? `${icon("shield")} <span>已配置 · ${esc(current?.name || draft.model || "自定义")}</span>`
+                : "<span>演示模式</span>"}
           </div>
-          <button class="btn btn-secondary settings-test-btn" type="button" data-action="test-connection" ${draft.profiles.length ? "" : "disabled"}>${icon("sparkle")} 测试连通</button>
+          <button class="btn btn-secondary settings-test-btn" type="button" data-action="test-connection" ${(draft.profiles.length || vaultReady) ? "" : "disabled"}>${icon("sparkle")} 测试连通</button>
         </div>
         ${profileSupportsThinking(current) ? `
         <div class="settings-card-divider"></div>
@@ -524,7 +681,9 @@ export function createSettingsSheet({
           <summary>CORS 与代理说明</summary>
           <p class="api-note">部分服务商拦截网页直连，测试失败不代表密钥有误；换用自建代理可绕开。</p>
         </details>
-      </section>`;
+      </section>
+
+      ${vaultCardHtml(draft)}`;
   }
 
   function rssCardBodyHtml() {
@@ -1569,8 +1728,12 @@ export function createSettingsSheet({
       status.innerHTML = "<span>填入密钥，或把地址指向本地服务。</span>";
       return;
     }
+    const syncCfg = currentSyncCfg(state.draft);
+    const label = (syncCfg.cloudRunVaultProfileId && isVaultConnected(syncCfg))
+      ? (activeVaultLabel(syncCfg) || "云端模型")
+      : (state.draft.model || "模型");
     status.className = "key-status";
-    status.innerHTML = `<span>正在测试 ${esc(state.draft.model || "模型")}…</span>`;
+    status.innerHTML = `<span>正在测试 ${esc(label)}…</span>`;
     const result = await LLM.pingModel(state.draft, {
       timeoutMs: 30_000,
       prompt: "Reply with exactly: OK",
@@ -1578,7 +1741,7 @@ export function createSettingsSheet({
     });
     if (result.ok) {
       status.className = "key-status";
-      status.innerHTML = `${icon("check")} <span>已连接 ${esc(state.draft.model || "模型")} · ${result.ms} ms</span>`;
+      status.innerHTML = `${icon("check")} <span>已连接 ${esc(label)} · ${result.ms} ms</span>`;
     } else {
       status.className = "key-status off";
       status.innerHTML = `<span>${esc(shorten(result.text, 140))}</span>`;
@@ -2539,6 +2702,142 @@ export function createSettingsSheet({
         syncStatusMessage = `同步失败：${String(error?.message || error).slice(0, 120)}`;
         toast(syncStatusMessage);
         renderSyncConfirmSheet();
+      }
+    },
+    "vault-toggle"({ event }) {
+      event.preventDefault();
+      vaultOpen = !vaultOpen;
+      const card = $("#cloud-vault-card", overlayRoot || document);
+      if (card) card.open = vaultOpen;
+      if (vaultOpen && !vaultLoaded && !vaultBusy && isVaultConnected()) {
+        void loadVaultProfiles({ silent: true });
+      }
+    },
+    "vault-refresh"({ event }) {
+      event.preventDefault();
+      if (vaultBusy) return;
+      void loadVaultProfiles();
+    },
+    "vault-go-login"({ event }) {
+      event.preventDefault();
+      state.settingsTab = "data";
+      renderSettingsContent();
+      const syncCard = $("#cloud-sync-card", overlayRoot || document);
+      syncCard?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    },
+    async "vault-upload-current"({ event }) {
+      event.preventDefault();
+      if (vaultBusy || !state.draft) return;
+      const syncCfg = currentSyncCfg(state.draft);
+      if (!isVaultConnected(syncCfg)) {
+        toast("请先在「数据 → 云同步」登录 Talk Cloud");
+        return;
+      }
+      const current = activeProfile(state.draft);
+      const apiKey = String(current?.apiKey || "").trim();
+      const model = String(current?.model || "").trim();
+      if (!current || !apiKey || !model) {
+        toast("当前模型缺少密钥或模型名");
+        return;
+      }
+      const existing = vaultProfiles.find((vp) => vp.model === model && vp.provider === mapVaultProvider(current) && vp.baseUrl === String(current.baseUrl || "").trim());
+      vaultBusy = true;
+      vaultError = "";
+      refreshVaultCard();
+      try {
+        const saved = await cloudRunSaveVaultProfile(syncCfg, {
+          ...(existing?.id ? { id: existing.id } : {}),
+          name: String(current.name || model).trim().slice(0, 80) || "Model",
+          provider: mapVaultProvider(current),
+          baseUrl: String(current.baseUrl || "").trim().slice(0, 300),
+          model: model.slice(0, 160),
+          apiKey: apiKey.slice(0, 512),
+          enableThinking: Boolean(current.enableThinking),
+          thinkingBudget: Math.max(0, Math.min(32768, Math.round(Number(current.thinkingBudget) || 0)))
+        });
+        vaultProfiles = [saved, ...vaultProfiles.filter((item) => item.id !== saved.id)];
+        vaultLoaded = true;
+        toast(`已加密托管到云端 · 点「选用」即可启用`);
+      } catch (error) {
+        vaultError = String(error?.message || error).slice(0, 100);
+        toast(`托管失败：${vaultError}`);
+      } finally {
+        vaultBusy = false;
+        refreshVaultCard();
+      }
+    },
+    "vault-use"({ event, target }) {
+      event.preventDefault();
+      if (vaultBusy || !state.draft) return;
+      const id = String(target.dataset.vaultId || "").trim();
+      if (!id) return;
+      const syncCfg = currentSyncCfg(state.draft);
+      const nextId = syncCfg.cloudRunVaultProfileId === id ? "" : id;
+      const nextSync = normalizeCloudSyncConfig({ ...syncCfg, cloudRunVaultProfileId: nextId });
+      state.draft.cloudSync = nextSync;
+      state.settings.cloudSync = nextSync;
+      persistSettings(state.settings);
+      refreshVaultCard();
+      toast(nextId ? "已切换到云端密钥库代理" : "已停用云端密钥库代理");
+    },
+    async "vault-delete"({ event, target }) {
+      event.preventDefault();
+      if (vaultBusy || !state.draft) return;
+      const id = String(target.dataset.vaultId || "").trim();
+      if (!id) return;
+      const hit = vaultProfiles.find((item) => item.id === id);
+      const i18nT = (s) => (window.TALK_I18N?.t ? window.TALK_I18N.t(s) : s);
+      if (!window.confirm(i18nT(`删除云端密钥「${hit?.model || hit?.name || id}」？`))) return;
+      const syncCfg = currentSyncCfg(state.draft);
+      vaultBusy = true;
+      vaultError = "";
+      refreshVaultCard();
+      try {
+        await cloudRunDeleteVaultProfile(syncCfg, id);
+        vaultProfiles = vaultProfiles.filter((item) => item.id !== id);
+        if (syncCfg.cloudRunVaultProfileId === id) {
+          const nextSync = normalizeCloudSyncConfig({ ...syncCfg, cloudRunVaultProfileId: "" });
+          state.draft.cloudSync = nextSync;
+          state.settings.cloudSync = nextSync;
+          persistSettings(state.settings);
+        }
+        toast("已删除云端密钥");
+      } catch (error) {
+        vaultError = String(error?.message || error).slice(0, 100);
+        toast(`删除失败：${vaultError}`);
+      } finally {
+        vaultBusy = false;
+        refreshVaultCard();
+      }
+    },
+    async "sync-cloudrun-logout"({ event }) {
+      event.preventDefault();
+      if (syncBusy) return;
+      const cfg = readCloudSyncDraft();
+      syncBusy = true;
+      refreshCloudSyncCard();
+      try {
+        await cloudRunLogout(cfg);
+      } catch (_) {
+        // Always clear local session even if server logout fails offline.
+      } finally {
+        cfg.cloudRunSessionToken = "";
+        cfg.cloudRunSessionExpiresAt = 0;
+        cfg.cloudRunIdToken = "";
+        cfg.cloudRunGoogleEmail = "";
+        cfg.cloudRunVaultProfileId = "";
+        if (state.draft) state.draft.cloudSync = cfg;
+        state.settings.cloudSync = cfg;
+        persistSettings(state.settings);
+        vaultProfiles = [];
+        vaultLoaded = false;
+        vaultError = "";
+        syncBusy = false;
+        syncEditing = false;
+        syncStatusMessage = "已退出 Talk Cloud 登录";
+        onCloudSyncChanged();
+        refreshCloudSyncCard();
+        toast(syncStatusMessage);
       }
     }
   };

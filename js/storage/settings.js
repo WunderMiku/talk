@@ -549,6 +549,19 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
   }
 
   function hasModelConfig(cfg = state.settings) {
+    const sync = cfg?.cloudSync && typeof cfg.cloudSync === "object" ? cfg.cloudSync : null;
+    const vaultProfileId = String(cfg?.cloudVaultProfileId || sync?.cloudRunVaultProfileId || "").trim();
+    const vaultUrl = String(cfg?.cloudRunUrl || sync?.cloudRunUrl || "").trim();
+    const vaultBearer = String(
+      cfg?.cloudRunSessionToken ||
+      sync?.cloudRunSessionToken ||
+      cfg?.cloudRunIdToken ||
+      sync?.cloudRunIdToken ||
+      cfg?.cloudRunToken ||
+      sync?.cloudRunToken ||
+      ""
+    ).trim();
+    if (vaultProfileId && /^https?:\/\//i.test(vaultUrl) && vaultBearer.length >= 8) return true;
     const key = String(cfg.apiKey || "").trim();
     const base = String(cfg.baseUrl || "").trim();
     return Boolean(base) && (Boolean(key) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(base));

@@ -1396,7 +1396,9 @@
     [/^(\d+) 套 · (\d+) 词$/, "$1 decks · $2 words"],
     [/^当前 (\d+) 条$/, "$1 entries"],
     [/^后台多生成最多 (\d+) 个相关词$/, "Preloads up to $1 related terms"],
+    [/^已配置 · 云端 · (.+)$/, "Ready · Cloud · $1"],
     [/^已配置 · (.+)$/, "Ready · $1"],
+    [/^(\d+) 份$/, "$1 saved"],
     [/^已支持（(.+)）· 仅语境寻词生效$/, "Supported ($1) · Context Lookup only"],
     [/^已连接 · (.+)$/, "Connected · $1"],
     [/^(\d+) 源 · (\d+) 篇$/, "$1 feeds · $2 articles"],
@@ -1871,7 +1873,28 @@
     "≥ 8 位": "≥ 8 chars",
     "如 vp_main": "e.g. vp_main",
     "当前系统：浅色": "System: Light",
-    "当前系统：深色": "System: Dark"
+    "当前系统：深色": "System: Dark",
+    // --- Cloud Vault ---
+    "云端密钥库": "Cloud Vault",
+    "未连接": "Not connected",
+    "已启用": "Active",
+    "登录 Talk Cloud 后，可将模型 Key 加密托管在 Cloudflare，换设备免填。": "Sign in to Talk Cloud to store API keys encrypted on Cloudflare and reuse them across devices.",
+    "前往登录": "Sign in",
+    "同步中…": "Syncing…",
+    "AES-256-GCM 加密 · 不返回明文": "AES-256-GCM encrypted · never returns plaintext",
+    "托管当前模型到云端": "Save current model to Cloud Vault",
+    "已加密": "Encrypted",
+    "选用": "Use",
+    "停用": "Disable",
+    "正在读取云端密钥…": "Loading cloud keys…",
+    "云端暂无托管密钥。": "No keys saved in Cloud Vault yet.",
+    "展开后自动读取云端密钥。": "Expand to load saved cloud keys.",
+    "已启用云端密钥": "Active cloud key",
+    "；查词时由 Worker 代理转发，本机无需保存明文 Key。": "; requests route via your Worker proxy with no local API key.",
+    "已切换到云端密钥库代理": "Switched to Cloud Vault proxy",
+    "已停用云端密钥库代理": "Cloud Vault proxy disabled",
+    "已删除云端密钥": "Cloud key deleted",
+    "已退出 Talk Cloud 登录": "Signed out of Talk Cloud"
   };
   Object.assign(DICT, EXTRA_EN_DICT);
 

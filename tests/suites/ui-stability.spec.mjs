@@ -2054,6 +2054,94 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(page.errors).toEqual([]);
   });
 
+  s.test("Cloud Vault saves local model key encrypted, activates proxy with zero local key, and deletes cleanly", async (state, t) => {
+    const page = await state.env.newPage();
+    let remoteProfiles = [];
+    let pingHits = 0;
+
+    await page.route("https://vault.mock.test/**", async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const method = req.method();
+      if (url.pathname === "/api/v1/vault/profiles" && method === "GET") {
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, profiles: remoteProfiles }) });
+        return;
+      }
+      if (url.pathname === "/api/v1/vault/profiles" && method === "PUT") {
+        const body = JSON.parse(req.postData() || "{}");
+        const saved = {
+          id: body.id || "vp_mock01",
+          name: body.name,
+          provider: body.provider,
+          baseUrl: body.baseUrl || "",
+          model: body.model,
+          keyMask: "sk-…test",
+          enableThinking: Boolean(body.enableThinking),
+          thinkingBudget: Number(body.thinkingBudget) || 0,
+          updatedAt: Date.now()
+        };
+        remoteProfiles = [saved, ...remoteProfiles.filter((p) => p.id !== saved.id)];
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, profile: saved }) });
+        return;
+      }
+      if (url.pathname.startsWith("/api/v1/vault/profiles/") && method === "DELETE") {
+        const id = decodeURIComponent(url.pathname.split("/").pop() || "");
+        remoteProfiles = remoteProfiles.filter((p) => p.id !== id);
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, id }) });
+        return;
+      }
+      if (url.pathname === "/api/v1/llm/ping" && method === "POST") {
+        pingHits += 1;
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, text: "OK", ms: 42 }) });
+        return;
+      }
+      await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ ok: false, error: "Not mocked" }) });
+    });
+
+    await page.open("/");
+    // Seed a valid Talk Cloud session pointing at the mocked vault origin.
+    await page.evaluate(() => {
+      localStorage.setItem("talk.cloudSync.v1", JSON.stringify({
+        provider: "cloudrun",
+        cloudRunUrl: "https://vault.mock.test",
+        cloudRunSessionToken: "sess_mock_vault_token_123456",
+        cloudRunSessionExpiresAt: Date.now() + 86_400_000,
+        cloudRunGoogleEmail: "owner@example.com",
+        cloudRunVaultProfileId: ""
+      }));
+    });
+    await page.reload();
+    await page.waitForSelector('[data-page="home"]');
+    await page.evaluate(() => { window.confirm = () => true; });
+
+    await page.click('[data-action="settings"]');
+    await page.waitForSelector("#cloud-vault-card");
+    await page.click('#cloud-vault-card > summary');
+    await page.waitForSelector('[data-action="vault-upload-current"]');
+
+    // Upload current local model profile into Cloud Vault (never stores plaintext in response).
+    await page.click('[data-action="vault-upload-current"]');
+    await page.waitForSelector('[data-action="vault-use"][data-vault-id="vp_mock01"]');
+    t.expect(remoteProfiles.length).toBe(1);
+    t.expect(await page.locator("#cloud-vault-card").innerText()).toContain("sk-…test");
+
+    // Activate Cloud Vault proxy & test connection through Worker ping endpoint.
+    await page.click('#cloud-vault-card .provider-edit[data-action="vault-use"]');
+    await page.waitForFunction(() => document.querySelector("#api-test-status")?.innerText.includes("云端"));
+    await page.click('[data-action="test-connection"]');
+    await page.waitForFunction(() => document.querySelector("#api-test-status")?.innerText.includes("已连接"));
+    t.expect(pingHits).toBe(1);
+
+    // Confirm zero-local-key mode still reports configured and deletes cleanly.
+    const storedAfterUse = await page.evaluate(() => JSON.parse(localStorage.getItem("talk.cloudSync.v1") || "{}").cloudRunVaultProfileId);
+    t.expect(storedAfterUse).toBe("vp_mock01");
+    await page.click('[data-action="vault-delete"][data-vault-id="vp_mock01"]');
+    await page.waitForFunction(() => document.querySelectorAll('#cloud-vault-card .provider-row').length === 0);
+    const storedAfterDel = await page.evaluate(() => JSON.parse(localStorage.getItem("talk.cloudSync.v1") || "{}").cloudRunVaultProfileId);
+    t.expect(storedAfterDel).toBe("");
+    t.expect(page.errors).toEqual([]);
+  });
+
   s.test("Unified bilingual cache stores one entry across zh/en/pure-en, supplements missing side on switch, and prevents streaming loading flicker", async (state, t) => {
     const page = await state.env.newPage();
     let wordHits = 0;
