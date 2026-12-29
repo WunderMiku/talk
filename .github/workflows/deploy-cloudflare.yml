@@ -3,7 +3,7 @@ name: Deploy Talk Cloud (Cloudflare Workers + D1)
 on:
   workflow_dispatch:
   push:
-    branches: [feat/modern-android-cloud]
+    branches: [main, master, feat/modern-android-cloud]
     paths:
       - "cloud/**"
       - "index.html"
