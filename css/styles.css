@@ -21,7 +21,7 @@
   --lavender: #cfc8ff;
   --lavender-wash: #e9e5ff;
   --sky: #b8dcff;
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "MiSans", "HarmonyOS Sans SC", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Roboto", "Segoe UI", "Helvetica Neue", "Liberation Sans", Arial, "PingFang SC", "Hiragino Sans GB", "MiSans", "HarmonyOS Sans SC", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
   --display: var(--font);
   --sans: var(--font);
   --mono: "SF Mono", ui-monospace, "SFMono-Regular", "Roboto Mono", Menlo, Consolas, monospace;
@@ -586,8 +586,8 @@ textarea:focus-visible,
   display: inline;
   font-style: normal;
   color: var(--ink);
-  background: linear-gradient(transparent 67%, var(--lime) 67%);
-  padding: 0 2px;
+  background: linear-gradient(transparent 62%, var(--lime) 62%);
+  padding: 0 3px 0 2px;
 }
 
 .home-title .scribble {
@@ -2873,8 +2873,11 @@ textarea:focus-visible,
   flex-direction: column;
   max-height: 89%;
   border-radius: 30px 30px 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
   background: var(--paper);
-  box-shadow: 0 -30px 80px -30px rgba(23, 24, 19, 0.55);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent),
+    0 -30px 80px -30px rgba(23, 24, 19, 0.55);
   transform: translateY(104%);
   transition: transform 260ms var(--ease-drawer);
   touch-action: pan-y;
@@ -3400,8 +3403,8 @@ html.is-native-app .sheet {
   padding-top: 12px;
   border-top: 1px dashed var(--line);
   color: var(--muted-2);
-  font-size: 8px;
-  line-height: 1.65;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .api-note b {
@@ -4585,15 +4588,15 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
 .pref-copy strong {
   color: var(--ink);
-  font-size: 11px;
+  font-size: 13.5px;
   font-weight: 700;
   line-height: 1.35;
 }
 
 .pref-copy > span {
   color: var(--muted);
-  font-size: 9px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .pref-switch {
@@ -4621,7 +4624,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   display: block;
   border-radius: 999px;
   background: rgba(23, 24, 19, 0.14);
-  transition: background 0.28s ease;
+  transition: background 200ms var(--ease-out);
 }
 
 .pref-slider::after {
@@ -4634,7 +4637,12 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 2px 5px rgba(23, 24, 19, 0.22);
-  transition: transform 0.28s var(--ease-out);
+  transform-origin: center;
+  transition: transform 200ms var(--ease-out);
+}
+
+.pref-switch:active .pref-slider::after {
+  transform: scaleX(1.12);
 }
 
 .pref-switch input:checked + .pref-slider {
@@ -4643,6 +4651,10 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
 .pref-switch input:checked + .pref-slider::after {
   transform: translateX(18px);
+}
+
+.pref-switch:active input:checked + .pref-slider::after {
+  transform: translateX(18px) scaleX(1.12);
 }
 
 .pref-switch input:focus-visible + .pref-slider {
@@ -4665,7 +4677,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   margin-bottom: 4px;
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 750;
   letter-spacing: -0.02em;
 }
@@ -5758,13 +5770,13 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 }
 
 .settings-tab {
-  padding: 8px 6px;
+  padding: 9px 6px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
   font-family: var(--sans);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 650;
   white-space: nowrap;
   transition: background 0.18s ease, color 0.18s ease;
@@ -5778,15 +5790,41 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 .settings-pane {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   min-height: 200px;
 }
 
+.settings-pane.is-entering {
+  animation: settings-pane-in 200ms var(--ease-out);
+}
+
+@keyframes settings-pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-pane.is-entering {
+    animation: settings-pane-fade 160ms ease;
+  }
+  @keyframes settings-pane-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
 .settings-card {
-  padding: 14px;
+  padding: 15px;
   border: 1px solid var(--line);
   border-radius: 15px;
   background: var(--card);
+  box-shadow: 0 1px 2px rgba(23, 24, 19, 0.03), 0 8px 24px -20px rgba(23, 24, 19, 0.16);
 }
 
 .settings-card-head {
@@ -5803,7 +5841,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
 .settings-card-head .mono {
   color: var(--muted-2);
-  font-size: 9px;
+  font-size: 10.5px;
 }
 
 .settings-card-divider {
@@ -5834,15 +5872,15 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
 .settings-row-label strong {
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 680;
   line-height: 1.3;
 }
 
 .settings-row-label span {
   color: var(--muted);
-  font-size: 10px;
-  line-height: 1.4;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .level-row.compact {
@@ -5853,9 +5891,9 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
 .settings-compact-btn {
   flex: 0 0 auto;
-  min-height: 32px;
-  padding: 6px 11px;
-  font-size: 11px;
+  min-height: 36px;
+  padding: 7px 12px;
+  font-size: 12px;
 }
 
 .settings-status-row {
@@ -5881,9 +5919,9 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
 .settings-test-btn {
   flex: 0 0 auto;
-  min-height: 36px;
-  padding: 7px 12px;
-  font-size: 11px;
+  min-height: 38px;
+  padding: 8px 13px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -5909,7 +5947,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   background: var(--paper);
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 600;
   line-height: 1.4;
 }
@@ -5943,7 +5981,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   cursor: pointer;
   list-style: none;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -5956,7 +5994,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
 .settings-hint-disclosure > summary::after {
   content: "▾";
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted-2);
   transition: transform 0.2s ease;
 }
@@ -5996,13 +6034,13 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   margin-left: auto;
   color: var(--muted-2);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .settings-disclosure-head::after {
   content: "▾";
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11.5px;
   transition: transform 0.2s ease;
 }
 
@@ -6014,6 +6052,29 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   padding: 0 14px 14px;
   border-top: 1px solid var(--line);
   padding-top: 12px;
+}
+
+.settings-disclosure[open] > .settings-disclosure-body,
+.settings-hint-disclosure[open] > :not(summary) {
+  animation: disclosure-in 200ms var(--ease-out);
+}
+
+@keyframes disclosure-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-disclosure[open] > .settings-disclosure-body,
+  .settings-hint-disclosure[open] > :not(summary) {
+    animation: settings-pane-fade 150ms ease;
+  }
 }
 
 /* One-tap 2-column theme grid */
@@ -6035,11 +6096,18 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
   color: var(--ink);
   text-align: left;
   font-family: var(--sans);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.16s ease;
+  transition: border-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .theme-card:hover:not(.is-active) {
+    border-color: var(--line-strong);
+    transform: translateY(-1px);
+  }
 }
 
 .theme-card:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 .theme-card.is-active {
@@ -6089,8 +6157,8 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
 .theme-card small {
   color: var(--muted);
-  font-size: 9.5px;
-  line-height: 1.38;
+  font-size: 11px;
+  line-height: 1.4;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -6116,7 +6184,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
 .data-metric-label {
   color: var(--muted);
-  font-size: 9.5px;
+  font-size: 11.5px;
   font-weight: 600;
 }
 
@@ -6131,7 +6199,7 @@ html[data-nav-dir="backward"]::view-transition-new(screen) {
 
 .data-metric .mono {
   color: var(--muted-2);
-  font-size: 8.5px;
+  font-size: 10.5px;
 }
 
 .data-primary-actions {
@@ -13601,13 +13669,13 @@ html[lang="en"] .translator-title em {
 }
 
 .rss-feed-meta {
-  font: 500 11.5px/1.4 var(--font-mono);
+  font: 500 12px/1.4 var(--font-mono);
   color: var(--muted);
   word-break: break-all;
 }
 
 .rss-feed-error {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--coral);
 }
@@ -14085,13 +14153,39 @@ html[data-lang-mode="pure-en"] .practice-natural-en {
   padding-top: 10px;
 }
 .sync-more > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
   font-size: 12.5px;
+  font-weight: 600;
   color: var(--muted);
   cursor: pointer;
   user-select: none;
+  padding: 2px 0;
+}
+.sync-more > summary::-webkit-details-marker {
+  display: none;
+}
+.sync-more > summary::after {
+  content: "▾";
+  font-size: 11.5px;
+  color: var(--muted-2);
+  transition: transform 200ms var(--ease-out);
+}
+.sync-more[open] > summary::after {
+  transform: rotate(180deg);
 }
 .sync-more .sync-fields {
   margin-top: 10px;
+}
+.sync-more[open] > .sync-fields {
+  animation: disclosure-in 200ms var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sync-more[open] > .sync-fields {
+    animation: settings-pane-fade 150ms ease;
+  }
 }
 
 .sync-confirm-sheet {
@@ -14136,7 +14230,7 @@ html[data-lang-mode="pure-en"] .practice-natural-en {
   background: color-mix(in srgb, var(--coral, #c84b31) 12%, transparent);
 }
 .sync-diff-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 .sync-diff-item strong {

@@ -1538,11 +1538,14 @@ export function normalizeCloudSyncConfig(raw) {
   const gdriveClientId = (BUILTIN_GDRIVE_CLIENT_ID && (!isValidGdriveClientId(rawClientId) || rawClientId === BUILTIN_GDRIVE_CLIENT_ID))
     ? ""
     : rawClientId;
+  const resolvedCloudUrl = cleanCloudRunBaseUrl(base.cloudRunUrl || defaultCloudRunUrl());
   const provider = base.provider === "gdrive"
     ? "gdrive"
     : base.provider === "cloudrun"
       ? "cloudrun"
-      : "github";
+      : base.provider === "github"
+        ? "github"
+        : (defaultCloudRunUrl() ? "cloudrun" : (BUILTIN_GDRIVE_CLIENT_ID ? "gdrive" : "github"));
   return {
     provider,
     githubToken: String(base.githubToken || ""),
@@ -1551,7 +1554,7 @@ export function normalizeCloudSyncConfig(raw) {
     gdriveAccessToken: String(base.gdriveAccessToken || ""),
     gdriveTokenExpiresAt: Number(base.gdriveTokenExpiresAt) || 0,
     gdriveAuthorized: Boolean(base.gdriveAuthorized || base.gdriveAccessToken || base.cloudRunHasDriveRefresh),
-    cloudRunUrl: cleanCloudRunBaseUrl(base.cloudRunUrl || defaultCloudRunUrl()),
+    cloudRunUrl: resolvedCloudUrl,
     cloudRunToken: String(base.cloudRunToken || ""),
     cloudRunIdToken: String(base.cloudRunIdToken || ""),
     cloudRunSessionToken: String(base.cloudRunSessionToken || ""),

@@ -461,7 +461,7 @@ export function createSettingsSheet({
           <span class="settings-subhead">模型渠道</span>
           <span class="mono">${draft.profiles.length} 个</span>
         </div>
-        ${draft.profiles.length ? "" : '<p class="provider-empty">还没有可用的模型。点下面添加一个，填好密钥就能查词。</p>'}
+        ${draft.profiles.length ? "" : '<p class="provider-empty">尚未添加模型，点下方添加即可查词。</p>'}
         <div class="provider-list" role="list" aria-label="模型渠道">
           ${draft.profiles.map((profile) => `
             <div class="provider-row ${profile.id === draft.activeProfileId ? "is-active" : ""}" role="listitem">
@@ -487,7 +487,7 @@ export function createSettingsSheet({
         </div>
         <div class="settings-status-row">
           <div class="key-status ${hasModelConfig(draft) ? "" : "off"}" id="api-test-status">
-            ${hasModelConfig(draft) ? `${icon("shield")} <span>已配置 · ${esc(current?.name || draft.model || "自定义")}</span>` : "<span>演示模式 · 无需密钥</span>"}
+            ${hasModelConfig(draft) ? `${icon("shield")} <span>已配置 · ${esc(current?.name || draft.model || "自定义")}</span>` : "<span>演示模式</span>"}
           </div>
           <button class="btn btn-secondary settings-test-btn" type="button" data-action="test-connection" ${draft.profiles.length ? "" : "disabled"}>${icon("sparkle")} 测试连通</button>
         </div>
@@ -496,8 +496,8 @@ export function createSettingsSheet({
         <div class="thinking-panel compact">
           <label class="pref-toggle inline-toggle">
             <span class="pref-copy">
-              <strong>开启深度思考</strong>
-              <span>允许模型先推理再输出，复杂句子更细致但耗时更长。</span>
+              <strong>深度思考</strong>
+              <span>先推理再输出，更细致</span>
             </span>
             <span class="pref-switch">
               <input type="checkbox" data-profile-option="enableThinking" ${draft.enableThinking ? "checked" : ""} />
@@ -505,15 +505,15 @@ export function createSettingsSheet({
             </span>
           </label>
           <div class="thinking-budget-row">
-            <label for="thinking-budget">思考预算（tokens，0 为自动）</label>
+            <label for="thinking-budget">思考预算（0 为自动）</label>
             <input id="thinking-budget" type="number" min="0" max="262144" step="128" data-profile-option="thinkingBudget" value="${Number(draft.thinkingBudget) || 0}" inputmode="numeric" />
           </div>
         </div>` : ""}
         <div class="settings-card-divider"></div>
         <label class="pref-toggle inline-toggle">
           <span class="pref-copy">
-            <strong>在这台设备上记住密钥</strong>
-            <span>仅保存在当前浏览器本机存储，公共设备建议关闭。</span>
+            <strong>在本机记住密钥</strong>
+            <span>仅存当前设备，公共设备建议关闭</span>
           </span>
           <span class="pref-switch">
             <input type="checkbox" data-setting="remember" ${draft.remember ? "checked" : ""} />
@@ -521,8 +521,8 @@ export function createSettingsSheet({
           </span>
         </label>
         <details class="settings-hint-disclosure">
-          <summary>网页直连与 CORS 说明</summary>
-          <p class="api-note">部分服务商会用 CORS 拦截网页直连，测试失败不代表密钥有误。把地址换成自建代理可以绕开，也能把真实密钥留在服务端。</p>
+          <summary>CORS 与代理说明</summary>
+          <p class="api-note">部分服务商拦截网页直连，测试失败不代表密钥有误；换用自建代理可绕开。</p>
         </details>
       </section>`;
   }
@@ -540,7 +540,6 @@ export function createSettingsSheet({
           ${feeds.length ? `<button class="link-btn rss-refresh-all-btn" type="button" data-action="rss-refresh-all">刷新全部</button>` : ""}
         </div>
       </div>
-      <p class="api-note rss-settings-hint">添加英文外刊或博客 RSS / Atom 订阅源；可固定其中一个到首页展示最新一篇文章，并在「精读」页查看全部文章。</p>
       <div class="rss-add-row">
         <input class="rss-input" id="rss-url-input" type="url" placeholder="https://aeon.co/feed.rss" spellcheck="false" autocomplete="off" aria-label="RSS 订阅地址" />
         <input class="rss-input rss-input-name" id="rss-name-input" type="text" placeholder="名称（可选）" spellcheck="false" autocomplete="off" aria-label="订阅源名称" />
@@ -556,7 +555,7 @@ export function createSettingsSheet({
                     ${feed.isPinned ? `<span class="rss-pin-tag">首页固定</span>` : ""}
                   </div>
                   <span class="rss-feed-meta">
-                    ${esc(feed.host || feed.url)} · ${feed.isRefreshing ? "拉取中…" : `${feed.items.length} 篇文章`}
+                    ${esc(feed.host || feed.url)} · ${feed.isRefreshing ? "拉取中…" : `${feed.items.length} 篇`}
                   </span>
                   ${feed.error ? `<span class="rss-feed-error">${esc(shorten(feed.error, 110))}</span>` : ""}
                 </div>
@@ -567,21 +566,20 @@ export function createSettingsSheet({
                 </div>
               </div>`).join("")}
           </div>`
-        : `<p class="rss-empty-note">尚未添加订阅源。未固定或源内暂无文章时，首页不会显示 RSS 栏目。</p>`}
-      <div class="settings-card-divider"></div>
-      <label class="pref-toggle inline-toggle">
-        <span class="pref-copy">
-          <strong>自动抓取网页正文</strong>
-          <span>当订阅源只给简短摘要（如 BBC / 外刊源）时，进入精读前自动抓取并提取网页完整正文</span>
-        </span>
-        <span class="pref-switch">
-          <input type="checkbox" data-action="rss-toggle-autofetch" ${rssState.autoFetchFull !== false ? "checked" : ""} />
-          <span class="pref-slider" aria-hidden="true"></span>
-        </span>
-      </label>
+        : `<p class="rss-empty-note">尚未添加订阅源；可固定一个到首页。</p>`}
       <details class="settings-hint-disclosure rss-proxy-disclosure"${rssState.proxyUrl ? " open" : ""}>
-        <summary>网页 CORS 代理前缀（可选）</summary>
-        <p class="api-note">部分外刊源在浏览器端受 CORS 限制（Android App 端原生直连不受影响）。可填入自建代理前缀，例如 <code>https://your-proxy/?url=</code> 或使用 <code>{url}</code> 占位。</p>
+        <summary>抓取与代理选项</summary>
+        <label class="pref-toggle inline-toggle" style="margin-top:8px">
+          <span class="pref-copy">
+            <strong>自动抓取网页正文</strong>
+            <span>源只含摘要时自动提取全文</span>
+          </span>
+          <span class="pref-switch">
+            <input type="checkbox" data-action="rss-toggle-autofetch" ${rssState.autoFetchFull !== false ? "checked" : ""} />
+            <span class="pref-slider" aria-hidden="true"></span>
+          </span>
+        </label>
+        <p class="api-note">受 CORS 限制时可填代理前缀，如 <code>https://your-proxy/?url=</code>。</p>
         <div class="rss-proxy-row">
           <input class="rss-input" id="rss-proxy-input" type="url" value="${attr(rssState.proxyUrl || "")}" placeholder="留空表示直接请求" spellcheck="false" autocomplete="off" aria-label="RSS CORS 代理前缀" />
           <button class="btn btn-secondary settings-compact-btn" type="button" data-action="rss-save-proxy">保存</button>
@@ -606,150 +604,16 @@ export function createSettingsSheet({
   function readingSettingsHtml(draft) {
     const engine = draft.ttsEngine === "qwen" ? "qwen" : "native";
     const budget = Number(draft.reverseMaxTokens) || 1500;
-    return `
-      <section class="settings-card">
-        <div class="settings-card-head">
-          <span class="settings-subhead">查词与解析</span>
-        </div>
-        <div class="settings-block">
-          <div class="settings-row-label">
-            <strong>生成深度</strong>
-            <span>决定词条释义与搭配详略</span>
-          </div>
-          <div class="detail-switch" role="group" aria-label="生成深度">
-            ${Object.entries(detailLevels).map(([id, item]) => `
-              <button class="detail-btn ${(draft.detailLevel || "standard") === id ? "active" : ""}" type="button" data-action="detail-level" data-level="${id}" aria-pressed="${(draft.detailLevel || "standard") === id}">${item.label}</button>`).join("")}
-          </div>
-        </div>
-        <div class="settings-card-divider"></div>
-        <div class="settings-block">
-          <div class="settings-row-label">
-            <strong>学习阶段</strong>
-            <span>用于句子拆解与重点标注</span>
-          </div>
-          <div class="level-row">
-            ${sentenceLevels.map((level) => `
-              <button class="level-chip${draft.sentenceLevel === level.id ? " active" : ""}" type="button"
-                data-action="sentence-level" data-level="${attr(level.id)}" aria-pressed="${draft.sentenceLevel === level.id}"
-                title="${attr(level.hint)}">${esc(level.label)}</button>`).join("")}
-          </div>
-        </div>
-        <div class="settings-card-divider"></div>
-        <div class="settings-block">
-          <div class="settings-row-label">
-            <strong>语境寻词长度</strong>
-            <span><span id="reverse-token-value">${budget}</span> tokens · <span id="reverse-token-zone">${reverseZoneName(budget)}</span></span>
-          </div>
-          <input class="setting-range" type="range" min="600" max="3000" step="100"
-            value="${budget}" data-setting="reverseMaxTokens" aria-label="语境寻词输出上限" />
-          <div class="token-scale" id="reverse-token-scale">
-            <span class="token-zone${budget < 1000 ? " is-active" : ""}" style="flex:4">只给结论</span>
-            <span class="token-zone${budget >= 1000 && budget < 2000 ? " is-active" : ""}" style="flex:10">分块讲解</span>
-            <span class="token-zone${budget >= 2000 ? " is-active" : ""}" style="flex:10">成句拆解</span>
-          </div>
-          <div class="token-ticks">
-            <span style="left:0">600</span>
-            <span style="left:16.7%">1000</span>
-            <span style="left:58.3%">2000</span>
-            <span style="left:100%">3000</span>
-          </div>
-        </div>
-        <div class="settings-card-divider"></div>
-        ${(() => {
-          const searchSpec = window.TALK_LLM?.webSearchSpec?.(draft) || { supported: false, label: "" };
-          const searchHint = searchSpec.supported
-            ? `当前模型已支持（${searchSpec.label}）· 仅在语境寻词生效，会产生额外搜索费用，默认关闭`
-            : "当前模型暂不支持内置联网 · 仅适用于 Qwen（3.7/3.8-flash 等）、DeepSeek（deepseek-flash / v4）、Gemini 与 Claude";
-          return `<label class="pref-toggle inline-toggle">
-          <span class="pref-copy">
-            <strong>语境寻词联网搜索</strong>
-            <span id="reverse-web-search-hint">${esc(searchHint)}</span>
-          </span>
-          <span class="pref-switch">
-            <input type="checkbox" data-setting="reverseWebSearch" ${draft.reverseWebSearch ? "checked" : ""} />
-            <span class="pref-slider" aria-hidden="true"></span>
-          </span>
-        </label>`;
-        })()}
-        <div class="settings-card-divider"></div>
-        <label class="pref-toggle inline-toggle">
-          <span class="pref-copy">
-            <strong>先英后中 · 概念直连</strong>
-            <span>词条、意群与句子页优先呈现英文，全部中文释义与解析默认遮盖，轻点即可掀开</span>
-          </span>
-          <span class="pref-switch">
-            <input type="checkbox" data-setting="l2First" ${draft.l2First ? "checked" : ""} />
-            <span class="pref-slider" aria-hidden="true"></span>
-          </span>
-        </label>
-        <div class="settings-card-divider"></div>
-        <label class="pref-toggle inline-toggle">
-          <span class="pref-copy">
-            <strong>进入单词页自动发音</strong>
-            <span>开启后，无论查词、点词条还是词册刷词，进入单词页都会自动朗读当前单词</span>
-          </span>
-          <span class="pref-switch">
-            <input type="checkbox" data-setting="deckAutoSpeak" ${draft.deckAutoSpeak ? "checked" : ""} />
-            <span class="pref-slider" aria-hidden="true"></span>
-          </span>
-        </label>
-        <div class="settings-card-divider"></div>
-        <label class="pref-toggle inline-toggle">
-          <span class="pref-copy">
-            <strong>语境刷词答对自动切下一词</strong>
-            <span>默认关闭，选对后停留在当前页看解析；开启后答对约 0.9 秒自动切入下一词</span>
-          </span>
-          <span class="pref-switch">
-            <input type="checkbox" data-setting="deckQuizAutoAdvance" ${draft.deckQuizAutoAdvance ? "checked" : ""} />
-            <span class="pref-slider" aria-hidden="true"></span>
-          </span>
-        </label>
-        <div class="settings-card-divider"></div>
-        <label class="pref-toggle inline-toggle">
-          <span class="pref-copy">
-            <strong>语境刷词 · AI 精准出题</strong>
-            <span>默认关闭（0 Token 纯本地检索）；开启后结合当前句子由 AI 生成更精准的双语释义与高区分度干扰项，自动缓存复用并预取下一词</span>
-          </span>
-          <span class="pref-switch">
-            <input type="checkbox" data-setting="deckQuizAi" ${draft.deckQuizAi ? "checked" : ""} />
-            <span class="pref-slider" aria-hidden="true"></span>
-          </span>
-        </label>
-        <div class="settings-card-divider"></div>
-        <label class="pref-toggle inline-toggle">
-          <span class="pref-copy">
-            <strong>主题沙龙每日一印</strong>
-            <span>每天首次打开时优先结合词册未展词汇自动印一版新特刊（去重），仍可随时手动「再印一版」</span>
-          </span>
-          <span class="pref-switch">
-            <input type="checkbox" data-setting="salonAutoDaily" ${draft.salonAutoDaily !== false ? "checked" : ""} />
-            <span class="pref-slider" aria-hidden="true"></span>
-          </span>
-        </label>
-      </section>
-
-      <section class="settings-card" id="tts-settings-card">
-        <div class="tts-head">
-          <span class="settings-subhead">朗读发音</span>
-          <div class="tts-engine-switch" role="group" aria-label="发音引擎">
-            <button class="tts-engine-btn ${engine === "native" ? "active" : ""}" type="button" data-action="tts-engine" data-engine="native" aria-pressed="${engine === "native"}">系统原生</button>
-            <button class="tts-engine-btn ${engine === "qwen" ? "active" : ""}" type="button" data-action="tts-engine" data-engine="qwen" aria-pressed="${engine === "qwen"}">Qwen 语音</button>
-          </div>
-        </div>
-        <div id="tts-card-body">${ttsCardBodyHtml(draft)}</div>
-      </section>
-
-      ${rssService ? `<section class="settings-card" id="rss-settings-card">${rssCardBodyHtml()}</section>` : ""}
-
-      <section class="settings-card" id="native-daily-settings-card">
-        <div class="settings-card-head">
-          <span class="settings-subhead">${HOME_WIDGETS_ENABLED ? "桌面小组件与早安推送" : "早安每日一词推送"}</span>
-          <span class="mono">APK · 离线</span>
-        </div>
+    const isNativeApp = Boolean(window.Capacitor?.isNativePlatform?.());
+    const searchSpec = window.TALK_LLM?.webSearchSpec?.(draft) || { supported: false, label: "" };
+    const searchHint = searchSpec.supported
+      ? `已支持（${searchSpec.label}）· 仅语境寻词生效`
+      : "当前模型暂不支持内置联网";
+    const nativeDailyBody = `
         <label class="pref-toggle inline-toggle">
           <span class="pref-copy">
             <strong>每日一词早安推送</strong>
-            <span>默认关闭；开启后每天按设定时间发送本地通知，点通知直达词条（离线可用）</span>
+            <span>到点发送本地通知，离线可用</span>
           </span>
           <span class="pref-switch">
             <input type="checkbox" data-setting="dailyNotifyEnabled" ${draft.dailyNotifyEnabled ? "checked" : ""} />
@@ -760,7 +624,7 @@ export function createSettingsSheet({
         <div class="daily-notify-row">
           <div class="settings-row-label">
             <strong>推送时间</strong>
-            <span>默认 08:00 · 到点推送当日词条与核心释义</span>
+            <span>默认 08:00</span>
           </div>
           <div class="daily-notify-controls">
             <div class="level-row compact" role="group" aria-label="快捷时间">
@@ -779,7 +643,7 @@ export function createSettingsSheet({
         <div class="daily-notify-row">
           <div class="settings-row-label">
             <strong>桌面词册卡默认书库</strong>
-            <span>新添加词册小组件（2×2 / 4×2）的默认书库；每个小组件可长按或点书名独立换册，并直接上下滑动翻词</span>
+            <span>新添加小组件的默认书库</span>
           </div>
           <select id="widget-bound-book-select" class="widget-book-select" data-setting="widgetBoundBookId" aria-label="小组件绑定词册">
             <option value="" ${!draft.widgetBoundBookId ? "selected" : ""}>自动（首个非空词册）</option>
@@ -789,19 +653,145 @@ export function createSettingsSheet({
               .join("")}
           </select>
         </div>` : ""}
-        ${!window.Capacitor?.isNativePlatform?.() ? `<p class="daily-notify-hint">${HOME_WIDGETS_ENABLED ? "当前为网页环境：偏好会保存，安装 Android APK 后自动启用桌面小组件与本地早安通知。" : "当前为网页环境：偏好会保存，安装 Android APK 后自动启用本地早安通知。"}</p>` : ""}
+        ${!isNativeApp ? `<p class="daily-notify-hint">网页端仅保存偏好，安装 APK 后生效。</p>` : ""}`;
+
+    return `
+      <section class="settings-card">
+        <div class="settings-card-head">
+          <span class="settings-subhead">查词与解析</span>
+        </div>
+        <div class="settings-block">
+          <div class="settings-row-label">
+            <strong>生成深度</strong>
+          </div>
+          <div class="detail-switch" role="group" aria-label="生成深度">
+            ${Object.entries(detailLevels).map(([id, item]) => `
+              <button class="detail-btn ${(draft.detailLevel || "standard") === id ? "active" : ""}" type="button" data-action="detail-level" data-level="${id}" aria-pressed="${(draft.detailLevel || "standard") === id}">${item.label}</button>`).join("")}
+          </div>
+        </div>
+        <div class="settings-card-divider"></div>
+        <div class="settings-block">
+          <div class="settings-row-label">
+            <strong>学习阶段</strong>
+          </div>
+          <div class="level-row">
+            ${sentenceLevels.map((level) => `
+              <button class="level-chip${draft.sentenceLevel === level.id ? " active" : ""}" type="button"
+                data-action="sentence-level" data-level="${attr(level.id)}" aria-pressed="${draft.sentenceLevel === level.id}"
+                title="${attr(level.hint)}">${esc(level.label)}</button>`).join("")}
+          </div>
+        </div>
+        <div class="settings-card-divider"></div>
+        <label class="pref-toggle inline-toggle">
+          <span class="pref-copy">
+            <strong>先英后中</strong>
+            <span>默认遮盖中文，轻点掀开</span>
+          </span>
+          <span class="pref-switch">
+            <input type="checkbox" data-setting="l2First" ${draft.l2First ? "checked" : ""} />
+            <span class="pref-slider" aria-hidden="true"></span>
+          </span>
+        </label>
+        <div class="settings-card-divider"></div>
+        <label class="pref-toggle inline-toggle">
+          <span class="pref-copy">
+            <strong>进入单词页自动发音</strong>
+            <span>查词与刷词时自动朗读</span>
+          </span>
+          <span class="pref-switch">
+            <input type="checkbox" data-setting="deckAutoSpeak" ${draft.deckAutoSpeak ? "checked" : ""} />
+            <span class="pref-slider" aria-hidden="true"></span>
+          </span>
+        </label>
       </section>
+
+      <section class="settings-card" id="tts-settings-card">
+        <div class="tts-head">
+          <span class="settings-subhead">朗读发音</span>
+          <div class="tts-engine-switch" role="group" aria-label="发音引擎">
+            <button class="tts-engine-btn ${engine === "native" ? "active" : ""}" type="button" data-action="tts-engine" data-engine="native" aria-pressed="${engine === "native"}">系统原生</button>
+            <button class="tts-engine-btn ${engine === "qwen" ? "active" : ""}" type="button" data-action="tts-engine" data-engine="qwen" aria-pressed="${engine === "qwen"}">Qwen 语音</button>
+          </div>
+        </div>
+        <div id="tts-card-body">${ttsCardBodyHtml(draft)}</div>
+      </section>
+
+      ${rssService ? `<section class="settings-card" id="rss-settings-card">${rssCardBodyHtml()}</section>` : ""}
 
       <details class="settings-card settings-disclosure">
         <summary class="settings-disclosure-head">
-          <span class="settings-subhead">高级生成选项</span>
-          <span class="settings-disclosure-hint">预加载 · 例句风格</span>
+          <span class="settings-subhead">高级选项</span>
+          <span class="settings-disclosure-hint">寻词 · 刷词 · 风格</span>
         </summary>
         <div class="settings-disclosure-body">
+          <div class="settings-block">
+            <div class="settings-row-label">
+              <strong>语境寻词长度</strong>
+              <span><span id="reverse-token-value">${budget}</span> tokens · <span id="reverse-token-zone">${reverseZoneName(budget)}</span></span>
+            </div>
+            <input class="setting-range" type="range" min="600" max="3000" step="100"
+              value="${budget}" data-setting="reverseMaxTokens" aria-label="语境寻词输出上限" />
+            <div class="token-scale" id="reverse-token-scale">
+              <span class="token-zone${budget < 1000 ? " is-active" : ""}" style="flex:4">结论</span>
+              <span class="token-zone${budget >= 1000 && budget < 2000 ? " is-active" : ""}" style="flex:10">分块</span>
+              <span class="token-zone${budget >= 2000 ? " is-active" : ""}" style="flex:10">拆解</span>
+            </div>
+            <div class="token-ticks">
+              <span style="left:0">600</span>
+              <span style="left:16.7%">1000</span>
+              <span style="left:58.3%">2000</span>
+              <span style="left:100%">3000</span>
+            </div>
+          </div>
+          <div class="settings-card-divider"></div>
+          <label class="pref-toggle inline-toggle">
+            <span class="pref-copy">
+              <strong>语境寻词联网搜索</strong>
+              <span id="reverse-web-search-hint">${esc(searchHint)}</span>
+            </span>
+            <span class="pref-switch">
+              <input type="checkbox" data-setting="reverseWebSearch" ${draft.reverseWebSearch ? "checked" : ""} />
+              <span class="pref-slider" aria-hidden="true"></span>
+            </span>
+          </label>
+          <div class="settings-card-divider"></div>
+          <label class="pref-toggle inline-toggle">
+            <span class="pref-copy">
+              <strong>刷词答对自动切下一词</strong>
+              <span>答对约 0.9 秒后切入</span>
+            </span>
+            <span class="pref-switch">
+              <input type="checkbox" data-setting="deckQuizAutoAdvance" ${draft.deckQuizAutoAdvance ? "checked" : ""} />
+              <span class="pref-slider" aria-hidden="true"></span>
+            </span>
+          </label>
+          <div class="settings-card-divider"></div>
+          <label class="pref-toggle inline-toggle">
+            <span class="pref-copy">
+              <strong>刷词 · AI 精准出题</strong>
+              <span>默认关闭以省 Token</span>
+            </span>
+            <span class="pref-switch">
+              <input type="checkbox" data-setting="deckQuizAi" ${draft.deckQuizAi ? "checked" : ""} />
+              <span class="pref-slider" aria-hidden="true"></span>
+            </span>
+          </label>
+          <div class="settings-card-divider"></div>
+          <label class="pref-toggle inline-toggle">
+            <span class="pref-copy">
+              <strong>主题沙龙每日一印</strong>
+              <span>每日首次打开自动换新</span>
+            </span>
+            <span class="pref-switch">
+              <input type="checkbox" data-setting="salonAutoDaily" ${draft.salonAutoDaily !== false ? "checked" : ""} />
+              <span class="pref-slider" aria-hidden="true"></span>
+            </span>
+          </label>
+          <div class="settings-card-divider"></div>
           <label class="pref-toggle inline-toggle">
             <span class="pref-copy">
               <strong>预加载二级词条</strong>
-              <span>词页出现后，在后台生成最多 ${prefetchLimit} 个相关词；会额外消耗模型额度。</span>
+              <span>后台多生成最多 ${prefetchLimit} 个相关词</span>
             </span>
             <span class="pref-switch">
               <input type="checkbox" data-setting="prefetch" ${draft.prefetch ? "checked" : ""} />
@@ -812,7 +802,7 @@ export function createSettingsSheet({
           <div class="settings-block">
             <div class="settings-row-label">
               <strong>例句风格</strong>
-              <span>只影响之后生成的例句</span>
+              <span>只影响新生成的例句</span>
             </div>
             <div class="example-style-list">
               ${(window.TALK_THEME?.list?.() || []).map((theme) => `
@@ -824,7 +814,23 @@ export function createSettingsSheet({
             <button class="link-btn" type="button" data-action="reset-example-styles">恢复默认风格</button>
           </div>
         </div>
-      </details>`;
+      </details>
+
+      ${isNativeApp
+        ? `<section class="settings-card" id="native-daily-settings-card">
+            <div class="settings-card-head">
+              <span class="settings-subhead">${HOME_WIDGETS_ENABLED ? "桌面小组件与早安推送" : "早安每日一词推送"}</span>
+              <span class="mono">离线可用</span>
+            </div>
+            ${nativeDailyBody}
+          </section>`
+        : `<details class="settings-card settings-disclosure" id="native-daily-settings-card">
+            <summary class="settings-disclosure-head">
+              <span class="settings-subhead">${HOME_WIDGETS_ENABLED ? "桌面小组件与早安推送" : "早安每日一词推送"}</span>
+              <span class="settings-disclosure-hint">Android 专属</span>
+            </summary>
+            <div class="settings-disclosure-body">${nativeDailyBody}</div>
+          </details>`}`;
   }
 
   function renderThemeCardHtml(theme, currentThemeId, savedLightId, savedDarkId) {
@@ -863,7 +869,6 @@ export function createSettingsSheet({
         <div class="settings-block">
           <div class="settings-row-label">
             <strong>界面语言</strong>
-            <span>仅切换界面文字，词条解析保持双语</span>
           </div>
           <div class="level-row compact" role="group" aria-label="界面语言">
             <button class="level-chip${lang === "zh" ? " active" : ""}" type="button" data-action="lang" data-lang="zh" aria-pressed="${lang === "zh"}">中文</button>
@@ -875,7 +880,7 @@ export function createSettingsSheet({
         <div class="settings-block">
           <div class="settings-row-label">
             <strong>明暗模式</strong>
-            <span>浅色与深夜主题分开配置 · ${sysNote}</span>
+            <span>${sysNote}</span>
           </div>
           <div class="level-row compact" role="group" aria-label="明暗模式">
             <button class="level-chip${scheme === "system" ? " active" : ""}" type="button" data-action="color-scheme" data-scheme="system" aria-pressed="${scheme === "system"}">跟随系统</button>
@@ -888,7 +893,6 @@ export function createSettingsSheet({
       <section class="settings-card">
         <div class="settings-card-head">
           <span class="settings-subhead">浅色主题</span>
-          <span class="mono">日间使用</span>
         </div>
         <div class="theme-grid" role="list" aria-label="浅色主题">
           ${lightList.map((theme) => renderThemeCardHtml(theme, currentThemeId, savedLightId, savedDarkId)).join("")}
@@ -899,7 +903,6 @@ export function createSettingsSheet({
       <section class="settings-card">
         <div class="settings-card-head">
           <span class="settings-subhead">深夜主题</span>
-          <span class="mono">夜读低眩光</span>
         </div>
         <div class="theme-grid" role="list" aria-label="深夜主题">
           ${darkList.map((theme) => renderThemeCardHtml(theme, currentThemeId, savedLightId, savedDarkId)).join("")}
@@ -913,7 +916,7 @@ export function createSettingsSheet({
         <div class="settings-inline-row">
           <div class="settings-row-label">
             <strong>生成信息</strong>
-            <span>词条底部显示模型与耗时脚注</span>
+            <span>底部模型与耗时</span>
           </div>
           <div class="level-row compact" role="group" aria-label="生成信息">
             <button class="level-chip${draft.showGenMeta !== false ? " active" : ""}" type="button" data-action="gen-meta" data-on="1" aria-pressed="${draft.showGenMeta !== false}">显示</button>
@@ -923,7 +926,7 @@ export function createSettingsSheet({
         <div class="settings-card-divider"></div>
         <div class="settings-inline-row">
           <div class="settings-row-label">
-            <strong>缓存提示方式</strong>
+            <strong>缓存提示</strong>
             <span>虚线未缓存 · 实线已缓存</span>
           </div>
           <div class="cache-display-switch" role="group" aria-label="缓存提示方式">
@@ -937,6 +940,7 @@ export function createSettingsSheet({
   let syncPending = null; // { direction, mode, includeReader, local, remote, plan, confirmedDanger, busy }
   let syncBusy = false;
   let syncEditing = false;
+  let syncMoreOpen = false;
   let syncStatusMessage = "";
 
   function readCloudSyncDraft() {
@@ -985,8 +989,8 @@ export function createSettingsSheet({
     const bundleBlock = `
         <div class="sync-bundle-bar">
           <div class="sync-bundle-head">
-            <strong>合并包互传</strong>
-            <span class="mono">免账号 · 微信/隔空投送</span>
+            <strong>离线合并包</strong>
+            <span class="mono">免账号互传</span>
           </div>
           <div class="cache-actions">
             <button class="btn btn-secondary cache-action-btn" type="button" data-action="sync-bundle-export" ${syncBusy ? "disabled" : ""}>导出合并包</button>
@@ -995,7 +999,7 @@ export function createSettingsSheet({
           </div>
           <label class="sync-checkbox-row sync-bundle-opt">
             <input id="sync-include-reader" type="checkbox" data-action="sync-toggle-reader" ${cfg.includeReader ? "checked" : ""} />
-            <span>同时包含精读文档</span>
+            <span>包含精读文档</span>
           </label>
         </div>`;
 
@@ -1004,7 +1008,7 @@ export function createSettingsSheet({
       const sessionExpired = isCloudRun && Boolean(cfg.cloudRunSessionToken) && !isTalkCloudSessionFresh(cfg);
       const tokenExpired = (isGdrive && !autoDriveRefresh && !isGdriveTokenFresh(cfg)) || sessionExpired;
       const connectedLabel = autoDriveRefresh
-        ? "已连接 · Google Drive · 自动续期"
+        ? "已连接 · 自动续期"
         : (isCloudRun && isTalkCloudSessionFresh(cfg))
           ? `已连接 · ${cfg.cloudRunGoogleEmail || providerLabel}`
           : `已连接 · ${providerLabel}`;
@@ -1012,17 +1016,15 @@ export function createSettingsSheet({
       return `
       <section class="settings-card cloud-sync-card" id="cloud-sync-card">
         <div class="settings-card-head">
-          <span class="settings-subhead">跨设备同步</span>
-          <button class="link-btn" type="button" data-action="sync-edit-open">切换方式</button>
+          <span class="settings-subhead">云同步</span>
+          <button class="link-btn" type="button" data-action="sync-edit-open">切换</button>
         </div>
-        ${bundleBlock}
-        <div class="settings-card-divider"></div>
         <div class="sync-connected-bar">
           <span class="sync-connected-pill${tokenExpired ? " is-expired" : ""}"><i aria-hidden="true"></i>${tokenExpired ? (sessionExpired ? "会话已过期" : "令牌已过期") : esc(connectedLabel)}</span>
           ${tokenExpired
-            ? `<button class="link-btn" type="button" data-action="${sessionExpired ? "sync-cloudrun-google-auth" : "sync-gdrive-auth"}" ${syncBusy ? "disabled" : ""}>${sessionExpired ? "重新登录" : "1 秒续期"}</button>`
+            ? `<button class="link-btn" type="button" data-action="${sessionExpired ? "sync-cloudrun-google-auth" : "sync-gdrive-auth"}" ${syncBusy ? "disabled" : ""}>${sessionExpired ? "重新登录" : "续期"}</button>`
             : hasActiveSession
-              ? `<button class="link-btn" type="button" data-action="sync-cloudrun-logout" ${syncBusy ? "disabled" : ""}>退出会话</button>`
+              ? `<button class="link-btn" type="button" data-action="sync-cloudrun-logout" ${syncBusy ? "disabled" : ""}>退出</button>`
               : `<span class="mono">${esc(cfg.deviceName)}</span>`}
         </div>
         <div class="cache-actions sync-actions-row">
@@ -1030,87 +1032,81 @@ export function createSettingsSheet({
           <button class="btn btn-secondary cache-action-btn" type="button" data-action="cloud-sync-prepare" data-direction="pull" ${syncBusy ? "disabled" : ""}>下载到本地 ↓</button>
         </div>
         ${(syncStatusMessage || lastText) ? `<p class="sync-status-line" id="cloud-sync-status">${esc(syncStatusMessage || lastText)}</p>` : `<p class="sync-status-line" id="cloud-sync-status" hidden></p>`}
+        <details class="sync-more">
+          <summary>离线备份与更多</summary>
+          <div class="sync-fields">${bundleBlock}</div>
+        </details>
       </section>`;
     }
 
     const redirectUri = currentRedirectUri();
+    const oneClickAction = isCloudRun && cfg.cloudRunUrl
+      ? "sync-cloudrun-google-auth"
+      : (hasBuiltinGoogle ? "sync-gdrive-auth" : "");
+    const openMore = Boolean(syncMoreOpen || isGithub || (isCloudRun && !cfg.cloudRunUrl) || (isGdrive && !hasBuiltinGoogle));
     return `
       <section class="settings-card cloud-sync-card" id="cloud-sync-card">
         <div class="settings-card-head">
-          <span class="settings-subhead">跨设备同步</span>
-          ${configured ? `<button class="link-btn" type="button" data-action="sync-edit-cancel">返回</button>` : `<span class="mono">词册 + 缓存互补</span>`}
+          <span class="settings-subhead">云同步</span>
+          ${configured ? `<button class="link-btn" type="button" data-action="sync-edit-cancel">返回</button>` : ""}
         </div>
-        ${bundleBlock}
-        <div class="settings-card-divider"></div>
-        <div class="sync-cloud-head">
-          <strong>在线云同步</strong>
-          <div class="level-row compact" role="group" aria-label="云同步渠道">
-            <button class="level-chip${isGdrive ? " active" : ""}" type="button" data-action="sync-provider" data-provider="gdrive" aria-pressed="${isGdrive}">Google Drive</button>
-            <button class="level-chip${isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="github" aria-pressed="${isGithub}">GitHub</button>
-            <button class="level-chip${isCloudRun ? " active" : ""}" type="button" data-action="sync-provider" data-provider="cloudrun" aria-pressed="${isCloudRun}">Talk Cloud</button>
-          </div>
-        </div>
+        ${oneClickAction ? `
+          <div class="cache-actions sync-actions-row">
+            <button class="btn btn-primary cache-action-btn" type="button" data-action="${oneClickAction}" ${syncBusy ? "disabled" : ""}>${icon("external")} 使用 Google 账号登录</button>
+          </div>` : ""}
+        ${syncStatusMessage ? `<p class="sync-status-line" id="cloud-sync-status">${esc(syncStatusMessage)}</p>` : `<p class="sync-status-line" id="cloud-sync-status" hidden></p>`}
+        <details class="sync-more"${openMore ? " open" : ""}>
+          <summary>更多方式与离线备份</summary>
+          <div class="sync-fields">
+            <div class="sync-cloud-head">
+              <div class="level-row compact" role="group" aria-label="云同步渠道">
+                <button class="level-chip${isGdrive ? " active" : ""}" type="button" data-action="sync-provider" data-provider="gdrive" aria-pressed="${isGdrive}">Google Drive</button>
+                <button class="level-chip${isGithub ? " active" : ""}" type="button" data-action="sync-provider" data-provider="github" aria-pressed="${isGithub}">GitHub</button>
+                <button class="level-chip${isCloudRun ? " active" : ""}" type="button" data-action="sync-provider" data-provider="cloudrun" aria-pressed="${isCloudRun}">Talk Cloud</button>
+              </div>
+            </div>
 
-        ${isCloudRun ? `
-          <ol class="sync-wizard">
-            <li class="sync-step">
-              <span class="sync-step-num">1</span>
-              <div class="sync-step-body">
-                <strong>填写 Talk Cloud 服务地址（Cloudflare Workers）</strong>
-                <input id="sync-cloudrun-url" type="url" autocomplete="off" placeholder="https://talk-cloud.xxx.workers.dev" value="${attr(cfg.cloudRunUrl)}" />
-              </div>
-            </li>
-            <li class="sync-step">
-              <span class="sync-step-num">2</span>
-              <div class="sync-step-body">
-                <strong>使用 Google 账号登录（绑定云端加密密钥库与邮箱白名单）</strong>
-                <div class="sync-step-row">
-                  <button class="btn btn-primary sync-step-btn" type="button" data-action="sync-cloudrun-google-auth" ${syncBusy ? "disabled" : ""}>${icon("external")} 使用 Google 账号登录</button>
-                </div>
-              </div>
-            </li>
-          </ol>
-          <details class="sync-more">
-            <summary>更多选项（空间口令备用 / 云端密钥渠道）</summary>
-            <div class="sync-fields">
+            ${isCloudRun ? `
               <label class="sync-field">
-                <span>备用空间口令（≥ 8 位，未锁死邮箱白名单时可用）</span>
-                <input id="sync-cloudrun-token" type="password" autocomplete="off" placeholder="选填：与原生 Android 保持一致…" value="${attr(cfg.cloudRunToken)}" />
+                <span>服务地址</span>
+                <input id="sync-cloudrun-url" type="url" autocomplete="off" placeholder="https://talk-cloud.xxx.workers.dev" value="${attr(cfg.cloudRunUrl)}" />
               </label>
               <label class="sync-field">
-                <span>云端托管密钥 Profile ID（选填，端侧零 Key 代理）</span>
-                <input id="sync-cloudrun-vault-profile" type="text" autocomplete="off" placeholder="如 vp_main（留空则走本地渠道）" value="${attr(cfg.cloudRunVaultProfileId)}" />
+                <span>备用口令（选填）</span>
+                <input id="sync-cloudrun-token" type="password" autocomplete="off" placeholder="≥ 8 位" value="${attr(cfg.cloudRunToken)}" />
+              </label>
+              <label class="sync-field">
+                <span>云端密钥 Profile ID（选填）</span>
+                <input id="sync-cloudrun-vault-profile" type="text" autocomplete="off" placeholder="如 vp_main" value="${attr(cfg.cloudRunVaultProfileId)}" />
               </label>
               <label class="sync-field">
                 <span>设备名称</span>
                 <input id="sync-device-name" type="text" autocomplete="off" value="${attr(cfg.deviceName)}" />
               </label>
-              <button class="btn btn-secondary settings-compact-btn" type="button" data-action="cloud-sync-test" ${syncBusy ? "disabled" : ""}>${syncBusy ? "连接中…" : "测试连接"}</button>
-            </div>
-          </details>
-        ` : isGithub ? `
-          <ol class="sync-wizard">
-            <li class="sync-step">
-              <span class="sync-step-num">1</span>
-              <div class="sync-step-body">
-                <strong>点开链接，拉到底点绿色按钮生成钥匙</strong>
-                <a class="btn btn-secondary sync-step-btn" href="${attr(GITHUB_TOKEN_CREATE_URL)}" target="_blank" rel="noopener noreferrer">${icon("external")} 前往 GitHub 获取钥匙</a>
+              <div class="cache-actions">
+                ${!oneClickAction ? `<button class="btn btn-primary settings-compact-btn" type="button" data-action="sync-cloudrun-google-auth" ${syncBusy ? "disabled" : ""}>Google 登录</button>` : ""}
+                <button class="btn btn-secondary settings-compact-btn" type="button" data-action="cloud-sync-test" ${syncBusy ? "disabled" : ""}>${syncBusy ? "连接中…" : "测试连接"}</button>
               </div>
-            </li>
-            <li class="sync-step">
-              <span class="sync-step-num">2</span>
-              <div class="sync-step-body">
-                <strong>把复制的钥匙粘进来</strong>
-                <input id="sync-github-token" type="password" autocomplete="off" placeholder="粘贴 GitHub 钥匙…" value="${attr(cfg.githubToken)}" />
+            ` : isGithub ? `
+              <ol class="sync-wizard">
+                <li class="sync-step">
+                  <span class="sync-step-num">1</span>
+                  <div class="sync-step-body">
+                    <strong>前往 GitHub 生成令牌</strong>
+                    <a class="btn btn-secondary sync-step-btn" href="${attr(GITHUB_TOKEN_CREATE_URL)}" target="_blank" rel="noopener noreferrer">${icon("external")} 获取令牌</a>
+                  </div>
+                </li>
+                <li class="sync-step">
+                  <span class="sync-step-num">2</span>
+                  <div class="sync-step-body">
+                    <strong>粘贴令牌并连接</strong>
+                    <input id="sync-github-token" type="password" autocomplete="off" placeholder="粘贴 GitHub 令牌…" value="${attr(cfg.githubToken)}" />
+                  </div>
+                </li>
+              </ol>
+              <div class="cache-actions sync-actions-row">
+                <button class="btn btn-primary cache-action-btn" type="button" data-action="cloud-sync-test" ${syncBusy ? "disabled" : ""}>${syncBusy ? "连接中…" : "连接云同步"}</button>
               </div>
-            </li>
-          </ol>
-          <div class="cache-actions sync-actions-row">
-            <button class="btn btn-primary cache-action-btn" type="button" data-action="cloud-sync-test" ${syncBusy ? "disabled" : ""}>${syncBusy ? "连接中…" : "连接云同步"}</button>
-          </div>
-          <details class="sync-more">
-            <summary>更多选项</summary>
-            <div class="sync-fields">
               <label class="sync-field">
                 <span>已有 Gist ID（选填）</span>
                 <input id="sync-github-gist-id" type="text" autocomplete="off" placeholder="留空自动创建" value="${attr(cfg.githubGistId)}" />
@@ -1119,71 +1115,62 @@ export function createSettingsSheet({
                 <span>设备名称</span>
                 <input id="sync-device-name" type="text" autocomplete="off" value="${attr(cfg.deviceName)}" />
               </label>
-            </div>
-          </details>
-        ` : hasBuiltinGoogle ? `
-          <div class="cache-actions sync-actions-row">
-            <button class="btn btn-primary cache-action-btn" type="button" data-action="sync-gdrive-auth" ${syncBusy ? "disabled" : ""}>${icon("external")} 使用 Google 账号登录</button>
-          </div>
-          <details class="sync-more">
-            <summary>免 1 小时过期 & 云端密钥库（选填 Cloudflare Workers）</summary>
-            <div class="sync-fields">
+            ` : hasBuiltinGoogle ? `
+              <div class="cache-actions">
+                ${oneClickAction !== "sync-gdrive-auth" ? `<button class="btn btn-secondary settings-compact-btn" type="button" data-action="sync-gdrive-auth" ${syncBusy ? "disabled" : ""}>${icon("external")} 直接授权 Drive</button>` : ""}
+              </div>
               <label class="sync-field">
-                <span>Talk Cloud 地址（启用 90 天会话 + 云盘后台自动续期）</span>
+                <span>Talk Cloud 地址（选填，启用自动续期）</span>
                 <input id="sync-cloudrun-url" type="url" autocomplete="off" placeholder="https://talk-cloud.xxx.workers.dev" value="${attr(cfg.cloudRunUrl)}" />
               </label>
               <label class="sync-field">
-                <span>云端托管密钥 Profile ID（选填，端侧零 Key 代理）</span>
-                <input id="sync-cloudrun-vault-profile" type="text" autocomplete="off" placeholder="如 vp_main（留空则走本地渠道）" value="${attr(cfg.cloudRunVaultProfileId)}" />
+                <span>云端密钥 Profile ID（选填）</span>
+                <input id="sync-cloudrun-vault-profile" type="text" autocomplete="off" placeholder="如 vp_main" value="${attr(cfg.cloudRunVaultProfileId)}" />
               </label>
-            </div>
-          </details>
-        ` : `
-          <ol class="sync-wizard">
-            <li class="sync-step">
-              <span class="sync-step-num">1</span>
-              <div class="sync-step-body">
-                <strong>打开谷歌云盘接口页，点「启用」</strong>
-                <a class="btn btn-secondary sync-step-btn" href="${attr(GDRIVE_ENABLE_API_URL)}" target="_blank" rel="noopener noreferrer">${icon("external")} 前往启用接口</a>
+            ` : `
+              <ol class="sync-wizard">
+                <li class="sync-step">
+                  <span class="sync-step-num">1</span>
+                  <div class="sync-step-body">
+                    <strong>启用 Google Drive API</strong>
+                    <a class="btn btn-secondary sync-step-btn" href="${attr(GDRIVE_ENABLE_API_URL)}" target="_blank" rel="noopener noreferrer">${icon("external")} 前往启用</a>
+                  </div>
+                </li>
+                <li class="sync-step">
+                  <span class="sync-step-num">2</span>
+                  <div class="sync-step-body">
+                    <strong>创建凭据并填入回调地址</strong>
+                    <div class="sync-step-row">
+                      <a class="btn btn-secondary sync-step-btn" href="${attr(GDRIVE_CREDENTIALS_URL)}" target="_blank" rel="noopener noreferrer">${icon("external")} 创建凭据</a>
+                      <button class="btn btn-secondary sync-step-btn" type="button" data-action="sync-copy-redirect" data-uri="${attr(redirectUri)}">${icon("copy")} 复制网址</button>
+                    </div>
+                  </div>
+                </li>
+                <li class="sync-step">
+                  <span class="sync-step-num">3</span>
+                  <div class="sync-step-body">
+                    <strong>粘贴客户端 ID 并登录</strong>
+                    <input id="sync-gdrive-client-id" type="text" autocomplete="off" placeholder="粘贴客户端 ID…" value="${attr(cfg.gdriveClientId)}" />
+                  </div>
+                </li>
+              </ol>
+              <div class="cache-actions sync-actions-row">
+                <button class="btn btn-primary cache-action-btn" type="button" data-action="sync-gdrive-auth" ${syncBusy ? "disabled" : ""}>${icon("external")} 使用 Google 账号登录</button>
               </div>
-            </li>
-            <li class="sync-step">
-              <span class="sync-step-num">2</span>
-              <div class="sync-step-body">
-                <strong>创建 Web 凭据，把下方网址粘进重定向 URI</strong>
-                <div class="sync-step-row">
-                  <a class="btn btn-secondary sync-step-btn" href="${attr(GDRIVE_CREDENTIALS_URL)}" target="_blank" rel="noopener noreferrer">${icon("external")} 去创建凭据</a>
-                  <button class="btn btn-secondary sync-step-btn" type="button" data-action="sync-copy-redirect" data-uri="${attr(redirectUri)}">${icon("copy")} 复制当前网址</button>
-                </div>
-              </div>
-            </li>
-            <li class="sync-step">
-              <span class="sync-step-num">3</span>
-              <div class="sync-step-body">
-                <strong>粘入客户端 ID，点登录授权</strong>
-                <input id="sync-gdrive-client-id" type="text" autocomplete="off" placeholder="粘贴客户端 ID…" value="${attr(cfg.gdriveClientId)}" />
-              </div>
-            </li>
-          </ol>
-          <div class="cache-actions sync-actions-row">
-            <button class="btn btn-primary cache-action-btn" type="button" data-action="sync-gdrive-auth" ${syncBusy ? "disabled" : ""}>${icon("external")} 使用 Google 账号登录</button>
-          </div>
-          <details class="sync-more">
-            <summary>更多选项</summary>
-            <div class="sync-fields">
               <label class="sync-field">
                 <span>手动粘贴令牌（选填）</span>
-                <input id="sync-gdrive-token" type="password" autocomplete="off" placeholder="已授权时会自动填入" value="${attr(cfg.gdriveAccessToken)}" />
+                <input id="sync-gdrive-token" type="password" autocomplete="off" placeholder="已授权会自动填入" value="${attr(cfg.gdriveAccessToken)}" />
               </label>
               <label class="sync-field">
                 <span>设备名称</span>
                 <input id="sync-device-name" type="text" autocomplete="off" value="${attr(cfg.deviceName)}" />
               </label>
               <button class="btn btn-secondary settings-compact-btn" type="button" data-action="cloud-sync-test" ${syncBusy ? "disabled" : ""}>测试令牌</button>
-            </div>
-          </details>
-        `}
-        ${syncStatusMessage ? `<p class="sync-status-line" id="cloud-sync-status">${esc(syncStatusMessage)}</p>` : `<p class="sync-status-line" id="cloud-sync-status" hidden></p>`}
+            `}
+            <div class="settings-card-divider"></div>
+            ${bundleBlock}
+          </div>
+        </details>
       </section>`;
   }
 
@@ -1197,9 +1184,11 @@ export function createSettingsSheet({
     const rd = plan.summary.reader;
     const providerLabel = pending.provider === "bundle"
       ? "本地合并包"
-      : pending.provider === "gdrive"
-        ? "Google Drive"
-        : "GitHub";
+      : pending.provider === "cloudrun"
+        ? "Talk Cloud"
+        : pending.provider === "gdrive"
+          ? "Google Drive"
+          : "GitHub";
     const remoteMeta = plan.remoteMeta;
     const remoteDesc = remoteMeta
       ? `${remoteMeta.deviceName || "Remote"} · ${new Date(remoteMeta.exportedAt).toLocaleString(window.TALK_I18N?.isEnglish ? "en-US" : "zh-CN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} · ${remoteMeta.wordCount || 0} 词 / ${remoteMeta.cacheCount || 0} 缓存`
@@ -1315,34 +1304,40 @@ export function createSettingsSheet({
         </div>
         <div class="cache-actions data-primary-actions">
           <button class="btn btn-primary cache-action-btn" type="button" data-action="open-cache">${icon("archive")} 缓存管理</button>
-          <button class="btn btn-secondary cache-action-btn" type="button" data-action="export-word-cache">导出 JSON</button>
-          <button class="btn btn-secondary cache-action-btn" type="button" data-action="import-word-cache">导入 JSON</button>
-          <input id="word-cache-file" type="file" accept="application/json,.json" hidden />
         </div>
       </section>
 
       ${cloudSyncCardHtml(draft)}
 
-      <section class="settings-card">
-        <div class="settings-card-head">
-          <span class="settings-subhead">按类清理</span>
-        </div>
-        <div class="settings-inline-row">
-          <div class="settings-row-label">
-            <strong>句子分析缓存</strong>
-            <span>当前 ${sentenceCache.size} 条，按原文、深度与水平区分</span>
+      <details class="settings-card settings-disclosure">
+        <summary class="settings-disclosure-head">
+          <span class="settings-subhead">备份与清理</span>
+          <span class="settings-disclosure-hint">导入导出 · 清理缓存</span>
+        </summary>
+        <div class="settings-disclosure-body">
+          <div class="cache-actions">
+            <button class="btn btn-secondary cache-action-btn" type="button" data-action="export-word-cache">导出 JSON</button>
+            <button class="btn btn-secondary cache-action-btn" type="button" data-action="import-word-cache">导入 JSON</button>
+            <input id="word-cache-file" type="file" accept="application/json,.json" hidden />
           </div>
-          <button class="btn btn-secondary settings-compact-btn" type="button" data-action="clear-sentence-cache">清空句子</button>
-        </div>
-        <div class="settings-card-divider"></div>
-        <div class="settings-inline-row">
-          <div class="settings-row-label">
-            <strong>主题词展库</strong>
-            <span id="theme-cache-inline">${themeStats.count} 套主题 · 展览 ${themeStats.displayCount}/${themeStats.max} · 共 ${themeStats.words} 词</span>
+          <div class="settings-card-divider"></div>
+          <div class="settings-inline-row">
+            <div class="settings-row-label">
+              <strong>句子分析缓存</strong>
+              <span>当前 ${sentenceCache.size} 条</span>
+            </div>
+            <button class="btn btn-secondary settings-compact-btn" type="button" data-action="clear-sentence-cache">清空句子</button>
           </div>
-          <button class="btn btn-secondary settings-compact-btn" type="button" data-action="clear-theme-cache">清空主题库</button>
+          <div class="settings-card-divider"></div>
+          <div class="settings-inline-row">
+            <div class="settings-row-label">
+              <strong>主题词展库</strong>
+              <span id="theme-cache-inline">${themeStats.count} 套 · ${themeStats.words} 词</span>
+            </div>
+            <button class="btn btn-secondary settings-compact-btn" type="button" data-action="clear-theme-cache">清空主题库</button>
+          </div>
         </div>
-      </section>
+      </details>
 
       <details class="settings-card settings-disclosure">
         <summary class="settings-disclosure-head">
@@ -1350,7 +1345,7 @@ export function createSettingsSheet({
           <span class="settings-disclosure-hint">脱敏日志 · 排障用</span>
         </summary>
         <div class="settings-disclosure-body">
-          <p class="api-note">记录全量性能打点（含打开词条、滑词、长任务与输入延迟）、请求类型与错误；密钥和令牌已脱敏。排障时可直接导出完整日志文件。</p>
+          <p class="api-note">记录性能打点与错误日志，密钥与令牌已自动脱敏。</p>
           <pre class="diag-preview" id="diag-preview">${esc(diagText().split("\n").slice(-16).join("\n"))}</pre>
           <div class="cache-actions">
             <button class="btn btn-primary cache-action-btn" type="button" data-action="export-diagnostics">${icon("share")} 导出全量日志</button>
@@ -1482,8 +1477,14 @@ export function createSettingsSheet({
         btn.setAttribute("aria-selected", String(isActive));
         if (entry && btn.textContent !== entry[1]) btn.textContent = entry[1];
       });
+      const tabChanged = existingPane.dataset.tabPane !== tab;
       existingPane.dataset.tabPane = tab;
       existingPane.innerHTML = paneHtml;
+      if (tabChanged) {
+        existingPane.classList.remove("is-entering");
+        void existingPane.offsetWidth;
+        existingPane.classList.add("is-entering");
+      }
       if (prevScroll > 0) holder.scrollTop = prevScroll;
       if (window.TALK_I18N?.isEnglish) {
         window.TALK_I18N.apply(overlayRoot || document.body);
@@ -2183,6 +2184,7 @@ export function createSettingsSheet({
       const cfg = readCloudSyncDraft();
       if (cfg.provider === nextProvider) return;
       cfg.provider = nextProvider;
+      syncMoreOpen = true;
       syncStatusMessage = "";
       if (state.draft) state.draft.cloudSync = cfg;
       state.settings.cloudSync = cfg;
@@ -2198,6 +2200,7 @@ export function createSettingsSheet({
     "sync-edit-cancel"({ event }) {
       event.preventDefault();
       syncEditing = false;
+      syncMoreOpen = false;
       syncStatusMessage = "";
       refreshCloudSyncCard();
     },

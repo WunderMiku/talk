@@ -76,10 +76,10 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     t.expect(afterScroll).toBe(beforeScroll);
 
     // One-tap theme switch updates active card in place without jumping scroll.
-    const swissCard = page.locator('.theme-grid [data-action="theme"][data-theme="swiss-lab"]');
-    await swissCard.scrollIntoViewIfNeeded();
+    const retroCard = page.locator('.theme-grid [data-action="theme"][data-theme="retro-stub"]');
+    await retroCard.scrollIntoViewIfNeeded();
     const beforeThemeScroll = await page.evaluate(() => document.querySelector("#sheet-scroll")?.scrollTop || 0);
-    await swissCard.click();
+    await retroCard.click();
     const afterTheme = await page.evaluate(() => {
       const s = document.querySelector("#sheet-scroll");
       return {
@@ -89,8 +89,8 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
         maxScroll: s ? Math.max(0, s.scrollHeight - s.clientHeight) : 0
       };
     });
-    t.expect(afterTheme.theme).toBe("swiss-lab");
-    t.expect(afterTheme.activeCard).toBe("swiss-lab");
+    t.expect(afterTheme.theme).toBe("retro-stub");
+    t.expect(afterTheme.activeCard).toBe("retro-stub");
     t.expect(afterTheme.scrollTop).toBeGreaterThan(0);
     t.expect(Math.abs(afterTheme.scrollTop - beforeThemeScroll)).toBeLessThanOrEqual(24);
     t.expect(page.errors).toEqual([]);
@@ -1967,6 +1967,12 @@ suite("ui stability · bug & twitch regressions", { timeout: 60_000 }, (s) => {
     await page.waitForSelector(".settings-sheet");
     await page.click('[data-action="settings-tab"][data-tab="data"]');
     await page.waitForSelector("#cloud-sync-card");
+
+    // Expand collapsed "More options & backup" disclosure before switching provider.
+    const syncMore = page.locator("#cloud-sync-card details.sync-more");
+    if (await syncMore.count() && !(await syncMore.evaluate((el) => el.open))) {
+      await syncMore.locator("> summary").click();
+    }
 
     // Switching to Google Drive renders 1-click zero-input Sign in button when built-in Client ID is configured; switch back to GitHub 2-step guide.
     await page.click('[data-action="sync-provider"][data-provider="gdrive"]');
