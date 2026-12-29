@@ -1,8 +1,18 @@
 import crypto from "node:crypto";
 import type { MiddlewareHandler } from "hono";
+import type { AppConfig } from "../config.js";
+import {
+  GoogleAuthError,
+  looksLikeJwt,
+  verifyGoogleIdToken,
+  type VerifyGoogleTokenOptions
+} from "../services/google-auth.js";
 
 export interface AuthContextVariables {
   uid: string;
+  authType: "google" | "space";
+  email: string;
+  name: string;
 }
 
 export function deriveSpaceUid(token: string): string {
@@ -18,16 +28,60 @@ export function extractSpaceToken(authHeader: string | undefined, spaceHeader: s
   return String(spaceHeader || "").trim();
 }
 
-export function spaceAuthMiddleware(): MiddlewareHandler<{ Variables: AuthContextVariables }> {
+export function talkAuthMiddleware(
+  config: AppConfig,
+  googleVerifyOpts?: VerifyGoogleTokenOptions
+): MiddlewareHandler<{ Variables: AuthContextVariables }> {
   return async (c, next) => {
     const token = extractSpaceToken(c.req.header("authorization"), c.req.header("x-talk-space-key"));
-    if (!token || token.length < 8) {
+    if (!token) {
       return c.json(
-        { ok: false, error: "Missing or too-short space token (min 8 chars via Authorization: Bearer or X-Talk-Space-Key)." },
+        {
+          ok: false,
+          error: "Missing credentials. Sign in with Google (Bearer ID Token) or provide a space token."
+        },
         401
       );
     }
+
+    if (looksLikeJwt(token)) {
+      try {
+        const identity = await verifyGoogleIdToken(token, config, googleVerifyOpts);
+        c.set("uid", identity.uid);
+        c.set("authType", "google");
+        c.set("email", identity.email);
+        c.set("name", identity.name);
+        await next();
+        return;
+      } catch (err) {
+        if (err instanceof GoogleAuthError) {
+          return c.json({ ok: false, error: err.message }, err.status);
+        }
+        return c.json({ ok: false, error: "Google ID Token verification failed" }, 401);
+      }
+    }
+
+    if (!config.allowSpaceTokenFallback) {
+      return c.json(
+        {
+          ok: false,
+          error: "This Talk Cloud deployment is locked to Google Sign-In (ALLOWED_GOOGLE_EMAILS). Please sign in with Google."
+        },
+        403
+      );
+    }
+
+    if (token.length < 8) {
+      return c.json(
+        { ok: false, error: "Space token must be at least 8 characters." },
+        401
+      );
+    }
+
     c.set("uid", deriveSpaceUid(token));
+    c.set("authType", "space");
+    c.set("email", "");
+    c.set("name", "Space Token");
     await next();
   };
 }
@@ -55,7 +109,6 @@ export function rateLimitMiddleware(limitPerMinute: number): MiddlewareHandler {
     list.push(now);
     buckets.set(ip, list);
 
-    // Prevent unbounded growth on long-lived containers.
     if (buckets.size > 5000) {
       for (const [k, v] of buckets.entries()) {
         if (!v.length || now - v[v.length - 1] > windowMs) buckets.delete(k);

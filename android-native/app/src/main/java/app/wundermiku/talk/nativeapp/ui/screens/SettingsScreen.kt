@@ -64,6 +64,7 @@ fun SettingsScreen(
     var model by remember(settings.model) { mutableStateOf(settings.model) }
     var cloudUrl by remember(settings.cloudRunUrl) { mutableStateOf(settings.cloudRunUrl) }
     var cloudToken by remember(settings.cloudRunToken) { mutableStateOf(settings.cloudRunToken) }
+    var cloudVaultProfileId by remember(settings.cloudVaultProfileId) { mutableStateOf(settings.cloudVaultProfileId) }
     var rssUrl by remember(settings.rssFeedUrl) { mutableStateOf(settings.rssFeedUrl) }
 
     Column(
@@ -218,19 +219,29 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = cloudToken,
                         onValueChange = { cloudToken = it },
-                        label = { Text("空间口令（≥ 8 位）") },
+                        label = { Text("Google ID Token 或空间口令（≥ 8 位）") },
                         visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = cloudVaultProfileId,
+                        onValueChange = { cloudVaultProfileId = it },
+                        label = { Text("云端密钥库 Profile ID（选填，手机端零明文 Key）") },
+                        placeholder = { Text("例如 vp_main（留空则使用本地模型设置）") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         Box(modifier = Modifier.weight(1f)) {
                             ActionButton(if (isSyncingCloud) "连接中…" else "测试连接", secondary = true) {
+                                onUpdate { it.copy(cloudVaultProfileId = cloudVaultProfileId.trim()) }
                                 onTestCloud(cloudUrl, cloudToken)
                             }
                         }
                         Box(modifier = Modifier.weight(1f)) {
                             ActionButton(if (isSyncingCloud) "同步中…" else "合并同步") {
+                                onUpdate { it.copy(cloudVaultProfileId = cloudVaultProfileId.trim()) }
                                 onSyncCloud(cloudUrl, cloudToken)
                             }
                         }

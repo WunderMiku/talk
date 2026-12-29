@@ -1435,10 +1435,17 @@ export function isGdriveTokenFresh(cfg, now = Date.now()) {
   return now < norm.gdriveTokenExpiresAt - 60_000;
 }
 
+export function effectiveCloudRunBearer(cfg) {
+  const norm = cfg && typeof cfg === "object" ? cfg : {};
+  const idTok = String(norm.cloudRunIdToken || "").trim();
+  if (idTok) return idTok;
+  return String(norm.cloudRunToken || "").trim();
+}
+
 export function isCloudSyncConfigured(cfg) {
   const norm = normalizeCloudSyncConfig(cfg);
   if (norm.provider === "cloudrun") {
-    return Boolean(norm.cloudRunUrl.trim() && norm.cloudRunToken.trim().length >= 8);
+    return Boolean(norm.cloudRunUrl.trim() && effectiveCloudRunBearer(norm).length >= 8);
   }
   return norm.provider === "gdrive"
     ? Boolean(norm.gdriveAccessToken.trim() || norm.gdriveAuthorized)
@@ -1454,10 +1461,13 @@ export function isCloudSyncConfigured(cfg) {
 export function cloudSyncBadgeState(cfg, now = Date.now()) {
   const norm = normalizeCloudSyncConfig(cfg);
   if (norm.provider === "cloudrun") {
-    if (!norm.cloudRunUrl.trim() || norm.cloudRunToken.trim().length < 8) {
+    if (!norm.cloudRunUrl.trim() || effectiveCloudRunBearer(norm).length < 8) {
       return { visible: false, status: "none", provider: "cloudrun", label: "" };
     }
-    return { visible: true, status: "active", provider: "cloudrun", label: "云同步在线 · Talk Cloud" };
+    const label = norm.cloudRunGoogleEmail
+      ? `云同步在线 · ${norm.cloudRunGoogleEmail}`
+      : "云同步在线 · Talk Cloud";
+    return { visible: true, status: "active", provider: "cloudrun", label };
   }
   if (norm.provider === "github") {
     if (!norm.githubToken.trim()) return { visible: false, status: "none", provider: "github", label: "" };
@@ -1510,6 +1520,9 @@ export function normalizeCloudSyncConfig(raw) {
     gdriveAuthorized: Boolean(base.gdriveAuthorized || base.gdriveAccessToken),
     cloudRunUrl: cleanCloudRunBaseUrl(base.cloudRunUrl || defaultCloudRunUrl()),
     cloudRunToken: String(base.cloudRunToken || ""),
+    cloudRunIdToken: String(base.cloudRunIdToken || ""),
+    cloudRunGoogleEmail: String(base.cloudRunGoogleEmail || ""),
+    cloudRunVaultProfileId: String(base.cloudRunVaultProfileId || ""),
     cloudRunEtag: String(base.cloudRunEtag || ""),
     deviceName: String(base.deviceName || "").trim() || detectDefaultDeviceName(),
     includeReader: base.includeReader !== false,
@@ -1526,34 +1539,108 @@ function cloudRunHeaders(token, extra = {}) {
   };
 }
 
+export async function requestGoogleIdTokenViaGis(clientId = BUILTIN_GDRIVE_CLIENT_ID) {
+  const cid = String(clientId || BUILTIN_GDRIVE_CLIENT_ID || "").trim();
+  if (!cid) throw new Error("缺少 Google OAuth Client ID");
+  await loadGoogleGis();
+  const gisId = window.google?.accounts?.id;
+  if (!gisId) throw new Error("Google Identity Services 未能加载");
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (err, val) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve(val);
+    };
+    gisId.initialize({
+      client_id: cid,
+      callback: (resp) => {
+        if (resp?.credential) finish(null, String(resp.credential));
+        else finish(new Error("未获取到 Google ID Token"));
+      },
+      auto_select: false
+    });
+    gisId.prompt((notification) => {
+      if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
+        finish(new Error("Google 登录弹窗被浏览器拦截或跳过，请确认已将当前网址加入 Google OAuth 授权来源。"));
+      }
+    });
+    setTimeout(() => finish(new Error("Google 登录超时")), 60_000);
+  });
+}
+
 export async function cloudRunTestConnection(cfg) {
   const norm = normalizeCloudSyncConfig(cfg);
+  const bearer = effectiveCloudRunBearer(norm);
   if (!norm.cloudRunUrl) throw new Error("请先填写 Talk Cloud 服务地址（https://...）");
-  if (norm.cloudRunToken.trim().length < 8) throw new Error("空间口令至少需要 8 个字符");
+  if (bearer.length < 8) throw new Error("请先使用 Google 登录或输入 ≥ 8 位空间口令");
   const res = await fetch(`${norm.cloudRunUrl}/api/v1/ping`, {
     method: "GET",
-    headers: cloudRunHeaders(norm.cloudRunToken)
+    headers: cloudRunHeaders(bearer)
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.ok) {
     throw new Error(data?.error || `Talk Cloud HTTP ${res.status}`);
   }
   return {
-    account: `Talk Cloud · ${data.backend || "firestore"}`,
+    account: data.email ? `Talk Cloud · ${data.email}` : `Talk Cloud · ${data.backend || "firestore"}`,
+    email: String(data.email || ""),
     etag: data.etag || "",
     rev: Number(data.rev) || 0,
     remoteMeta: data.updatedAt ? { exportedAt: data.updatedAt, deviceName: "Talk Cloud", wordCount: 0, cacheCount: 0 } : null
   };
 }
 
+export async function cloudRunListVaultProfiles(cfg) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  const bearer = effectiveCloudRunBearer(norm);
+  if (!norm.cloudRunUrl || bearer.length < 8) throw new Error("请先连接 Talk Cloud");
+  const res = await fetch(`${norm.cloudRunUrl}/api/v1/vault/profiles`, {
+    method: "GET",
+    headers: cloudRunHeaders(bearer)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok) throw new Error(data?.error || `读取云端密钥库失败（HTTP ${res.status}）`);
+  return Array.isArray(data.profiles) ? data.profiles : [];
+}
+
+export async function cloudRunSaveVaultProfile(cfg, profile) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  const bearer = effectiveCloudRunBearer(norm);
+  if (!norm.cloudRunUrl || bearer.length < 8) throw new Error("请先连接 Talk Cloud");
+  const res = await fetch(`${norm.cloudRunUrl}/api/v1/vault/profiles`, {
+    method: "PUT",
+    headers: cloudRunHeaders(bearer),
+    body: JSON.stringify(profile)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok) throw new Error(data?.error || `保存云端密钥失败（HTTP ${res.status}）`);
+  return data.profile;
+}
+
+export async function cloudRunDeleteVaultProfile(cfg, id) {
+  const norm = normalizeCloudSyncConfig(cfg);
+  const bearer = effectiveCloudRunBearer(norm);
+  if (!norm.cloudRunUrl || bearer.length < 8) throw new Error("请先连接 Talk Cloud");
+  const res = await fetch(`${norm.cloudRunUrl}/api/v1/vault/profiles/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: cloudRunHeaders(bearer)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok) throw new Error(data?.error || `删除云端密钥失败（HTTP ${res.status}）`);
+  return true;
+}
+
 export async function cloudRunPullSnapshot(cfg) {
   const norm = normalizeCloudSyncConfig(cfg);
+  const bearer = effectiveCloudRunBearer(norm);
   if (!norm.cloudRunUrl) throw new Error("请先填写 Talk Cloud 服务地址");
-  if (norm.cloudRunToken.trim().length < 8) throw new Error("空间口令至少需要 8 个字符");
+  if (bearer.length < 8) throw new Error("请先使用 Google 登录或输入 ≥ 8 位空间口令");
   const extraHeaders = norm.cloudRunEtag ? { "If-None-Match": norm.cloudRunEtag } : {};
   const res = await fetch(`${norm.cloudRunUrl}/api/v1/sync/snapshot`, {
     method: "GET",
-    headers: cloudRunHeaders(norm.cloudRunToken, extraHeaders)
+    headers: cloudRunHeaders(bearer, extraHeaders)
   });
   if (res.status === 304) {
     return { notModified: true, etag: res.headers.get("etag") || norm.cloudRunEtag, snapshot: null };
@@ -1572,11 +1659,12 @@ export async function cloudRunPullSnapshot(cfg) {
 
 export async function cloudRunPushSnapshot(cfg, snapshot) {
   const norm = normalizeCloudSyncConfig(cfg);
+  const bearer = effectiveCloudRunBearer(norm);
   if (!norm.cloudRunUrl) throw new Error("请先填写 Talk Cloud 服务地址");
-  if (norm.cloudRunToken.trim().length < 8) throw new Error("空间口令至少需要 8 个字符");
+  if (bearer.length < 8) throw new Error("请先使用 Google 登录或输入 ≥ 8 位空间口令");
   const res = await fetch(`${norm.cloudRunUrl}/api/v1/sync/snapshot`, {
     method: "PUT",
-    headers: cloudRunHeaders(norm.cloudRunToken),
+    headers: cloudRunHeaders(bearer),
     body: JSON.stringify({
       deviceName: norm.deviceName,
       snapshot

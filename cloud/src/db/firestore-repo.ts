@@ -1,6 +1,12 @@
 import { Firestore } from "@google-cloud/firestore";
 import { computeWeakEtag, SYNC_SCHEMA_VERSION, type SyncSnapshot } from "../services/sync-merge.js";
-import type { DeltaWordRecord, SnapshotMeta, StoredSnapshot, TalkRepository } from "./repository.js";
+import type {
+  DeltaWordRecord,
+  SnapshotMeta,
+  StoredSnapshot,
+  StoredVaultProfile,
+  TalkRepository
+} from "./repository.js";
 
 const MAX_CHUNK_BYTES = 650 * 1024; // stay well below Firestore's 1 MiB document limit
 
@@ -25,7 +31,8 @@ function splitIntoChunks<T>(items: T[], maxBytes = MAX_CHUNK_BYTES): T[][] {
 
 /**
  * Cloud Firestore Native repository engineered for the GCP Free Tier (50k reads/day, 20k writes/day).
- * - Full snapshots are sharded into ~650 KB documents inside users/{uid}/sync_chunks/* so a full pull costs <= ~5 reads.
+ * - Full snapshots are sharded into ~650 KB documents inside users/{uid}/sync_chunks/* (<= ~5 reads per pull).
+ * - Encrypted LLM API key profiles live inside users/{uid}/vault_profiles/{id} (AES-256-GCM bound to uid).
  * - Native Android incremental sync uses indexed users/{uid}/words/{wordKey} documents queried by monotonic rev.
  */
 export class FirestoreRepository implements TalkRepository {
@@ -229,5 +236,59 @@ export class FirestoreRepository implements TalkRepository {
       };
     });
     return { rev: meta.rev, items };
+  }
+
+  async listVaultProfiles(uid: string): Promise<StoredVaultProfile[]> {
+    const snap = await this.userDoc(uid).collection("vault_profiles").get();
+    return snap.docs
+      .map((doc) => {
+        const d = doc.data();
+        const provider = d.provider === "anthropic" || d.provider === "google" ? d.provider : "openai";
+        return {
+          id: String(d.id || doc.id),
+          name: String(d.name || doc.id),
+          provider,
+          baseUrl: String(d.baseUrl || ""),
+          model: String(d.model || ""),
+          encryptedApiKey: String(d.encryptedApiKey || ""),
+          keyMask: String(d.keyMask || ""),
+          enableThinking: Boolean(d.enableThinking),
+          thinkingBudget: Number(d.thinkingBudget) || 0,
+          updatedAt: Number(d.updatedAt) || 0
+        } satisfies StoredVaultProfile;
+      })
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async getVaultProfile(uid: string, id: string): Promise<StoredVaultProfile | null> {
+    const doc = await this.userDoc(uid).collection("vault_profiles").doc(id).get();
+    if (!doc.exists) return null;
+    const d = doc.data() || {};
+    const provider = d.provider === "anthropic" || d.provider === "google" ? d.provider : "openai";
+    return {
+      id: String(d.id || doc.id),
+      name: String(d.name || doc.id),
+      provider,
+      baseUrl: String(d.baseUrl || ""),
+      model: String(d.model || ""),
+      encryptedApiKey: String(d.encryptedApiKey || ""),
+      keyMask: String(d.keyMask || ""),
+      enableThinking: Boolean(d.enableThinking),
+      thinkingBudget: Number(d.thinkingBudget) || 0,
+      updatedAt: Number(d.updatedAt) || 0
+    };
+  }
+
+  async upsertVaultProfile(uid: string, profile: StoredVaultProfile): Promise<StoredVaultProfile> {
+    await this.userDoc(uid).collection("vault_profiles").doc(profile.id).set(profile);
+    return profile;
+  }
+
+  async deleteVaultProfile(uid: string, id: string): Promise<boolean> {
+    const ref = this.userDoc(uid).collection("vault_profiles").doc(id);
+    const snap = await ref.get();
+    if (!snap.exists) return false;
+    await ref.delete();
+    return true;
   }
 }

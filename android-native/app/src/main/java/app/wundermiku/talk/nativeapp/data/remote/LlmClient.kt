@@ -72,10 +72,15 @@ class LlmClient(
             )
         }
 
+    private fun usesCloudVault(settings: TalkSettings): Boolean =
+        settings.cloudVaultProfileId.isNotBlank() &&
+            settings.cloudRunUrl.trim().startsWith("http") &&
+            settings.cloudRunToken.trim().length >= 8
+
     fun streamTranslation(text: String, style: String, settings: TalkSettings): Flow<String> = flow {
         val system = "你是 talk. 双语编辑部译者。请以「$style」风格将用户输入自然、准确地翻译成另一种语言（英译中或中译英），只输出译文正文。"
-        if (settings.apiKey.isBlank()) {
-            emit("未配置模型 API Key。请在「设置 → 模型」填入 OpenAI / Claude / Gemini 密钥后再试。\n\n原文：$text")
+        if (!usesCloudVault(settings) && settings.apiKey.isBlank()) {
+            emit("未配置模型 API Key 或云端托管密钥。请在「设置 → 模型 / 云端」配置后再试。\n\n原文：$text")
             return@flow
         }
         val req = buildChatRequest(system, text, settings, stream = true, wantJson = false)
@@ -108,8 +113,8 @@ class LlmClient(
         settings: TalkSettings,
         wantJson: Boolean
     ): String = withContext(Dispatchers.IO) {
-        if (settings.apiKey.isBlank()) {
-            throw IllegalStateException("请先在「设置 → 模型」配置 API Key")
+        if (!usesCloudVault(settings) && settings.apiKey.isBlank()) {
+            throw IllegalStateException("请先在「设置 → 模型」配置 API Key，或在「设置 → 云端」选择云端托管密钥")
         }
         val req = buildChatRequest(system, user, settings, stream = false, wantJson = wantJson)
         http.newCall(req).execute().use { resp ->
@@ -128,6 +133,30 @@ class LlmClient(
         stream: Boolean,
         wantJson: Boolean
     ): Request {
+        if (usesCloudVault(settings)) {
+            val cleanBase = settings.cloudRunUrl.trim().trimEnd('/')
+            val payload = buildJsonObject {
+                put("profileId", settings.cloudVaultProfileId.trim())
+                put("stream", stream)
+                if (wantJson) put("responseFormat", "json_object")
+                put("messages", buildJsonArray {
+                    add(buildJsonObject {
+                        put("role", "system")
+                        put("content", system)
+                    })
+                    add(buildJsonObject {
+                        put("role", "user")
+                        put("content", user)
+                    })
+                })
+            }
+            return Request.Builder()
+                .url("$cleanBase/api/v1/llm/chat")
+                .header("Authorization", "Bearer ${settings.cloudRunToken.trim()}")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+        }
+
         val base = settings.baseUrl.trim().trimEnd('/').ifBlank { settings.provider.defaultBaseUrl }
         val model = settings.model.trim().ifBlank { settings.provider.defaultModel }
         val key = settings.apiKey.trim()

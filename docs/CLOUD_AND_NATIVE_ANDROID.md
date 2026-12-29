@@ -72,32 +72,35 @@ cd android-native
 
 ---
 
-## 3. Google Cloud Run + Firestore 免费层一键部署
+## 3. Google Cloud Run + Firestore + Secret Manager 密钥库一键部署
 
-### 方式一：本地 / Cloud Shell 一键脚本
+### 方式一：一次性初始化 GitHub Actions 免密钥自动推送部署（推荐）
 
-1. 在 Google Cloud Console 创建一个项目（记下 `PROJECT_ID`）。
-2. 执行：
-   ```bash
-   GOOGLE_CLOUD_PROJECT=<your-project-id> ./cloud/deploy-gcp.sh
-   ```
-   脚本会自动：
-   - 启用 `run.googleapis.com`、`cloudbuild.googleapis.com`、`firestore.googleapis.com`、`artifactregistry.googleapis.com`
-   - 若不存在则创建 `(default)` Firestore Native 数据库（`nam5`）
-   - 以 **免费层最优参数**（`--memory=256Mi --cpu=1 --min-instances=0 --max-instances=3 --concurrency=80 --cpu-boost`）构建并部署到 Cloud Run
-3. 将输出的 `https://talk-cloud-xxxx.run.app` 填入：
-   - Web 版：**设置 → 数据 → 在线云同步 → Talk Cloud**（自定义 ≥ 8 位空间口令，自动经 AES-GCM 加密保存）
-   - 原生 Android 版：**设置 → 云端**（输入同一地址与空间口令即可跨端无损合并同步 & 开启 RSS 全文代理）
-
-### 方式二：GitHub Actions 免密钥 WIF 自动部署
-
-仓库已包含 [`.github/workflows/deploy-cloud-run.yml`](../.github/workflows/deploy-cloud-run.yml)。在 GitHub 仓库配置以下 Variables / Secrets 后即可自动触发部署：
-- Repository Variable: `GCP_PROJECT_ID`（可选 `GCP_REGION` 默认 `us-central1`、`CLOUD_RUN_SERVICE` 默认 `talk-cloud`）
-- Repository Secrets: `GCP_WIF_PROVIDER`、`GCP_SERVICE_ACCOUNT`
-
-### Firestore 索引与规则部署（可选）
+只需在 **Google Cloud Shell** 运行一次初始化脚本，即可启用全部 API、建好 Firestore、自动生成放进 **GCP Secret Manager** 的 `talk-vault-master-key`（AES-256-GCM 主密钥），并配好免私钥的 Workload Identity Federation：
 
 ```bash
-gcloud firestore indexes composite create --help  # 参考 cloud/firestore.indexes.json
-# 默认规则见 cloud/firestore.rules（禁止客户端直连，所有访问均经 Cloud Run 校验 Token 后代理）
+GOOGLE_CLOUD_PROJECT=<你的-GCP-项目ID> \
+ALLOWED_GOOGLE_EMAILS=<你的邮箱@gmail.com> \
+  ./cloud/setup-gcp-wif.sh
 ```
+
+脚本执行完毕后会直接打印出 5 个值，将其填入 GitHub 仓库的 **Settings → Secrets and variables → Actions**：
+- **Variables**：`GCP_PROJECT_ID`、`GCP_REGION`、`ALLOWED_GOOGLE_EMAILS`
+- **Secrets**：`GCP_WIF_PROVIDER`、`GCP_SERVICE_ACCOUNT`
+
+配置完成后，**每次推送代码到分支，GitHub Actions（[`.github/workflows/deploy-cloud-run.yml`](../.github/workflows/deploy-cloud-run.yml)）都会全自动测试并部署到 Google Cloud Run**。
+
+### 方式二：直接手动一键部署
+
+```bash
+GOOGLE_CLOUD_PROJECT=<你的-GCP-项目ID> \
+ALLOWED_GOOGLE_EMAILS=<你的邮箱@gmail.com> \
+  ./cloud/deploy-gcp.sh
+```
+
+### 安全机制说明（端侧零明文 API Key）
+
+- **Google 账号绑定与邮箱白名单锁死**：后端原生 RS256 校验 Google Sign-In ID Token（`https://www.googleapis.com/oauth2/v3/certs`）；一旦配置了 `ALLOWED_GOOGLE_EMAILS`，默认同时关闭空间口令旁路（除非显式设置 `ALLOW_SPACE_TOKEN_FALLBACK=true`），非白名单账号返回 `403`。
+- **服务端 AES-256-GCM 密钥库（`/api/v1/vault/profiles`）**：所有 LLM API Key 以用户 `uid` 作为 AAD、用 GCP Secret Manager 托管的 `TALK_VAULT_MASTER_KEY` 加密存进 Firestore，接口仅返回脱敏尾号（如 `sk-••••4f9a`），**明文永不下发回 Web 或 Android 客户端**。
+- **鉴权 LLM 代理（`/api/v1/llm/chat` · `/models` · `/ping`）**：Web（`js/llm-client.js`）与原生 Android（`LlmClient.kt`）只需传 `profileId` + Google Bearer ID Token，后端解密后实时透传 SSE 流。
+- **最后一步**：拿到 Cloud Run 输出的 `https://talk-cloud-xxxx.run.app` 网址后，在 Google Cloud Console → API 和服务 → 凭据 → OAuth 2.0 客户端 ID 里，将该网址添加到「已获授权的 JavaScript 来源」即可一键 Google 登录。

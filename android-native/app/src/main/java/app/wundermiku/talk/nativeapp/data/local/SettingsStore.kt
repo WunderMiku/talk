@@ -25,6 +25,7 @@ class SettingsStore(private val context: Context) {
         val CLOUD_RUN_URL = stringPreferencesKey("cloud_run_url")
         val CLOUD_RUN_TOKEN = stringPreferencesKey("cloud_run_token")
         val CLOUD_RUN_ETAG = stringPreferencesKey("cloud_run_etag")
+        val CLOUD_VAULT_PROFILE_ID = stringPreferencesKey("cloud_vault_profile_id")
         val THEME_ID = stringPreferencesKey("theme_id")
         val COLOR_SCHEME = stringPreferencesKey("color_scheme")
         val L2_FIRST = booleanPreferencesKey("l2_first")
@@ -45,6 +46,7 @@ class SettingsStore(private val context: Context) {
             cloudRunUrl = p[Keys.CLOUD_RUN_URL] ?: "",
             cloudRunToken = p[Keys.CLOUD_RUN_TOKEN] ?: "",
             cloudRunEtag = p[Keys.CLOUD_RUN_ETAG] ?: "",
+            cloudVaultProfileId = p[Keys.CLOUD_VAULT_PROFILE_ID] ?: "",
             themeId = theme,
             colorScheme = scheme,
             l2First = p[Keys.L2_FIRST] ?: false,
@@ -65,6 +67,7 @@ class SettingsStore(private val context: Context) {
                 cloudRunUrl = p[Keys.CLOUD_RUN_URL] ?: "",
                 cloudRunToken = p[Keys.CLOUD_RUN_TOKEN] ?: "",
                 cloudRunEtag = p[Keys.CLOUD_RUN_ETAG] ?: "",
+                cloudVaultProfileId = p[Keys.CLOUD_VAULT_PROFILE_ID] ?: "",
                 themeId = runCatching { ThemeId.valueOf(p[Keys.THEME_ID] ?: "") }.getOrDefault(ThemeId.PAPER),
                 colorScheme = runCatching { ColorSchemeMode.valueOf(p[Keys.COLOR_SCHEME] ?: "") }.getOrDefault(ColorSchemeMode.SYSTEM),
                 l2First = p[Keys.L2_FIRST] ?: false,
@@ -80,6 +83,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.CLOUD_RUN_URL] = next.cloudRunUrl
             p[Keys.CLOUD_RUN_TOKEN] = next.cloudRunToken
             p[Keys.CLOUD_RUN_ETAG] = next.cloudRunEtag
+            p[Keys.CLOUD_VAULT_PROFILE_ID] = next.cloudVaultProfileId
             p[Keys.THEME_ID] = next.themeId.name
             p[Keys.COLOR_SCHEME] = next.colorScheme.name
             p[Keys.L2_FIRST] = next.l2First

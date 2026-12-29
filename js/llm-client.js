@@ -49,6 +49,15 @@
     return 20000;
   }
 
+  function resolveCloudVaultTarget(cfg) {
+    const sync = cfg?.cloudSync && typeof cfg.cloudSync === "object" ? cfg.cloudSync : null;
+    const profileId = String(cfg?.cloudVaultProfileId || sync?.cloudRunVaultProfileId || "").trim();
+    const url = String(cfg?.cloudRunUrl || sync?.cloudRunUrl || "").trim().replace(/\/+$/, "");
+    const bearer = String(cfg?.cloudRunIdToken || sync?.cloudRunIdToken || cfg?.cloudRunToken || sync?.cloudRunToken || "").trim();
+    if (!profileId || !/^https?:\/\//i.test(url) || bearer.length < 8) return null;
+    return { profileId, url, bearer };
+  }
+
   function resolveConfig(settings, { disableThinking = false } = {}) {
     const base = settings || {};
     const profile = activeProfile(base);
@@ -60,6 +69,7 @@
           baseUrl: profile.baseUrl || "",
           model: profile.model || "",
           apiKey: profile.apiKey || "",
+          cloudVaultProfileId: profile.cloudVaultProfileId || base.cloudVaultProfileId || "",
           thinkingCapable: Boolean(profile.thinkingCapable),
           enableThinking: Boolean(profile.enableThinking),
           thinkingBudget: Number(profile.thinkingBudget) || 0,
@@ -75,6 +85,7 @@
 
   function hasConfig(settings) {
     const cfg = resolveConfig(settings);
+    if (resolveCloudVaultTarget(cfg)) return true;
     const key = String(cfg.apiKey || "").trim();
     const base = String(cfg.baseUrl || "").trim();
     const model = String(cfg.model || "").trim();
@@ -386,6 +397,31 @@
     messages,
     { signal, allowJsonMode = true, maxTokens = 2600, temperature = 0.3, googleBusyDelayMs = 1200, webSearch = false } = {}
   ) {
+    const vault = resolveCloudVaultTarget(cfg);
+    if (vault) {
+      const payload = {
+        profileId: vault.profileId,
+        messages,
+        stream: false,
+        maxTokens,
+        temperature,
+        enableThinking: Boolean(cfg.enableThinking),
+        thinkingBudget: Number(cfg.thinkingBudget) || 0
+      };
+      if (cfg.model) payload.model = cfg.model;
+      if (allowJsonMode) payload.responseFormat = "json_object";
+      return fetch(`${vault.url}/api/v1/llm/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+          "Authorization": `Bearer ${vault.bearer}`
+        },
+        body: JSON.stringify(payload),
+        signal
+      });
+    }
+
     const searchSpec = webSearch ? webSearchSpec(cfg) : { supported: false, params: null };
     const useSearch = Boolean(webSearch && searchSpec.supported && searchSpec.params);
 
@@ -745,6 +781,77 @@
       onBuffered
     } = {}
   ) {
+    const vault = resolveCloudVaultTarget(cfg);
+    if (vault) {
+      const payload = {
+        profileId: vault.profileId,
+        messages,
+        stream: true,
+        maxTokens,
+        temperature,
+        enableThinking: Boolean(cfg.enableThinking),
+        thinkingBudget: Number(cfg.thinkingBudget) || 0
+      };
+      if (cfg.model) payload.model = cfg.model;
+      if (allowJsonMode) payload.responseFormat = "json_object";
+      const response = await fetch(`${vault.url}/api/v1/llm/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "text/event-stream",
+          "Authorization": `Bearer ${vault.bearer}`
+        },
+        body: JSON.stringify(payload),
+        signal
+      });
+      if (!response.ok) throw new Error(await readHttpError(response, 260));
+      const ctype = response.headers?.get?.("content-type") || "";
+      if (ctype.includes("application/json") || !response.body?.getReader) {
+        const json = await readJsonResponse(response, "Talk Cloud 流式接口");
+        if (json?.usage) onUsage?.(json.usage);
+        const text = extractContent(json, cfg);
+        if (text) onDelta?.(text);
+        return text || "";
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let content = "";
+      const consumeFrame = (frame) => {
+        const dataLines = frame.split(/\r?\n/).filter((r) => r.startsWith("data:")).map((r) => r.slice(5).trim());
+        if (!dataLines.length) return;
+        const data = dataLines.join("\n");
+        if (!data || data === "[DONE]") return;
+        try {
+          const parsed = JSON.parse(data);
+          if (parsed?.usage) onUsage?.(parsed.usage);
+          const delta =
+            parsed?.choices?.[0]?.delta?.content ??
+            parsed?.delta?.text ??
+            parsed?.candidates?.[0]?.content?.parts?.map((p) => p?.text || "").join("") ??
+            "";
+          if (delta) {
+            content += String(delta);
+            onDelta?.(content);
+          }
+        } catch (_) { /* skip partial frames */ }
+      };
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+        let idx = buffer.indexOf("\n\n");
+        while (idx >= 0) {
+          consumeFrame(buffer.slice(0, idx));
+          buffer = buffer.slice(idx + 2);
+          idx = buffer.indexOf("\n\n");
+        }
+      }
+      buffer += decoder.decode().replace(/\r\n/g, "\n");
+      if (buffer.trim()) consumeFrame(buffer);
+      return content;
+    }
+
     const searchSpec = webSearch ? webSearchSpec(cfg) : { supported: false, params: null };
     const useSearch = Boolean(webSearch && searchSpec.supported && searchSpec.params);
 
@@ -960,6 +1067,22 @@
     }
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
+      const vault = resolveCloudVaultTarget(cfg);
+      if (vault) {
+        const res = await fetch(`${vault.url}/api/v1/llm/models`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${vault.bearer}`
+          },
+          body: JSON.stringify({ profileId: vault.profileId }),
+          signal: controller.signal
+        });
+        if (!res.ok) throw new Error(await readHttpError(res, 160));
+        const json = await readJsonResponse(res, "云端模型列表");
+        return Array.isArray(json?.models) ? json.models.filter(Boolean) : [];
+      }
       const isGoogle = isGoogleProvider(cfg);
       const isAnthropic = isAnthropicProvider(cfg);
       const headers = isGoogle
@@ -1002,6 +1125,25 @@
     }
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
+      const vault = resolveCloudVaultTarget(cfg);
+      if (vault) {
+        const res = await fetch(`${vault.url}/api/v1/llm/ping`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${vault.bearer}`
+          },
+          body: JSON.stringify({ profileId: vault.profileId, model: cfg.model || undefined }),
+          signal: controller.signal
+        });
+        const json = await readJsonResponse(res, "云端测试请求").catch(() => ({}));
+        return {
+          ok: Boolean(res.ok && json?.ok),
+          ms: Number(json?.ms) || Math.max(0, Date.now() - started),
+          text: String(json?.text || (res.ok ? "pong" : `HTTP ${res.status}`)).slice(0, 80)
+        };
+      }
       const response = await sendChat(
         cfg,
         [{ role: "user", content: prompt }],
@@ -1031,6 +1173,7 @@
     activeProfile,
     profileSupportsThinking,
     outputCeiling,
+    resolveCloudVaultTarget,
     resolveConfig,
     hasConfig,
     isGoogleProvider,

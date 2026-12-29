@@ -1,7 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { computeWeakEtag, SYNC_SCHEMA_VERSION, type SyncSnapshot } from "../services/sync-merge.js";
-import type { DeltaWordRecord, SnapshotMeta, StoredSnapshot, TalkRepository } from "./repository.js";
+import type {
+  DeltaWordRecord,
+  SnapshotMeta,
+  StoredSnapshot,
+  StoredVaultProfile,
+  TalkRepository
+} from "./repository.js";
 
 interface PersistedSpace {
   rev: number;
@@ -10,11 +16,11 @@ interface PersistedSpace {
   deviceName: string;
   snapshot: SyncSnapshot | null;
   words: Record<string, DeltaWordRecord>;
+  vaultProfiles: Record<string, StoredVaultProfile>;
 }
 
 /**
  * Local development & unit test repository matching FirestoreRepository semantics.
- * Uses atomic temp-file rename in "file" mode to prevent truncated JSON on crash.
  */
 export class LocalRepository implements TalkRepository {
   readonly kind: "file" | "memory";
@@ -47,7 +53,8 @@ export class LocalRepository implements TalkRepository {
             updatedAt: Number(parsed.updatedAt) || 0,
             deviceName: String(parsed.deviceName || ""),
             snapshot: parsed.snapshot || null,
-            words: parsed.words && typeof parsed.words === "object" ? parsed.words : {}
+            words: parsed.words && typeof parsed.words === "object" ? parsed.words : {},
+            vaultProfiles: parsed.vaultProfiles && typeof parsed.vaultProfiles === "object" ? parsed.vaultProfiles : {}
           };
           this.spaces.set(uid, normalized);
           return normalized;
@@ -62,7 +69,8 @@ export class LocalRepository implements TalkRepository {
       updatedAt: 0,
       deviceName: "",
       snapshot: null,
-      words: {}
+      words: {},
+      vaultProfiles: {}
     };
     this.spaces.set(uid, fresh);
     return fresh;
@@ -157,5 +165,31 @@ export class LocalRepository implements TalkRepository {
       .sort((a, b) => a.rev - b.rev)
       .slice(0, Math.max(1, Math.min(500, limit)));
     return { rev: space.rev, items };
+  }
+
+  async listVaultProfiles(uid: string): Promise<StoredVaultProfile[]> {
+    const space = await this.loadSpace(uid);
+    return Object.values(space.vaultProfiles).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async getVaultProfile(uid: string, id: string): Promise<StoredVaultProfile | null> {
+    const space = await this.loadSpace(uid);
+    return space.vaultProfiles[id] || null;
+  }
+
+  async upsertVaultProfile(uid: string, profile: StoredVaultProfile): Promise<StoredVaultProfile> {
+    const space = await this.loadSpace(uid);
+    const nextProfiles = { ...space.vaultProfiles, [profile.id]: profile };
+    await this.persistSpace(uid, { ...space, vaultProfiles: nextProfiles });
+    return profile;
+  }
+
+  async deleteVaultProfile(uid: string, id: string): Promise<boolean> {
+    const space = await this.loadSpace(uid);
+    if (!space.vaultProfiles[id]) return false;
+    const nextProfiles = { ...space.vaultProfiles };
+    delete nextProfiles[id];
+    await this.persistSpace(uid, { ...space, vaultProfiles: nextProfiles });
+    return true;
   }
 }

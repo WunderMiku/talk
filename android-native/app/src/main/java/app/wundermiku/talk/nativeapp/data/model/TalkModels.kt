@@ -158,6 +158,18 @@ data class RssArticle(
 )
 
 @Immutable
+@Serializable
+data class CloudVaultProfile(
+    val id: String,
+    val name: String,
+    val provider: String = "openai",
+    val baseUrl: String = "",
+    val model: String = "",
+    val keyMask: String = "",
+    val hasKey: Boolean = true
+)
+
+@Immutable
 data class TalkSettings(
     val provider: LlmProvider = LlmProvider.OPENAI,
     val baseUrl: String = LlmProvider.OPENAI.defaultBaseUrl,
@@ -166,6 +178,7 @@ data class TalkSettings(
     val cloudRunUrl: String = "",
     val cloudRunToken: String = "",
     val cloudRunEtag: String = "",
+    val cloudVaultProfileId: String = "",
     val themeId: ThemeId = ThemeId.PAPER,
     val colorScheme: ColorSchemeMode = ColorSchemeMode.SYSTEM,
     val l2First: Boolean = false,

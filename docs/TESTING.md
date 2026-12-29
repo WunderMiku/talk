@@ -49,12 +49,12 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 
 加一个场景 = 加一个 fixture，或在套件里用 `{ content: "..." }` 直接给字符串。
 
-## 套件（共 20 组 153 例）
+## 套件（共 20 组 154 例）
 
 | 套件 | 类型 | 覆盖 |
 | --- | --- | --- |
 | `core-and-normalize.spec.mjs` | 单元 | 工具函数、日志脱敏、action 分发、流式预览、自然英文大小写数据归一化防幻觉、义项例句微批次拆分与防跨词上下文污染校验、`>>>` 尾标与嵌套 `>` 引用解析，以及主题沙龙词册去重选词算法、每日一词（含非贬义过滤）、RSS/Atom 解析与网页正文抓取、词册速刷手势曲线 |
-| `llm-client.spec.mjs` | 单元 | OpenAI 兼容 / Anthropic (Claude) / Google Gemini 协议、SSE 流式、可选联网搜索 `webSearchSpec` 与 HTTP 400 自动回退、重试与扩展思考 |
+| `llm-client.spec.mjs` | 单元 | OpenAI 兼容 / Anthropic (Claude) / Google Gemini 协议、SSE 流式、可选联网搜索 `webSearchSpec` 与 HTTP 400 自动回退、**Talk Cloud 零本地 Key 云端密钥库代理（chat / SSE / models / ping）**、重试与扩展思考 |
 | `reader-parser.spec.mjs` | 单元 | 长文解析、标题提取、SHA-1 hash 与 `registerParser` 扩展点 |
 | `wordbooks.spec.mjs` | 单元 | 多书库迁移、导入导出、13 类学术文献标准分组归一、一键归回密集书库、独立「句本（`sentence-vault`）」自动分流迁移与 AI 零丢失分册不变式 |
 | `cloud-sync.spec.mjs` | 单元 | 词册与句本（`sentence-vault`）并集及已分类优先合并、跨设备有词无缓存互补填充、深度升级与主题例句并集、句子分析缓存（`sentenceCache`）双语合并与合并包往返、精读文档可选合并及强制覆盖差异预检、精读划线批注按 id 并集合并（墓碑优先）、最新阅读位置保留，以及 **Talk Cloud (GCP) 配置归一、徽章态与 ETag 304 推拉** |

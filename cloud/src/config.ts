@@ -2,6 +2,9 @@ import path from "node:path";
 
 export type StorageBackend = "firestore" | "file" | "memory";
 
+export const DEFAULT_GOOGLE_OAUTH_CLIENT_ID =
+  "452409388184-5dd7n8uaqdn3jsrdofsevftp2ihgtq3u.apps.googleusercontent.com";
+
 export interface AppConfig {
   port: number;
   nodeEnv: string;
@@ -17,6 +20,10 @@ export interface AppConfig {
   articleCacheTtlMs: number;
   rateLimitPerMinute: number;
   allowPrivateUpstream: boolean;
+  googleOauthClientIds: string[];
+  allowedGoogleEmails: string[];
+  allowSpaceTokenFallback: boolean;
+  vaultMasterKey: string;
   defaultLlmProvider: "openai" | "anthropic" | "google";
   defaultLlmBaseUrl: string;
   defaultLlmApiKey: string;
@@ -34,6 +41,13 @@ function parseBoolEnv(raw: string | undefined, fallback = false): boolean {
   if (s === "true" || s === "1" || s === "yes") return true;
   if (s === "false" || s === "0" || s === "no") return false;
   return fallback;
+}
+
+function parseCsvEnv(raw: string | undefined, lowercase = false): string[] {
+  return String(raw || "")
+    .split(/[\s,;]+/)
+    .map((item) => (lowercase ? item.trim().toLowerCase() : item.trim()))
+    .filter(Boolean);
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -54,6 +68,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   const staticDir = env.STATIC_DIR ? path.resolve(env.STATIC_DIR) : "";
 
+  const configuredClientIds = [
+    ...parseCsvEnv(env.GOOGLE_OAUTH_CLIENT_ID),
+    ...parseCsvEnv(env.GOOGLE_OAUTH_CLIENT_IDS)
+  ];
+  const googleOauthClientIds = Array.from(
+    new Set(configuredClientIds.length ? configuredClientIds : [DEFAULT_GOOGLE_OAUTH_CLIENT_ID])
+  );
+  const allowedGoogleEmails = Array.from(new Set(parseCsvEnv(env.ALLOWED_GOOGLE_EMAILS, true)));
+  // Security default: when an owner email allowlist is active, disable arbitrary space-token access
+  // unless explicitly opted back in via ALLOW_SPACE_TOKEN_FALLBACK=true.
+  const allowSpaceTokenFallback = parseBoolEnv(
+    env.ALLOW_SPACE_TOKEN_FALLBACK,
+    allowedGoogleEmails.length === 0
+  );
+
   return {
     port: parseIntEnv(env.PORT, 8080, 1),
     nodeEnv: (env.NODE_ENV || "development").trim(),
@@ -69,6 +98,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     articleCacheTtlMs: parseIntEnv(env.ARTICLE_CACHE_TTL_MS, 15 * 60 * 1000, 1000),
     rateLimitPerMinute: parseIntEnv(env.RATE_LIMIT_PER_MINUTE, 120, 1),
     allowPrivateUpstream: parseBoolEnv(env.ALLOW_PRIVATE_UPSTREAM, false),
+    googleOauthClientIds,
+    allowedGoogleEmails,
+    allowSpaceTokenFallback,
+    vaultMasterKey: (env.TALK_VAULT_MASTER_KEY || "").trim(),
     defaultLlmProvider,
     defaultLlmBaseUrl: (env.TALK_DEFAULT_LLM_BASE_URL || "").trim(),
     defaultLlmApiKey: (env.TALK_DEFAULT_LLM_KEY || "").trim(),

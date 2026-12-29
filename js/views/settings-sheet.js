@@ -31,6 +31,7 @@ import {
   pushCloudSnapshot,
   buildGdriveAuthUrl,
   requestGdriveTokenViaGis,
+  requestGoogleIdTokenViaGis,
   isNativeApp,
   currentRedirectUri,
   GITHUB_TOKEN_CREATE_URL,
@@ -939,6 +940,7 @@ export function createSettingsSheet({
     const gdToken = $("#sync-gdrive-token", root);
     const crUrl = $("#sync-cloudrun-url", root);
     const crToken = $("#sync-cloudrun-token", root);
+    const crVaultProfile = $("#sync-cloudrun-vault-profile", root);
     const devName = $("#sync-device-name", root);
     const incReader = $("#sync-include-reader", root);
     const next = normalizeCloudSyncConfig({
@@ -949,6 +951,7 @@ export function createSettingsSheet({
       gdriveAccessToken: gdToken ? gdToken.value.trim() : base.gdriveAccessToken,
       cloudRunUrl: crUrl ? crUrl.value.trim() : base.cloudRunUrl,
       cloudRunToken: crToken ? crToken.value.trim() : base.cloudRunToken,
+      cloudRunVaultProfileId: crVaultProfile ? crVaultProfile.value.trim() : base.cloudRunVaultProfileId,
       deviceName: devName ? (devName.value.trim() || base.deviceName) : base.deviceName,
       includeReader: incReader ? Boolean(incReader.checked) : base.includeReader
     });
@@ -1042,21 +1045,29 @@ export function createSettingsSheet({
             <li class="sync-step">
               <span class="sync-step-num">2</span>
               <div class="sync-step-body">
-                <strong>设置你的跨端空间口令（≥ 8 位）</strong>
-                <input id="sync-cloudrun-token" type="password" autocomplete="off" placeholder="与原生 Android / 其他设备保持一致…" value="${attr(cfg.cloudRunToken)}" />
+                <strong>使用 Google 账号登录（绑定云端加密密钥库与邮箱白名单）</strong>
+                <div class="sync-step-row">
+                  <button class="btn btn-primary sync-step-btn" type="button" data-action="sync-cloudrun-google-auth" ${syncBusy ? "disabled" : ""}>${icon("external")} 使用 Google 账号登录</button>
+                </div>
               </div>
             </li>
           </ol>
-          <div class="cache-actions sync-actions-row">
-            <button class="btn btn-primary cache-action-btn" type="button" data-action="cloud-sync-test" ${syncBusy ? "disabled" : ""}>${syncBusy ? "连接中…" : "连接云同步"}</button>
-          </div>
           <details class="sync-more">
-            <summary>更多选项</summary>
+            <summary>更多选项（空间口令备用 / 云端密钥渠道）</summary>
             <div class="sync-fields">
+              <label class="sync-field">
+                <span>备用空间口令（≥ 8 位，未锁死邮箱白名单时可用）</span>
+                <input id="sync-cloudrun-token" type="password" autocomplete="off" placeholder="选填：与原生 Android 保持一致…" value="${attr(cfg.cloudRunToken)}" />
+              </label>
+              <label class="sync-field">
+                <span>云端托管密钥 Profile ID（选填，端侧零 Key 代理）</span>
+                <input id="sync-cloudrun-vault-profile" type="text" autocomplete="off" placeholder="如 vp_main（留空则走本地渠道）" value="${attr(cfg.cloudRunVaultProfileId)}" />
+              </label>
               <label class="sync-field">
                 <span>设备名称</span>
                 <input id="sync-device-name" type="text" autocomplete="off" value="${attr(cfg.deviceName)}" />
               </label>
+              <button class="btn btn-secondary settings-compact-btn" type="button" data-action="cloud-sync-test" ${syncBusy ? "disabled" : ""}>${syncBusy ? "连接中…" : "测试连接"}</button>
             </div>
           </details>
         ` : isGithub ? `
@@ -2256,6 +2267,41 @@ export function createSettingsSheet({
         refreshCloudSyncCard();
       }
     },
+    async "sync-cloudrun-google-auth"({ event }) {
+      event.preventDefault();
+      if (syncBusy) return;
+      const cfg = readCloudSyncDraft();
+      if (!cfg.cloudRunUrl) {
+        syncStatusMessage = "请先填写 Google Cloud Run 服务地址（https://...）";
+        refreshCloudSyncCard();
+        toast(syncStatusMessage);
+        return;
+      }
+      syncBusy = true;
+      syncEditing = true;
+      syncStatusMessage = "正在通过 Google 账号验证身份…";
+      refreshCloudSyncCard();
+      try {
+        const idToken = await requestGoogleIdTokenViaGis(effectiveGdriveClientId(cfg));
+        cfg.provider = "cloudrun";
+        cfg.cloudRunIdToken = idToken;
+        const res = await testCloudConnection(cfg);
+        if (res.email) cfg.cloudRunGoogleEmail = res.email;
+        if (state.draft) state.draft.cloudSync = cfg;
+        state.settings.cloudSync = cfg;
+        persistSettings(state.settings);
+        syncEditing = false;
+        syncStatusMessage = `已登录 · ${res.account}`;
+        onCloudSyncChanged();
+        toast("Google 账号已连接 Talk Cloud");
+      } catch (err) {
+        syncStatusMessage = `登录失败：${String(err?.message || err).slice(0, 120)}`;
+        toast(syncStatusMessage);
+      } finally {
+        syncBusy = false;
+        refreshCloudSyncCard();
+      }
+    },
     async "cloud-sync-test"({ event }) {
       event.preventDefault();
       if (syncBusy) return;
@@ -2267,6 +2313,10 @@ export function createSettingsSheet({
       refreshCloudSyncCard();
       try {
         const res = await testCloudConnection(cfg);
+        if (res.email && cfg.provider === "cloudrun") {
+          cfg.cloudRunGoogleEmail = res.email;
+          persistSettings(state.settings);
+        }
         if (res.gistId && !cfg.githubGistId) {
           cfg.githubGistId = res.gistId;
           persistSettings(state.settings);

@@ -496,4 +496,62 @@ suite("llm-client · unified transport & profile resolution (unit)", { timeout: 
     t.expect(liveEvents.some((e) => e.phase === "searching" && e.query === "espresso tonic slang")).toBe(true);
     t.expect(liveEvents.some((e) => e.phase === "sources" && e.sources?.[0]?.url === "https://example.com/espresso")).toBe(true);
   });
+
+  s.test("Talk Cloud Vault Proxy routes requestJson, sendChatStream, listModels & pingModel with zero local apiKey", async (_state, t) => {
+    const calls = [];
+    const llm = loadLlmClient(async (url, init = {}) => {
+      const body = init.body ? JSON.parse(init.body) : {};
+      calls.push({ url: String(url), auth: init.headers?.Authorization || init.headers?.authorization || "", body });
+      if (String(url).endsWith("/api/v1/llm/models")) {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, models: ["deepseek-chat", "claude-3-5-sonnet"] }) };
+      }
+      if (String(url).endsWith("/api/v1/llm/ping")) {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, ms: 18, text: "pong" }) };
+      }
+      if (body.stream) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "text/event-stream" }),
+          body: makeStreamBody([
+            'data: {"choices":[{"delta":{"content":"Vault "}}]}\n\n',
+            'data: {"choices":[{"delta":{"content":"stream"}}]}\n\n',
+            "data: [DONE]\n\n"
+          ])
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        text: async () => JSON.stringify({ choices: [{ message: { content: '{"word":"resilient"}' } }] })
+      };
+    });
+
+    const keylessSettings = {
+      apiKey: "",
+      model: "deepseek-chat",
+      cloudVaultProfileId: "vp_main",
+      cloudSync: {
+        provider: "cloudrun",
+        cloudRunUrl: "https://talk-cloud.example.run.app",
+        cloudRunIdToken: "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig"
+      }
+    };
+    t.expect(llm.hasConfig(keylessSettings)).toBe(true);
+
+    const parsed = await llm.requestJson({ settings: keylessSettings, system: "dict", user: "resilient" });
+    t.expect(parsed).toEqual({ word: "resilient" });
+
+    const streamed = await llm.sendChatStream(keylessSettings, [{ role: "user", content: "hi" }]);
+    t.expect(streamed).toBe("Vault stream");
+
+    const models = await llm.listModels(keylessSettings);
+    t.expect(models).toEqual(["deepseek-chat", "claude-3-5-sonnet"]);
+
+    const ping = await llm.pingModel(keylessSettings);
+    t.expect(ping.ok).toBe(true);
+    t.expect(calls.every((c) => c.url.startsWith("https://talk-cloud.example.run.app/api/v1/llm/"))).toBe(true);
+    t.expect(calls.every((c) => c.body.profileId === "vp_main" && !c.body.apiKey)).toBe(true);
+  });
 });

@@ -51,12 +51,22 @@ jobs:
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Deploy to Cloud Run
+      - name: Deploy to Cloud Run (Free Tier + Secret Manager Vault + Google Allowlist)
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
           CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'talk-cloud' }}
+          ALLOWED_GOOGLE_EMAILS: ${{ vars.ALLOWED_GOOGLE_EMAILS }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID || '452409388184-5dd7n8uaqdn3jsrdofsevftp2ihgtq3u.apps.googleusercontent.com' }}
+          ALLOW_SPACE_TOKEN_FALLBACK: ${{ vars.ALLOW_SPACE_TOKEN_FALLBACK }}
         run: |
+          ENV_VARS="NODE_ENV=production,STORAGE_BACKEND=firestore,GOOGLE_CLOUD_PROJECT=${GCP_PROJECT_ID},GOOGLE_OAUTH_CLIENT_ID=${GOOGLE_OAUTH_CLIENT_ID}"
+          if [ -n "$ALLOWED_GOOGLE_EMAILS" ]; then
+            ENV_VARS="${ENV_VARS},ALLOWED_GOOGLE_EMAILS=${ALLOWED_GOOGLE_EMAILS}"
+          fi
+          if [ -n "$ALLOW_SPACE_TOKEN_FALLBACK" ]; then
+            ENV_VARS="${ENV_VARS},ALLOW_SPACE_TOKEN_FALLBACK=${ALLOW_SPACE_TOKEN_FALLBACK}"
+          fi
           gcloud run deploy "$CLOUD_RUN_SERVICE" \
             --source . \
             --project "$GCP_PROJECT_ID" \
@@ -70,4 +80,5 @@ jobs:
             --concurrency 80 \
             --cpu-boost \
             --port 8080 \
-            --set-env-vars "NODE_ENV=production,STORAGE_BACKEND=firestore,GOOGLE_CLOUD_PROJECT=${GCP_PROJECT_ID}"
+            --set-secrets "TALK_VAULT_MASTER_KEY=talk-vault-master-key:latest" \
+            --set-env-vars "$ENV_VARS"

@@ -499,6 +499,7 @@ export function createSettingsStore({ state, data: DATA, llm: LLM, toast }) {
       snapshot.cloudSync.githubToken = await sealKey(snapshot.cloudSync.githubToken);
       snapshot.cloudSync.gdriveAccessToken = await sealKey(snapshot.cloudSync.gdriveAccessToken);
       snapshot.cloudSync.cloudRunToken = await sealKey(snapshot.cloudSync.cloudRunToken);
+      snapshot.cloudSync.cloudRunIdToken = await sealKey(snapshot.cloudSync.cloudRunIdToken);
     }
     return snapshot;
   }

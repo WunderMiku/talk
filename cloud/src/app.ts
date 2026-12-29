@@ -7,10 +7,12 @@ import { cors } from "hono/cors";
 import { z } from "zod";
 import type { AppConfig } from "./config.js";
 import { LruCache } from "./cache/lru.js";
-import type { TalkRepository } from "./db/repository.js";
-import { rateLimitMiddleware, spaceAuthMiddleware, type AuthContextVariables } from "./middleware/auth.js";
+import { toPublicVaultProfile, type TalkRepository } from "./db/repository.js";
+import { rateLimitMiddleware, talkAuthMiddleware, type AuthContextVariables } from "./middleware/auth.js";
+import type { VerifyGoogleTokenOptions } from "./services/google-auth.js";
+import { encryptSecret, isVaultMasterKeyConfigured, maskApiKey } from "./services/vault-crypto.js";
 import { mergeSnapshots, type SyncSnapshot } from "./services/sync-merge.js";
-import { llmChatSchema, proxyLlmChat } from "./services/llm-proxy.js";
+import { llmChatSchema, llmTargetSchema, proxyLlmChat, proxyLlmModels, proxyLlmPing } from "./services/llm-proxy.js";
 import { fetchArticleBody, fetchRssFeed, type ExtractedArticle } from "./services/rss-proxy.js";
 
 const MIME_TYPES: Record<string, string> = {
@@ -49,6 +51,17 @@ const deltaWordsSchema = z.object({
   ).max(500)
 });
 
+const vaultProfileUpsertSchema = z.object({
+  id: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  name: z.string().min(1).max(80),
+  provider: z.enum(["openai", "anthropic", "google"]),
+  baseUrl: z.string().max(300).optional().default(""),
+  model: z.string().min(1).max(160),
+  apiKey: z.string().max(512).optional().default(""),
+  enableThinking: z.boolean().optional().default(false),
+  thinkingBudget: z.number().int().nonnegative().max(32768).optional().default(0)
+});
+
 function matchesEtag(ifNoneMatch: string | undefined, etag: string): boolean {
   if (!ifNoneMatch || !etag) return false;
   const cleanTarget = etag.replace(/^W\//, "");
@@ -62,9 +75,10 @@ export interface CreateAppOptions {
   config: AppConfig;
   repo: TalkRepository;
   startedAt?: number;
+  googleVerifyOpts?: VerifyGoogleTokenOptions;
 }
 
-export function createTalkCloudApp({ config, repo, startedAt = Date.now() }: CreateAppOptions) {
+export function createTalkCloudApp({ config, repo, startedAt = Date.now(), googleVerifyOpts }: CreateAppOptions) {
   const app = new Hono<{ Variables: AuthContextVariables }>();
   const llmCache = new LruCache<{ status: number; contentType: string; body: string }>(
     config.cacheMaxEntries,
@@ -73,7 +87,6 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now() }: Cre
   const rssXmlCache = new LruCache<string>(200, config.rssCacheTtlMs);
   const articleCache = new LruCache<ExtractedArticle>(300, config.articleCacheTtlMs);
 
-  // Security headers + Server-Timing telemetry
   app.use("*", async (c, next) => {
     const t0 = performance.now();
     await next();
@@ -98,7 +111,7 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now() }: Cre
     cors({
       origin: config.corsOrigin === "*" ? "*" : config.corsOrigin.split(",").map((s) => s.trim()),
       allowHeaders: ["Content-Type", "Authorization", "X-Talk-Space-Key", "If-None-Match"],
-      allowMethods: ["GET", "POST", "PUT", "OPTIONS"],
+      allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
       exposeHeaders: ["ETag", "X-Talk-Cache", "Server-Timing"]
     })
   );
@@ -110,6 +123,12 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now() }: Cre
       ok: true,
       service: "talk-cloud",
       backend: repo.kind,
+      auth: {
+        googleSignIn: config.googleOauthClientIds.length > 0,
+        ownerLocked: config.allowedGoogleEmails.length > 0,
+        spaceTokenFallback: config.allowSpaceTokenFallback,
+        vaultMasterKeyReady: isVaultMasterKeyConfigured(config.vaultMasterKey) || config.nodeEnv !== "production"
+      },
       uptimeMs: Date.now() - startedAt,
       cache: {
         llm: llmCache.stats(),
@@ -119,14 +138,31 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now() }: Cre
     });
   });
 
-  // Authenticated space routes (scoped strictly to /ping and /sync/*)
-  const spaceAuth = spaceAuthMiddleware();
-  app.get("/api/v1/ping", spaceAuth, async (c) => {
+  const requireAuth = talkAuthMiddleware(config, googleVerifyOpts);
+
+  // Identity introspection
+  app.get("/api/v1/auth/me", requireAuth, async (c) => {
+    const uid = c.get("uid");
+    const profiles = await repo.listVaultProfiles(uid);
+    return c.json({
+      ok: true,
+      uid,
+      authType: c.get("authType"),
+      email: c.get("email"),
+      name: c.get("name"),
+      vaultProfileCount: profiles.length,
+      ownerLocked: config.allowedGoogleEmails.length > 0
+    });
+  });
+
+  app.get("/api/v1/ping", requireAuth, async (c) => {
     const uid = c.get("uid");
     const meta = await repo.getSnapshotMeta(uid);
     return c.json({
       ok: true,
       uid,
+      authType: c.get("authType"),
+      email: c.get("email"),
       backend: repo.kind,
       rev: meta.rev,
       etag: meta.etag,
@@ -135,10 +171,68 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now() }: Cre
     });
   });
 
-  app.get("/api/v1/sync/snapshot", spaceAuth, async (c) => {
+  // Server-side AES-256-GCM Encrypted API Key Vault (never returns plaintext keys!)
+  app.get("/api/v1/vault/profiles", requireAuth, async (c) => {
+    const uid = c.get("uid");
+    const profiles = await repo.listVaultProfiles(uid);
+    return c.json({
+      ok: true,
+      profiles: profiles.map(toPublicVaultProfile)
+    });
+  });
+
+  app.put("/api/v1/vault/profiles", requireAuth, async (c) => {
+    const uid = c.get("uid");
+    const parsed = vaultProfileUpsertSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ ok: false, error: "Invalid vault profile payload", details: parsed.error.flatten() }, 400);
+    }
+    const input = parsed.data;
+    const id = input.id || `vp_${crypto.randomBytes(6).toString("hex")}`;
+    const existing = await repo.getVaultProfile(uid, id);
+
+    let encryptedApiKey = existing?.encryptedApiKey || "";
+    let keyMask = existing?.keyMask || "";
+    if (input.apiKey.trim()) {
+      try {
+        encryptedApiKey = encryptSecret(input.apiKey.trim(), uid, config.vaultMasterKey, config.nodeEnv);
+        keyMask = maskApiKey(input.apiKey.trim());
+      } catch (err) {
+        return c.json({ ok: false, error: err instanceof Error ? err.message : "Vault encryption error" }, 500);
+      }
+    }
+    if (!encryptedApiKey) {
+      return c.json({ ok: false, error: "API Key is required when creating a new cloud vault profile." }, 400);
+    }
+
+    const saved = await repo.upsertVaultProfile(uid, {
+      id,
+      name: input.name.trim(),
+      provider: input.provider,
+      baseUrl: input.baseUrl.trim(),
+      model: input.model.trim(),
+      encryptedApiKey,
+      keyMask,
+      enableThinking: input.enableThinking,
+      thinkingBudget: input.thinkingBudget,
+      updatedAt: Date.now()
+    });
+
+    return c.json({ ok: true, profile: toPublicVaultProfile(saved) });
+  });
+
+  app.delete("/api/v1/vault/profiles/:id", requireAuth, async (c) => {
+    const uid = c.get("uid");
+    const id = c.req.param("id");
+    const removed = await repo.deleteVaultProfile(uid, id);
+    if (!removed) return c.json({ ok: false, error: "Profile not found" }, 404);
+    return c.json({ ok: true, id });
+  });
+
+  // Sync routes
+  app.get("/api/v1/sync/snapshot", requireAuth, async (c) => {
     const uid = c.get("uid");
     const ifNoneMatch = c.req.header("if-none-match");
-    // Fast 1-read metadata check avoids pulling sharded word chunks on cache hits!
     const meta = await repo.getSnapshotMeta(uid);
     if (matchesEtag(ifNoneMatch, meta.etag)) {
       c.header("ETag", meta.etag);
@@ -157,7 +251,7 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now() }: Cre
     });
   });
 
-  app.put("/api/v1/sync/snapshot", spaceAuth, async (c) => {
+  app.put("/api/v1/sync/snapshot", requireAuth, async (c) => {
     const uid = c.get("uid");
     const parsed = snapshotBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
@@ -170,7 +264,7 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now() }: Cre
     return c.json({ ok: true, ...meta });
   });
 
-  app.post("/api/v1/sync/merge", spaceAuth, async (c) => {
+  app.post("/api/v1/sync/merge", requireAuth, async (c) => {
     const uid = c.get("uid");
     const parsed = snapshotBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
@@ -191,7 +285,7 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now() }: Cre
     });
   });
 
-  app.get("/api/v1/sync/delta", spaceAuth, async (c) => {
+  app.get("/api/v1/sync/delta", requireAuth, async (c) => {
     const uid = c.get("uid");
     const sinceRev = Number.parseInt(c.req.query("sinceRev") || "0", 10) || 0;
     const limit = Number.parseInt(c.req.query("limit") || "200", 10) || 200;
@@ -199,7 +293,7 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now() }: Cre
     return c.json({ ok: true, rev: res.rev, items: res.items });
   });
 
-  app.post("/api/v1/sync/words", spaceAuth, async (c) => {
+  app.post("/api/v1/sync/words", requireAuth, async (c) => {
     const uid = c.get("uid");
     const parsed = deltaWordsSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
@@ -209,18 +303,48 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now() }: Cre
     return c.json({ ok: true, ...res });
   });
 
-  // Unified LLM proxy (OpenAI-compatible / Anthropic / Gemini)
-  app.post("/api/v1/llm/chat", async (c) => {
+  // Authenticated Unified LLM Proxy (strictly guarded to protect server-held API keys!)
+  app.post("/api/v1/llm/chat", requireAuth, async (c) => {
+    const uid = c.get("uid");
     const parsed = llmChatSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json({ ok: false, error: "Invalid LLM request", details: parsed.error.flatten() }, 400);
     }
     try {
-      return await proxyLlmChat(parsed.data, config, llmCache);
+      return await proxyLlmChat(parsed.data, uid, repo, config, llmCache);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "LLM proxy error";
-      const status = /blocked|invalid upstream|only http/i.test(msg) ? 403 : 400;
+      const status = /blocked|invalid upstream|only http/i.test(msg) ? 403 : /not found/i.test(msg) ? 404 : 400;
       return c.json({ ok: false, error: msg }, status);
+    }
+  });
+
+  app.post("/api/v1/llm/models", requireAuth, async (c) => {
+    const uid = c.get("uid");
+    const parsed = llmTargetSchema.safeParse(await c.req.json().catch(() => ({})));
+    if (!parsed.success) {
+      return c.json({ ok: false, error: "Invalid models request" }, 400);
+    }
+    try {
+      const res = await proxyLlmModels(parsed.data, uid, repo, config);
+      return c.json({ ok: true, ...res });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Models lookup failed";
+      return c.json({ ok: false, error: msg }, /not found/i.test(msg) ? 404 : 400);
+    }
+  });
+
+  app.post("/api/v1/llm/ping", requireAuth, async (c) => {
+    const uid = c.get("uid");
+    const parsed = llmTargetSchema.safeParse(await c.req.json().catch(() => ({})));
+    if (!parsed.success) {
+      return c.json({ ok: false, error: "Invalid ping request" }, 400);
+    }
+    try {
+      const res = await proxyLlmPing(parsed.data, uid, repo, config, llmCache);
+      return c.json(res, res.ok ? 200 : 502);
+    } catch (err) {
+      return c.json({ ok: false, ms: 0, text: err instanceof Error ? err.message : "Ping failed" }, 400);
     }
   });
 
