@@ -967,7 +967,7 @@ export function createSettingsSheet({
     const isGdrive = cfg.provider === "gdrive";
     const configured = isCloudSyncConfigured(cfg);
     const showWizard = !configured || syncEditing;
-    const providerLabel = isCloudRun ? "Talk Cloud (GCP)" : isGithub ? "GitHub" : "Google Drive";
+    const providerLabel = isCloudRun ? "Talk Cloud" : isGithub ? "GitHub" : "Google Drive";
     const gdriveClientId = effectiveGdriveClientId(cfg);
     const hasBuiltinGoogle = Boolean(gdriveClientId) && !cfg.gdriveClientId;
     const lastText = cfg.lastSyncAt
@@ -1038,8 +1038,8 @@ export function createSettingsSheet({
             <li class="sync-step">
               <span class="sync-step-num">1</span>
               <div class="sync-step-body">
-                <strong>填写 Google Cloud Run 服务地址</strong>
-                <input id="sync-cloudrun-url" type="url" autocomplete="off" placeholder="https://talk-cloud-xxx.run.app" value="${attr(cfg.cloudRunUrl)}" />
+                <strong>填写 Talk Cloud 服务地址（Cloudflare Workers / Cloud Run）</strong>
+                <input id="sync-cloudrun-url" type="url" autocomplete="off" placeholder="https://talk-cloud.xxx.workers.dev" value="${attr(cfg.cloudRunUrl)}" />
               </div>
             </li>
             <li class="sync-step">
@@ -2272,7 +2272,7 @@ export function createSettingsSheet({
       if (syncBusy) return;
       const cfg = readCloudSyncDraft();
       if (!cfg.cloudRunUrl) {
-        syncStatusMessage = "请先填写 Google Cloud Run 服务地址（https://...）";
+        syncStatusMessage = "请先填写 Talk Cloud 服务地址（https://...）";
         refreshCloudSyncCard();
         toast(syncStatusMessage);
         return;

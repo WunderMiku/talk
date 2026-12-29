@@ -1,8 +1,9 @@
-import crypto from "node:crypto";
 import type { AppConfig } from "../config.js";
 
 const GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 const VALID_ISSUERS = new Set(["https://accounts.google.com", "accounts.google.com"]);
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 
 export interface GoogleJwk {
   kid?: string;
@@ -38,15 +39,19 @@ interface JwksCacheEntry {
 
 let cachedJwks: JwksCacheEntry | null = null;
 
-function decodeBase64UrlJson<T>(segment: string): T {
+function decodeBase64UrlBytes(segment: string): Uint8Array<ArrayBuffer> {
   const padded = segment.replace(/-/g, "+").replace(/_/g, "/");
-  const json = Buffer.from(padded, "base64").toString("utf8");
-  return JSON.parse(json) as T;
+  const padLen = (4 - (padded.length % 4)) % 4;
+  const binary = atob(padded + "=".repeat(padLen));
+  const buf = new ArrayBuffer(binary.length);
+  const out = new Uint8Array(buf);
+  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+  return out;
 }
 
-function decodeBase64UrlBytes(segment: string): Buffer {
-  const padded = segment.replace(/-/g, "+").replace(/_/g, "/");
-  return Buffer.from(padded, "base64");
+function decodeBase64UrlJson<T>(segment: string): T {
+  const json = decoder.decode(decodeBase64UrlBytes(segment));
+  return JSON.parse(json) as T;
 }
 
 async function fetchGoogleJwks(forceRefresh = false): Promise<GoogleJwk[]> {
@@ -81,8 +86,9 @@ export interface VerifyGoogleTokenOptions {
 }
 
 /**
- * Zero-dependency cryptographic RS256 verifier for Google Sign-In ID Tokens.
+ * Zero-dependency Web Crypto RS256 verifier for Google Sign-In ID Tokens.
  * Enforces iss, aud, exp, email_verified, and optional ALLOWED_GOOGLE_EMAILS owner lock.
+ * Works identically on Cloudflare Workers and Node.js 22+.
  */
 export async function verifyGoogleIdToken(
   idToken: string,
@@ -147,10 +153,16 @@ export async function verifyGoogleIdToken(
     throw new GoogleAuthError("Matching Google JWK public key not found", 401);
   }
 
-  const publicKey = crypto.createPublicKey({ key: jwk as unknown as crypto.JsonWebKey, format: "jwk" });
-  const signingInput = Buffer.from(`${headerB64}.${payloadB64}`, "utf8");
+  const publicKey = await crypto.subtle.importKey(
+    "jwk",
+    jwk as JsonWebKey,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["verify"]
+  );
+  const signingInput = encoder.encode(`${headerB64}.${payloadB64}`);
   const signature = decodeBase64UrlBytes(sigB64);
-  const validSig = crypto.verify("RSA-SHA256", signingInput, publicKey, signature);
+  const validSig = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, signature, signingInput);
   if (!validSig) {
     throw new GoogleAuthError("Google ID Token signature verification failed", 401);
   }

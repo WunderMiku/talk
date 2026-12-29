@@ -3,12 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Google Cloud Run + Firestore Native backend & static host for talk.",
+  "description": "Runtime-neutral Hono backend & static host for talk. (Cloudflare Workers + D1 cardless Free Tier & Google Cloud Run + Firestore Native).",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "cf:assets": "node scripts/prepare-cf-assets.mjs"
   },
   "dependencies": {
     "@google-cloud/firestore": "^7.11.0",

@@ -1,7 +1,4 @@
-import fs from "node:fs/promises";
-import path from "node:path";
-import crypto from "node:crypto";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { z } from "zod";
@@ -15,44 +12,31 @@ import { mergeSnapshots, type SyncSnapshot } from "./services/sync-merge.js";
 import { llmChatSchema, llmTargetSchema, proxyLlmChat, proxyLlmModels, proxyLlmPing } from "./services/llm-proxy.js";
 import { fetchArticleBody, fetchRssFeed, type ExtractedArticle } from "./services/rss-proxy.js";
 
-const MIME_TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "application/javascript; charset=utf-8",
-  ".mjs": "application/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".woff2": "font/woff2",
-  ".woff": "font/woff",
-  ".txt": "text/plain; charset=utf-8",
-  ".ico": "image/x-icon"
-};
-
-const REVALIDATE_FILES = new Set(["index.html", "sw.js", "manifest.webmanifest", "privacy.html"]);
-
 const snapshotBodySchema = z.object({
   snapshot: z.record(z.unknown()).optional(),
   deviceName: z.string().max(80).optional()
 });
 
 const deltaWordsSchema = z.object({
-  words: z.array(
-    z.object({
-      key: z.string().min(1).max(200),
-      deleted: z.boolean().optional(),
-      updatedAt: z.number().optional(),
-      data: z.record(z.unknown()).default({})
-    })
-  ).max(500)
+  words: z
+    .array(
+      z.object({
+        key: z.string().min(1).max(200),
+        deleted: z.boolean().optional(),
+        updatedAt: z.number().optional(),
+        data: z.record(z.unknown()).default({})
+      })
+    )
+    .max(500)
 });
 
 const vaultProfileUpsertSchema = z.object({
-  id: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  id: z
+    .string()
+    .min(1)
+    .max(80)
+    .regex(/^[a-zA-Z0-9_-]+$/)
+    .optional(),
   name: z.string().min(1).max(80),
   provider: z.enum(["openai", "anthropic", "google"]),
   baseUrl: z.string().max(300).optional().default(""),
@@ -61,6 +45,13 @@ const vaultProfileUpsertSchema = z.object({
   enableThinking: z.boolean().optional().default(false),
   thinkingBudget: z.number().int().nonnegative().max(32768).optional().default(0)
 });
+
+function randomHex(byteCount: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(byteCount));
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 1) out += bytes[i].toString(16).padStart(2, "0");
+  return out;
+}
 
 function matchesEtag(ifNoneMatch: string | undefined, etag: string): boolean {
   if (!ifNoneMatch || !etag) return false;
@@ -71,21 +62,49 @@ function matchesEtag(ifNoneMatch: string | undefined, etag: string): boolean {
     .some((candidate) => candidate === "*" || candidate === etag || candidate.replace(/^W\//, "") === cleanTarget);
 }
 
+export interface AppCaches {
+  llm: LruCache<{ status: number; contentType: string; body: string }>;
+  rssXml: LruCache<string>;
+  articles: LruCache<ExtractedArticle>;
+}
+
+export function createAppCaches(config: Pick<AppConfig, "cacheMaxEntries" | "cacheTtlMs" | "rssCacheTtlMs" | "articleCacheTtlMs">): AppCaches {
+  return {
+    llm: new LruCache<{ status: number; contentType: string; body: string }>(config.cacheMaxEntries, config.cacheTtlMs),
+    rssXml: new LruCache<string>(200, config.rssCacheTtlMs),
+    articles: new LruCache<ExtractedArticle>(300, config.articleCacheTtlMs)
+  };
+}
+
 export interface CreateAppOptions {
   config: AppConfig;
   repo: TalkRepository;
   startedAt?: number;
   googleVerifyOpts?: VerifyGoogleTokenOptions;
+  /** Disable Hono JS compression on platforms like Cloudflare Workers that compress at the edge. */
+  enableCompression?: boolean;
+  /** Optional shared per-isolate LRU cache bundle. */
+  caches?: AppCaches;
+  /** Optional static asset fallback handler (Node filesystem or Cloudflare `env.ASSETS.fetch`). */
+  staticFallback?: (c: Context<{ Variables: AuthContextVariables }>) => Promise<Response>;
 }
 
-export function createTalkCloudApp({ config, repo, startedAt = Date.now(), googleVerifyOpts }: CreateAppOptions) {
+/**
+ * Runtime-neutral Hono application factory (zero `node:*` imports).
+ * Runs unchanged on Cloudflare Workers + D1 and Node.js / Google Cloud Run + Firestore.
+ */
+export function createTalkCloudApp({
+  config,
+  repo,
+  startedAt = Date.now(),
+  googleVerifyOpts,
+  enableCompression = true,
+  caches,
+  staticFallback
+}: CreateAppOptions) {
   const app = new Hono<{ Variables: AuthContextVariables }>();
-  const llmCache = new LruCache<{ status: number; contentType: string; body: string }>(
-    config.cacheMaxEntries,
-    config.cacheTtlMs
-  );
-  const rssXmlCache = new LruCache<string>(200, config.rssCacheTtlMs);
-  const articleCache = new LruCache<ExtractedArticle>(300, config.articleCacheTtlMs);
+  const resolvedCaches = caches ?? createAppCaches(config);
+  const { llm: llmCache, rssXml: rssXmlCache, articles: articleCache } = resolvedCaches;
 
   app.use("*", async (c, next) => {
     const t0 = performance.now();
@@ -96,15 +115,17 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now(), googl
     c.header("Server-Timing", `app;dur=${dur}`);
   });
 
-  // Skip compression on SSE streaming endpoints to preserve chunked immediacy.
-  const gzipMiddleware = compress();
-  app.use("*", async (c, next) => {
-    if (c.req.path === "/api/v1/llm/chat") {
-      await next();
-      return;
-    }
-    return gzipMiddleware(c, next);
-  });
+  if (enableCompression) {
+    // Skip compression on SSE streaming endpoints to preserve chunked immediacy.
+    const gzipMiddleware = compress();
+    app.use("*", async (c, next) => {
+      if (c.req.path === "/api/v1/llm/chat") {
+        await next();
+        return;
+      }
+      return gzipMiddleware(c, next);
+    });
+  }
 
   app.use(
     "/api/*",
@@ -129,7 +150,7 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now(), googl
         spaceTokenFallback: config.allowSpaceTokenFallback,
         vaultMasterKeyReady: isVaultMasterKeyConfigured(config.vaultMasterKey) || config.nodeEnv !== "production"
       },
-      uptimeMs: Date.now() - startedAt,
+      uptimeMs: Math.max(0, Date.now() - startedAt),
       cache: {
         llm: llmCache.stats(),
         rss: rssXmlCache.stats(),
@@ -188,14 +209,14 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now(), googl
       return c.json({ ok: false, error: "Invalid vault profile payload", details: parsed.error.flatten() }, 400);
     }
     const input = parsed.data;
-    const id = input.id || `vp_${crypto.randomBytes(6).toString("hex")}`;
+    const id = input.id || `vp_${randomHex(6)}`;
     const existing = await repo.getVaultProfile(uid, id);
 
     let encryptedApiKey = existing?.encryptedApiKey || "";
     let keyMask = existing?.keyMask || "";
     if (input.apiKey.trim()) {
       try {
-        encryptedApiKey = encryptSecret(input.apiKey.trim(), uid, config.vaultMasterKey, config.nodeEnv);
+        encryptedApiKey = await encryptSecret(input.apiKey.trim(), uid, config.vaultMasterKey, config.nodeEnv);
         keyMask = maskApiKey(input.apiKey.trim());
       } catch (err) {
         return c.json({ ok: false, error: err instanceof Error ? err.message : "Vault encryption error" }, 500);
@@ -381,60 +402,15 @@ export function createTalkCloudApp({ config, repo, startedAt = Date.now(), googl
     }
   });
 
-  // Static web host (serves built dist/ when STATIC_DIR is configured)
+  // Static web host fallback (Node filesystem on Cloud Run, env.ASSETS on Cloudflare Workers)
   app.get("*", async (c) => {
     if (c.req.path.startsWith("/api/")) {
       return c.json({ ok: false, error: "API route not found" }, 404);
     }
-    if (!config.staticDir) {
-      return c.json({ ok: true, service: "talk-cloud", hint: "Set STATIC_DIR to serve the web app." });
+    if (staticFallback) {
+      return staticFallback(c);
     }
-
-    const reqUrl = new URL(c.req.url);
-    const decodedPath = decodeURIComponent(reqUrl.pathname === "/" ? "/index.html" : reqUrl.pathname);
-    const resolved = path.resolve(config.staticDir, `.${decodedPath}`);
-    const isInsideRoot = resolved === config.staticDir || resolved.startsWith(`${config.staticDir}${path.sep}`);
-    if (!isInsideRoot) {
-      return c.text("Forbidden", 403);
-    }
-
-    let filePath = resolved;
-    let stat = await fs.stat(filePath).catch(() => null);
-    if (!stat || stat.isDirectory()) {
-      filePath = path.join(config.staticDir, "index.html");
-      stat = await fs.stat(filePath).catch(() => null);
-      if (!stat) return c.text("Static bundle not found", 404);
-    }
-
-    const relPath = path.relative(config.staticDir, filePath).replace(/\\/g, "/");
-    const ext = path.extname(filePath).toLowerCase();
-    const mime = MIME_TYPES[ext] || "application/octet-stream";
-    const isImmutable =
-      reqUrl.searchParams.has("v") ||
-      relPath.startsWith("fonts/") ||
-      relPath.startsWith("icons/") ||
-      relPath.startsWith("vendor/");
-
-    const buf = await fs.readFile(filePath);
-    const etag = `W/"${crypto.createHash("sha1").update(buf).digest("hex").slice(0, 16)}"`;
-    const cacheHeader = isImmutable && !REVALIDATE_FILES.has(relPath)
-      ? "public, max-age=31536000, immutable"
-      : "no-cache, must-revalidate";
-
-    if (matchesEtag(c.req.header("if-none-match"), etag)) {
-      c.header("ETag", etag);
-      c.header("Cache-Control", cacheHeader);
-      return c.body(null, 304);
-    }
-
-    return new Response(buf, {
-      status: 200,
-      headers: {
-        "content-type": mime,
-        "cache-control": cacheHeader,
-        etag
-      }
-    });
+    return c.json({ ok: true, service: "talk-cloud", backend: repo.kind, hint: "Static assets handler not configured." });
   });
 
   return app;

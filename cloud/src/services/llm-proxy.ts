@@ -66,7 +66,7 @@ async function resolveCredentials(
       throw new Error(`Cloud vault profile "${req.profileId}" not found.`);
     }
     const decryptedKey = stored.encryptedApiKey
-      ? decryptSecret(stored.encryptedApiKey, uid, config.vaultMasterKey, config.nodeEnv)
+      ? await decryptSecret(stored.encryptedApiKey, uid, config.vaultMasterKey, config.nodeEnv)
       : "";
     if (!decryptedKey) {
       throw new Error(`Cloud vault profile "${stored.name}" has no stored API key.`);

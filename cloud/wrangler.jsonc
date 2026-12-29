@@ -1,0 +1,27 @@
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "talk-cloud",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/healthz"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "talk-cloud-db",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+    }
+  ],
+  "vars": {
+    "NODE_ENV": "production",
+    "STORAGE_BACKEND": "d1",
+    "GOOGLE_OAUTH_CLIENT_ID": "452409388184-5dd7n8uaqdn3jsrdofsevftp2ihgtq3u.apps.googleusercontent.com"
+  }
+  // Secrets (NEVER commit plaintext!):
+  //   wrangler secret put TALK_VAULT_MASTER_KEY
+  // Optional owner lock (recommended — set via wrangler.local.jsonc or GitHub Actions vars):
+  //   "ALLOWED_GOOGLE_EMAILS": "you@gmail.com"
+}

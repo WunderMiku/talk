@@ -4,15 +4,60 @@ import http from "node:http";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, it, after } from "node:test";
 import { LruCache } from "../src/cache/lru.js";
 import { assertSafeUpstreamUrl } from "../src/services/ssrf.js";
 import { mergeSnapshots } from "../src/services/sync-merge.js";
 import { decryptSecret, encryptSecret, maskApiKey } from "../src/services/vault-crypto.js";
 import type { GoogleJwk } from "../src/services/google-auth.js";
+import { D1Repository, type D1DatabaseLike, type D1PreparedStatementLike, type D1ResultLike } from "../src/db/d1-repo.js";
 import { LocalRepository } from "../src/db/local-repo.js";
 import { createTalkCloudApp } from "../src/app.js";
+import { createNodeStaticFallback } from "../src/node-static.js";
 import { loadConfig } from "../src/config.js";
+import workerEntry from "../src/worker.js";
+
+function createSqliteD1Adapter(sqlite: DatabaseSync): D1DatabaseLike {
+  const makeStmt = (sql: string, bound: unknown[] = []): D1PreparedStatementLike => ({
+    bind(...values: unknown[]) {
+      return makeStmt(sql, values);
+    },
+    async first<T = Record<string, unknown>>() {
+      const stmt = sqlite.prepare(sql);
+      const row = stmt.get(...(bound as never[])) as T | undefined;
+      return row ?? null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<D1ResultLike<T>> {
+      const stmt = sqlite.prepare(sql);
+      const results = stmt.all(...(bound as never[])) as T[];
+      return { success: true, results, meta: { changes: 0 } };
+    },
+    async run(): Promise<D1ResultLike> {
+      const stmt = sqlite.prepare(sql);
+      const info = stmt.run(...(bound as never[]));
+      return { success: true, meta: { changes: Number(info.changes) || 0 } };
+    }
+  });
+
+  return {
+    prepare: (query: string) => makeStmt(query),
+    async batch<T = Record<string, unknown>>(statements: D1PreparedStatementLike[]): Promise<Array<D1ResultLike<T>>> {
+      sqlite.exec("BEGIN");
+      try {
+        const out: Array<D1ResultLike<T>> = [];
+        for (const s of statements) {
+          out.push((await s.run()) as D1ResultLike<T>);
+        }
+        sqlite.exec("COMMIT");
+        return out;
+      } catch (err) {
+        sqlite.exec("ROLLBACK");
+        throw err;
+      }
+    }
+  };
+}
 
 function createTestRsaKeypair(): { jwk: GoogleJwk; signJwt: (payload: Record<string, unknown>) => string } {
   const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -139,9 +184,12 @@ describe("talk-cloud backend", () => {
     assert.equal(r2.value, "computed");
   });
 
-  it("SSRF validator blocks private networks, localhost, and GCP metadata IP", () => {
+  it("SSRF validator blocks private networks, localhost, IPv6 loopback/mapped, and metadata IP", () => {
     assert.throws(() => assertSafeUpstreamUrl("http://169.254.169.254/computeMetadata/v1/"));
     assert.throws(() => assertSafeUpstreamUrl("http://127.0.0.1:8080/healthz"));
+    assert.throws(() => assertSafeUpstreamUrl("http://[::1]:8080/"));
+    assert.throws(() => assertSafeUpstreamUrl("http://[::ffff:127.0.0.1]/"));
+    assert.throws(() => assertSafeUpstreamUrl("http://[::ffff:7f00:1]/"));
     assert.throws(() => assertSafeUpstreamUrl("http://localhost:3000/"));
     assert.throws(() => assertSafeUpstreamUrl("http://10.0.0.5/internal"));
     assert.throws(() => assertSafeUpstreamUrl("http://metadata.google.internal/"));
@@ -149,17 +197,17 @@ describe("talk-cloud backend", () => {
     assert.equal(assertSafeUpstreamUrl("https://feeds.bbci.co.uk/news/world/rss.xml").hostname, "feeds.bbci.co.uk");
   });
 
-  it("AES-256-GCM vault binds secrets to uid AAD and masks keys safely", () => {
+  it("AES-256-GCM Web Crypto vault binds secrets to uid AAD and masks keys safely", async () => {
     const master = "test-master-secret-key-32bytes-min";
-    const ct = encryptSecret("sk-live-super-secret-4f9a", "google_owner_1", master, "production");
+    const ct = await encryptSecret("sk-live-super-secret-4f9a", "google_owner_1", master, "production");
     assert.ok(ct.startsWith("enc:v1:"));
     assert.ok(!ct.includes("sk-live"));
-    assert.equal(decryptSecret(ct, "google_owner_1", master, "production"), "sk-live-super-secret-4f9a");
+    assert.equal(await decryptSecret(ct, "google_owner_1", master, "production"), "sk-live-super-secret-4f9a");
     // Cross-user decryption MUST fail because uid is authenticated AAD.
-    assert.throws(() => decryptSecret(ct, "google_other_2", master, "production"));
+    await assert.rejects(() => decryptSecret(ct, "google_other_2", master, "production"));
     assert.equal(maskApiKey("sk-live-super-secret-4f9a"), "sk-••••4f9a");
     // Missing master key fails closed in production.
-    assert.throws(() => encryptSecret("sk-abc", "u1", "", "production"));
+    await assert.rejects(() => encryptSecret("sk-abc", "u1", "", "production"));
   });
 
   it("mergeSnapshots promotes categorized shelf over dense-stacks, respects tombstones, and upgrades fast->deep cache", () => {
@@ -349,7 +397,7 @@ describe("talk-cloud backend", () => {
       RATE_LIMIT_PER_MINUTE: "500"
     });
     const repo = new LocalRepository("memory");
-    const app = createTalkCloudApp({ config, repo });
+    const app = createTalkCloudApp({ config, repo, staticFallback: createNodeStaticFallback(tmpStatic) });
 
     const health = await app.request("/healthz");
     assert.equal(health.status, 200);
@@ -419,5 +467,174 @@ describe("talk-cloud backend", () => {
     assert.equal(indexRes.headers.get("cache-control"), "no-cache, must-revalidate");
     const jsRes = await app.request("/js/app.js?v=409");
     assert.equal(jsRes.headers.get("cache-control"), "public, max-age=31536000, immutable");
+  });
+
+  it("D1Repository (SQLite) chunks snapshots >450KB, cleans stale chunks, indexes delta words & seals Vault keys", async () => {
+    const schemaPath = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../schema.sql");
+    const schemaSql = await fs.readFile(schemaPath, "utf8");
+    const sqlite = new DatabaseSync(":memory:");
+    cleanups.push(async () => sqlite.close());
+    sqlite.exec(schemaSql);
+
+    const db = createSqliteD1Adapter(sqlite);
+    const repo = new D1Repository(db);
+    assert.equal(repo.kind, "d1");
+
+    const uid = "google_d1_owner";
+    // Build a wordCache exceeding 450 KB so D1Repository shards across multiple rows.
+    const filler = "x".repeat(60 * 1024);
+    const bigCache = Array.from({ length: 10 }, (_, i) => ({
+      key: `word_${i}`,
+      at: 100 + i,
+      detail: "deep",
+      schema: 2,
+      data: { note: filler }
+    }));
+
+    const meta1 = await repo.putSnapshot(
+      uid,
+      {
+        version: 1,
+        wordbooks: { version: 1, books: [{ id: "dense-stacks", name: "密集书库", system: true, items: [{ term: "luminous" }] }] },
+        wordCache: bigCache
+      },
+      "D1 Test Client"
+    );
+    assert.equal(meta1.rev, 1);
+
+    const chunkRows1 = sqlite.prepare("SELECT chunk_id FROM sync_chunks WHERE uid = ? ORDER BY chunk_id").all(uid) as Array<{ chunk_id: string }>;
+    const wordChunkCount1 = chunkRows1.filter((r) => r.chunk_id.startsWith("wordCache_")).length;
+    assert.ok(wordChunkCount1 >= 2, `expected multi-chunk sharding, got ${wordChunkCount1}`);
+
+    const pulled1 = await repo.getSnapshot(uid);
+    assert.equal(pulled1.snapshot?.wordCache?.length, 10);
+    assert.equal(pulled1.etag, meta1.etag);
+
+    // Shrink snapshot -> stale wordCache_* rows must be deleted cleanly.
+    const meta2 = await repo.putSnapshot(
+      uid,
+      {
+        version: 1,
+        wordbooks: { version: 1, books: [{ id: "dense-stacks", name: "密集书库", system: true, items: [{ term: "serendipity" }] }] },
+        wordCache: [{ key: "serendipity", data: { short: "机缘巧合" } }]
+      },
+      "D1 Test Client"
+    );
+    assert.equal(meta2.rev, 2);
+    const chunkRows2 = sqlite.prepare("SELECT chunk_id FROM sync_chunks WHERE uid = ? ORDER BY chunk_id").all(uid) as Array<{ chunk_id: string }>;
+    assert.equal(chunkRows2.filter((r) => r.chunk_id.startsWith("wordCache_")).length, 1);
+
+    // Atomic monotonic delta revision reservation + indexed query.
+    const w1 = await repo.upsertWords(uid, [
+      { key: "alpha", data: { word: "alpha" } },
+      { key: "beta", data: { word: "beta" } }
+    ]);
+    assert.equal(w1.count, 2);
+    assert.equal(w1.rev, 4);
+    const delta = await repo.getWordsSince(uid, 2, 10);
+    assert.deepEqual(
+      delta.items.map((x) => [x.key, x.rev]),
+      [
+        ["alpha", 3],
+        ["beta", 4]
+      ]
+    );
+
+    // Encrypted Vault CRUD in SQLite (no plaintext stored)
+    const master = "cf-workers-secret-master-key-2026";
+    const encrypted = await encryptSecret("sk-cf-d1-secret-7788", uid, master, "production");
+    await repo.upsertVaultProfile(uid, {
+      id: "cf_prof",
+      name: "Cloudflare Vault",
+      provider: "anthropic",
+      baseUrl: "https://api.anthropic.com",
+      model: "claude-sonnet-4-20250514",
+      encryptedApiKey: encrypted,
+      keyMask: maskApiKey("sk-cf-d1-secret-7788"),
+      enableThinking: true,
+      thinkingBudget: 2048,
+      updatedAt: Date.now()
+    });
+    const rawRow = sqlite.prepare("SELECT encrypted_api_key FROM vault_profiles WHERE uid = ? AND id = ?").get(uid, "cf_prof") as { encrypted_api_key: string };
+    assert.ok(!rawRow.encrypted_api_key.includes("sk-cf-d1-secret-7788"));
+    const fetched = await repo.getVaultProfile(uid, "cf_prof");
+    assert.equal(await decryptSecret(fetched!.encryptedApiKey, uid, master, "production"), "sk-cf-d1-secret-7788");
+    assert.equal(await repo.deleteVaultProfile(uid, "cf_prof"), true);
+    assert.equal(await repo.deleteVaultProfile(uid, "cf_prof"), false);
+  });
+
+  it("Cloudflare Worker entrypoint routes /healthz, D1 ETag 304 sync & env.ASSETS with zero node:* imports", async () => {
+    const srcRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../src");
+    const workerSafeFiles = [
+      "app.ts",
+      "config.ts",
+      "worker.ts",
+      "cache/lru.ts",
+      "db/repository.ts",
+      "db/d1-repo.ts",
+      "middleware/auth.ts",
+      "services/google-auth.ts",
+      "services/llm-proxy.ts",
+      "services/rss-proxy.ts",
+      "services/ssrf.ts",
+      "services/sync-merge.ts",
+      "services/vault-crypto.ts"
+    ];
+    for (const rel of workerSafeFiles) {
+      const code = await fs.readFile(path.join(srcRoot, rel), "utf8");
+      assert.ok(!/from\s+["']node:/.test(code), `${rel} must not import node:* modules`);
+      assert.ok(!/\bBuffer\./.test(code), `${rel} must not use Node Buffer global`);
+    }
+
+    const schemaSql = await fs.readFile(path.resolve(srcRoot, "../schema.sql"), "utf8");
+    const sqlite = new DatabaseSync(":memory:");
+    cleanups.push(async () => sqlite.close());
+    sqlite.exec(schemaSql);
+
+    const env = {
+      DB: createSqliteD1Adapter(sqlite),
+      NODE_ENV: "production",
+      TALK_VAULT_MASTER_KEY: "workers-secret-key-for-integration-test",
+      ALLOW_SPACE_TOKEN_FALLBACK: "true",
+      ASSETS: {
+        fetch: async () => new Response("<!doctype html><html>talk-cf</html>", { headers: { "content-type": "text/html" } })
+      }
+    };
+
+    const health = await workerEntry.fetch(new Request("https://talk.workers.dev/healthz"), env);
+    assert.equal(health.status, 200);
+    const hJson = (await health.json()) as { backend: string; auth: { vaultMasterKeyReady: boolean } };
+    assert.equal(hJson.backend, "d1");
+    assert.equal(hJson.auth.vaultMasterKeyReady, true);
+
+    const asset = await workerEntry.fetch(new Request("https://talk.workers.dev/"), env);
+    assert.equal(asset.status, 200);
+    assert.ok((await asset.text()).includes("talk-cf"));
+
+    const headers = { authorization: "Bearer cf-space-token-98765432", "content-type": "application/json" };
+    const put = await workerEntry.fetch(
+      new Request("https://talk.workers.dev/api/v1/sync/snapshot", {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({
+          deviceName: "Worker Client",
+          snapshot: {
+            version: 1,
+            wordbooks: { version: 1, books: [{ id: "dense-stacks", name: "密集书库", system: true, items: [{ term: "eloquent" }] }] }
+          }
+        })
+      }),
+      env
+    );
+    assert.equal(put.status, 200);
+    const { etag } = (await put.json()) as { etag: string };
+
+    const notMod = await workerEntry.fetch(
+      new Request("https://talk.workers.dev/api/v1/sync/snapshot", {
+        headers: { ...headers, "if-none-match": etag }
+      }),
+      env
+    );
+    assert.equal(notMod.status, 304);
   });
 });

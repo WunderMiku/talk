@@ -15,11 +15,15 @@ secrets/
 
 .local-keys/
 
-# Modern Native Android & Google Cloud Run backend build outputs
+# Modern Native Android & Cloud backends (Cloudflare Workers/D1 + Cloud Run/Firestore) build outputs
 android-native/.gradle/
+android-native/.kotlin/
 android-native/build/
 android-native/app/build/
 android-native/local.properties
 cloud/dist/
 cloud/node_modules/
 cloud/.data/
+cloud/public/
+cloud/.wrangler/
+cloud/wrangler.deploy.jsonc

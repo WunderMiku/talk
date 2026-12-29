@@ -1,6 +1,4 @@
-import path from "node:path";
-
-export type StorageBackend = "firestore" | "file" | "memory";
+export type StorageBackend = "firestore" | "d1" | "file" | "memory";
 
 export const DEFAULT_GOOGLE_OAUTH_CLIENT_ID =
   "452409388184-5dd7n8uaqdn3jsrdofsevftp2ihgtq3u.apps.googleusercontent.com";
@@ -50,11 +48,19 @@ function parseCsvEnv(raw: string | undefined, lowercase = false): string[] {
     .filter(Boolean);
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+/**
+ * Runtime-neutral config loader shared by Cloudflare Workers (`env`) and Node.js (`process.env`).
+ */
+export function loadConfigFromRecord(env: Record<string, string | undefined>): AppConfig {
   const gcpProjectId = (env.GOOGLE_CLOUD_PROJECT || env.GCLOUD_PROJECT || "").trim();
   const explicitBackend = (env.STORAGE_BACKEND || "").trim().toLowerCase();
   let storageBackend: StorageBackend;
-  if (explicitBackend === "firestore" || explicitBackend === "file" || explicitBackend === "memory") {
+  if (
+    explicitBackend === "firestore" ||
+    explicitBackend === "d1" ||
+    explicitBackend === "file" ||
+    explicitBackend === "memory"
+  ) {
     storageBackend = explicitBackend;
   } else if (gcpProjectId || env.K_SERVICE) {
     storageBackend = "firestore";
@@ -65,8 +71,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const rawProvider = (env.TALK_DEFAULT_LLM_PROVIDER || "openai").trim().toLowerCase();
   const defaultLlmProvider =
     rawProvider === "anthropic" || rawProvider === "google" ? rawProvider : "openai";
-
-  const staticDir = env.STATIC_DIR ? path.resolve(env.STATIC_DIR) : "";
 
   const configuredClientIds = [
     ...parseCsvEnv(env.GOOGLE_OAUTH_CLIENT_ID),
@@ -89,8 +93,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     storageBackend,
     gcpProjectId,
     firestoreDatabaseId: (env.FIRESTORE_DATABASE_ID || "(default)").trim(),
-    dataDir: path.resolve(env.TALK_DATA_DIR || "./.data"),
-    staticDir,
+    dataDir: (env.TALK_DATA_DIR || "./.data").trim(),
+    staticDir: (env.STATIC_DIR || "").trim(),
     corsOrigin: (env.CORS_ORIGIN || "*").trim(),
     cacheMaxEntries: parseIntEnv(env.CACHE_MAX_ENTRIES, 2000, 16),
     cacheTtlMs: parseIntEnv(env.CACHE_TTL_MS, 5 * 60 * 1000, 1000),
@@ -107,4 +111,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     defaultLlmApiKey: (env.TALK_DEFAULT_LLM_KEY || "").trim(),
     defaultLlmModel: (env.TALK_DEFAULT_LLM_MODEL || "").trim()
   };
+}
+
+export function loadConfig(env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {}): AppConfig {
+  return loadConfigFromRecord(env);
 }

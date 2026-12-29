@@ -57,7 +57,7 @@ server.mock.requestsOf("word");   // 抓到的请求，用来断言"没有重复
 | `llm-client.spec.mjs` | 单元 | OpenAI 兼容 / Anthropic (Claude) / Google Gemini 协议、SSE 流式、可选联网搜索 `webSearchSpec` 与 HTTP 400 自动回退、**Talk Cloud 零本地 Key 云端密钥库代理（chat / SSE / models / ping）**、重试与扩展思考 |
 | `reader-parser.spec.mjs` | 单元 | 长文解析、标题提取、SHA-1 hash 与 `registerParser` 扩展点 |
 | `wordbooks.spec.mjs` | 单元 | 多书库迁移、导入导出、13 类学术文献标准分组归一、一键归回密集书库、独立「句本（`sentence-vault`）」自动分流迁移与 AI 零丢失分册不变式 |
-| `cloud-sync.spec.mjs` | 单元 | 词册与句本（`sentence-vault`）并集及已分类优先合并、跨设备有词无缓存互补填充、深度升级与主题例句并集、句子分析缓存（`sentenceCache`）双语合并与合并包往返、精读文档可选合并及强制覆盖差异预检、精读划线批注按 id 并集合并（墓碑优先）、最新阅读位置保留，以及 **Talk Cloud (GCP) 配置归一、徽章态与 ETag 304 推拉** |
+| `cloud-sync.spec.mjs` | 单元 | 词册与句本（`sentence-vault`）并集及已分类优先合并、跨设备有词无缓存互补填充、深度升级与主题例句并集、句子分析缓存（`sentenceCache`）双语合并与合并包往返、精读文档可选合并及强制覆盖差异预检、精读划线批注按 id 并集合并（墓碑优先）、最新阅读位置保留，以及 **Talk Cloud（Cloudflare Workers / Cloud Run）配置归一、徽章态与 ETag 304 推拉** |
 | `deck-quiz.spec.mjs` | 单元+E2E | 0-Token 语境刷词词形/可分短语匹配与单句精裁（保留「展开整段」）、精读划线/词注/正文 → 句本 → 跨词缓存 → 本词例句四级语境排序、反义词/同词性双语干扰项（排除近义词）、全屏语境刷词中/英实时切换、默认 0 Token 与可选顶部/设置「AI 精准出题」开关及缓存复用、默认答对不自动切词与可选自动切词开关、完整词卡往返与错词重刷 |
 | `shell.spec.mjs` | 单元 | 构建号同步、`sw.js` 预缓存覆盖完整性、全量 JS 语法校验、文档同步防漂移与 Android IME/键盘 Insets 校验 |
 | `widget.spec.mjs` | 单元+E2E | 14 天小组件快照构造与 9 套主题色板（含 Nocturne 深色与 `inkSoft` 层级）、4 款固定尺寸 Android 2×2/4×2 原生小组件及大字 `autoSizeTextType` 防断行/顶栏合并书名与 `01/24` 序号/满高单层无内框循环滑动 `RemoteViewsService`/透明点击路由 `TalkWordbookRouterActivity`/预览缩略图/词册独立配置页/早安通知幂等生成校验、设置开关与默认绑定词册持久化、深链直达词条/句子/词册及英文界面翻译 |

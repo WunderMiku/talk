@@ -1,5 +1,3 @@
-import crypto from "node:crypto";
-
 export const SYNC_SCHEMA_VERSION = 1;
 export const DEFAULT_BOOK_ID = "dense-stacks";
 export const DEFAULT_BOOK_NAME = "密集书库";
@@ -102,8 +100,27 @@ function isShelfSpecialized(bookId: string): boolean {
 }
 
 export function computeWeakEtag(payload: unknown): string {
-  const hash = crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 20);
-  return `W/"${hash}"`;
+  const str = JSON.stringify(payload) ?? "";
+  // Allocation-free multi-lane 32-bit mixing hash (fast on large snapshots within Workers CPU limits).
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b1;
+  let h3 = 0x85ebca6b;
+  for (let i = 0; i < str.length; i += 1) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 0x01000193);
+    h2 = Math.imul(h2 ^ (ch + i), 0x27d4eb2d);
+    h3 = Math.imul(h3 ^ (ch << 5 | ch >>> 11), 0x165667b1);
+  }
+  const mix = (x: number) => {
+    x ^= x >>> 16;
+    x = Math.imul(x, 0x7feb352d);
+    x ^= x >>> 15;
+    x = Math.imul(x, 0x846ca68b);
+    x ^= x >>> 16;
+    return (x >>> 0).toString(16).padStart(8, "0");
+  };
+  const hex = `${mix(h1)}${mix(h2)}${mix(h3 ^ str.length)}`.slice(0, 20);
+  return `W/"${hex}"`;
 }
 
 export function mergeWordbooks(

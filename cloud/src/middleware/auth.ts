@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import type { MiddlewareHandler } from "hono";
 import type { AppConfig } from "../config.js";
 import {
@@ -15,9 +14,16 @@ export interface AuthContextVariables {
   name: string;
 }
 
-export function deriveSpaceUid(token: string): string {
-  const hash = crypto.createHash("sha256").update(token).digest("hex").slice(0, 24);
-  return `space_${hash}`;
+const encoder = new TextEncoder();
+
+export async function deriveSpaceUid(token: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", encoder.encode(token));
+  const bytes = new Uint8Array(buf);
+  let hex = "";
+  for (let i = 0; i < 12; i += 1) {
+    hex += bytes[i].toString(16).padStart(2, "0");
+  }
+  return `space_${hex}`;
 }
 
 export function extractSpaceToken(authHeader: string | undefined, spaceHeader: string | undefined): string {
@@ -78,7 +84,7 @@ export function talkAuthMiddleware(
       );
     }
 
-    c.set("uid", deriveSpaceUid(token));
+    c.set("uid", await deriveSpaceUid(token));
     c.set("authType", "space");
     c.set("email", "");
     c.set("name", "Space Token");
